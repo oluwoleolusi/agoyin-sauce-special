@@ -1,0 +1,152 @@
+import { env } from '../../config/env'
+import { callRpc, supabase } from '../../lib/supabase'
+import type { CartLine, LineOptions } from '../cart/pricing'
+
+export type PaymentMethod = 'paystack' | 'pay_on_delivery'
+
+export interface CheckoutForm {
+  name: string
+  email: string
+  phone: string
+  state: string
+  area: string
+  addressLine1: string
+  addressLine2: string
+  /** Waybill destinations only: the terminal or park the customer collects from. */
+  waybillTerminal: string
+  notes: string
+  paymentMethod: PaymentMethod
+  marketingOptIn: boolean
+}
+
+export interface ServerError {
+  code: string
+  message: string
+  field?: string
+  product_id?: string
+}
+
+export interface Quote {
+  ok: boolean
+  errors: ServerError[]
+  lines: {
+    product_id: string
+    name: string
+    unit_label: string
+    unit_price_kobo: number
+    quantity: number
+    line_total_kobo: number
+    option_key: string
+    options: { code: string; label: string; value: string; value_label: string }[]
+  }[]
+  subtotal_kobo: number
+  discount_kobo: number
+  delivery_fee_kobo: number | null
+  total_kobo: number | null
+  delivery: {
+    status: string
+    zone_code: string | null
+    zone_name: string | null
+    fee_kobo: number | null
+    requires_confirmation: boolean
+    method: 'doorstep' | 'waybill' | null
+    transit_min: number | null
+    transit_max: number | null
+    transit_unit: 'hours' | 'working_days' | null
+  } | null
+  production: { min_working_days: number; max_working_days: number } | null
+  payment_options: { paystack: boolean; pay_on_delivery: boolean; pay_on_delivery_reason: string }
+}
+
+function itemsPayload(lines: CartLine[]) {
+  return lines.map((l) => {
+    const options: LineOptions = l.options ?? {}
+    return Object.keys(options).length > 0
+      ? { product_id: l.productId, quantity: l.quantity, options }
+      : { product_id: l.productId, quantity: l.quantity }
+  })
+}
+
+export function quotePayload(lines: CartLine[], form: CheckoutForm) {
+  return {
+    items: itemsPayload(lines),
+    delivery: { state: form.state, area: form.area },
+    payment_method: form.paymentMethod,
+    phone: form.phone,
+  }
+}
+
+/** Authoritative server quote (prices, delivery, POD eligibility). */
+export async function fetchQuote(lines: CartLine[], form: CheckoutForm): Promise<Quote> {
+  if (!supabase) throw new Error('Checkout is not available in preview mode.')
+  return callRpc<Quote>('quote_order', { p: quotePayload(lines, form) })
+}
+
+export interface CheckoutResponse {
+  order_number?: string
+  token?: string
+  payment_method?: PaymentMethod
+  next?: 'redirect' | 'confirmation'
+  authorization_url?: string
+  error?: string
+  message?: string
+  errors?: ServerError[]
+}
+
+async function callCheckoutFunction(body: Record<string, unknown>): Promise<CheckoutResponse> {
+  if (!supabase || !env.supabaseUrl || !env.supabaseAnonKey) {
+    throw new Error('Checkout is not available in preview mode.')
+  }
+  const { data } = await supabase.auth.getSession()
+  const response = await fetch(`${env.supabaseUrl}/functions/v1/checkout`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: env.supabaseAnonKey,
+      Authorization: `Bearer ${data.session?.access_token ?? env.supabaseAnonKey}`,
+    },
+    body: JSON.stringify(body),
+  })
+  const json = (await response.json().catch(() => ({}))) as CheckoutResponse
+  if (!response.ok && !json.error) json.error = `http_${String(response.status)}`
+  return json
+}
+
+export function submitCheckout(
+  lines: CartLine[],
+  form: CheckoutForm,
+  idempotencyKey: string,
+  attribution: { visitor_id: string; referral_code: string | null },
+): Promise<CheckoutResponse> {
+  return callCheckoutFunction({
+    action: 'create',
+    idempotency_key: idempotencyKey,
+    items: itemsPayload(lines),
+    contact: { name: form.name, email: form.email, phone: form.phone },
+    delivery: {
+      state: form.state,
+      area: form.area,
+      address_line1: form.addressLine1,
+      address_line2: form.addressLine2,
+      waybill_terminal: form.waybillTerminal,
+      notes: form.notes,
+    },
+    payment_method: form.paymentMethod,
+    marketing_opt_in: form.marketingOptIn,
+    ...attribution,
+  })
+}
+
+export function retryPayment(orderNumber: string, token: string): Promise<CheckoutResponse> {
+  return callCheckoutFunction({ action: 'retry_payment', order_number: orderNumber, token })
+}
+
+export interface ClientErrors {
+  name?: string
+  email?: string
+  phone?: string
+  state?: string
+  area?: string
+  addressLine1?: string
+  waybillTerminal?: string
+}

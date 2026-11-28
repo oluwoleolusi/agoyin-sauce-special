@@ -1,0 +1,275 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { Button, ButtonLink } from '../components/Button'
+import { Notice } from '../components/Notice'
+import { Spinner } from '../components/Spinner'
+import { deliveryPolicy, whatsappLink } from '../config/business'
+import { useCart } from '../features/cart/cart-context'
+import type { LineOptions } from '../features/cart/pricing'
+import { AvailabilityBadge } from '../features/catalogue/AvailabilityBadge'
+import { leadTimeLabel, minimumLabel, priceLabel } from '../features/catalogue/format'
+import { ProductImage } from '../features/catalogue/ProductImage'
+import { QuantityStepper } from '../features/catalogue/QuantityStepper'
+import type { Product, ProductOption } from '../features/catalogue/types'
+import { useCatalogue } from '../features/catalogue/useCatalogue'
+import { formatNaira } from '../lib/money'
+import { NotFoundPage } from './NotFoundPage'
+
+function Detail({ title, children }: { title: string; children: string }) {
+  return (
+    <div className="border-t border-stone py-6">
+      <h2 className="text-xl font-semibold">{title}</h2>
+      <p className="mt-2 whitespace-pre-line text-ink-soft">{children}</p>
+    </div>
+  )
+}
+
+function OptionPicker({
+  option,
+  value,
+  error,
+  onChange,
+}: {
+  option: ProductOption
+  value: string | undefined
+  error: boolean
+  onChange: (value: string) => void
+}) {
+  const errorId = `option-${option.code}-error`
+  return (
+    <fieldset aria-describedby={error ? errorId : undefined}>
+      <legend className="text-sm font-semibold text-ink">
+        {option.label}
+        {option.required && <span className="text-ink-muted"> (required)</span>}
+      </legend>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {option.values.map((v) => (
+          <label
+            key={v.code}
+            className="cursor-pointer rounded-full border border-ink/15 px-4 py-2 text-sm font-semibold text-ink has-checked:border-ink has-checked:bg-ink has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+          >
+            <input
+              type="radio"
+              name={`option-${option.code}`}
+              value={v.code}
+              checked={value === v.code}
+              required={option.required}
+              onChange={() => {
+                onChange(v.code)
+              }}
+              className="sr-only"
+            />
+            {v.label}
+          </label>
+        ))}
+      </div>
+      {error && (
+        <p id={errorId} role="alert" className="mt-2 text-sm font-semibold text-brand-deep">
+          Choose a {option.label.toLowerCase()} to continue.
+        </p>
+      )}
+    </fieldset>
+  )
+}
+
+function Purchase({ product }: { product: Product }) {
+  const cart = useCart()
+  const [quantity, setQuantity] = useState(product.minQuantity)
+  const [options, setOptions] = useState<LineOptions>({})
+  const [showOptionErrors, setShowOptionErrors] = useState(false)
+  const [added, setAdded] = useState(false)
+  const litre = product.unitLabel === 'litre'
+  const urgent = whatsappLink(
+    `Hello, I would like to ask about an urgent order of ${product.name}.`,
+  )
+  const missing = product.options.filter((o) => o.required && options[o.code] === undefined)
+
+  return (
+    <div className="space-y-5">
+      {product.options.map((option) => (
+        <OptionPicker
+          key={option.code}
+          option={option}
+          value={options[option.code]}
+          error={showOptionErrors && missing.includes(option)}
+          onChange={(value) => {
+            setOptions((current) => ({ ...current, [option.code]: value }))
+            setAdded(false)
+          }}
+        />
+      ))}
+      <div className="flex flex-wrap items-end gap-6">
+        <QuantityStepper
+          product={product}
+          value={quantity}
+          onChange={(q) => {
+            setQuantity(q)
+            setAdded(false)
+          }}
+          label={litre ? 'Litres' : 'Quantity'}
+        />
+        {litre && (
+          <div>
+            <p className="text-sm text-ink-muted">Estimated product price</p>
+            <p className="text-2xl font-bold text-ink">
+              {formatNaira(product.unitPriceKobo * quantity)}
+            </p>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <Button
+          size="lg"
+          disabled={!product.isAvailable}
+          onClick={() => {
+            if (missing.length > 0) {
+              setShowOptionErrors(true)
+              return
+            }
+            cart.add(product.id, quantity, options)
+            setAdded(true)
+          }}
+        >
+          {product.isAvailable ? 'Add to cart' : 'Currently unavailable'}
+        </Button>
+        {added && (
+          <ButtonLink to="/cart" variant="secondary" size="lg">
+            View cart
+          </ButtonLink>
+        )}
+      </div>
+      {added && (
+        <p role="status" className="text-sm font-semibold text-success">
+          Added to your cart.
+        </p>
+      )}
+      <ul className="space-y-2 text-sm text-ink-muted">
+        {product.leadTime && <li>{leadTimeLabel(product.leadTime)}</li>}
+        {litre && (
+          <li>
+            Minimum order {product.minQuantity} litres, in whole litres. Price is the number of
+            litres × the current price per litre.
+          </li>
+        )}
+        {deliveryPolicy.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+        <li>Delivery is charged separately; you will see the fee at checkout before paying.</li>
+        {litre && (
+          <li>
+            Need it sooner? Urgent orders need management approval, immediate payment and available
+            production capacity, so please{' '}
+            {urgent ? (
+              <a href={urgent} target="_blank" rel="noreferrer" className="font-semibold underline">
+                contact us on WhatsApp
+              </a>
+            ) : (
+              <Link to="/contact" className="font-semibold underline">
+                contact us
+              </Link>
+            )}{' '}
+            before ordering.
+          </li>
+        )}
+      </ul>
+    </div>
+  )
+}
+
+export function ProductPage() {
+  const { slug } = useParams()
+  const { status, catalogue, error } = useCatalogue()
+
+  if (status === 'loading') {
+    return (
+      <div className="container-page">
+        <Spinner label="Loading product" />
+      </div>
+    )
+  }
+  if (status === 'error') {
+    return (
+      <div className="container-page py-10">
+        <Notice tone="error" title="We could not load this product">
+          {error}
+        </Notice>
+      </div>
+    )
+  }
+  const product = catalogue.products.find((p) => p.slug === slug)
+  if (!product) return <NotFoundPage />
+  const minimum = minimumLabel(product)
+
+  return (
+    <div className="container-page py-8 sm:py-12">
+      <nav aria-label="Breadcrumb" className="text-sm text-ink-muted">
+        <Link to="/shop" className="hover:text-ink">
+          Shop
+        </Link>
+        {product.category && (
+          <>
+            {' / '}
+            <Link to={`/shop?category=${product.category.slug}`} className="hover:text-ink">
+              {product.category.name}
+            </Link>
+          </>
+        )}
+      </nav>
+
+      <div className="mt-6 grid gap-10 lg:grid-cols-2">
+        <div className="aspect-square overflow-hidden rounded-[2rem] border border-stone bg-cream lg:sticky lg:top-24">
+          <ProductImage product={product} eager fit="contain" />
+        </div>
+
+        <div className="space-y-6">
+          <AvailabilityBadge product={product} />
+          <h1 className="text-3xl leading-tight font-semibold sm:text-5xl">{product.name}</h1>
+          <div>
+            <p className="text-2xl font-bold text-ink">{priceLabel(product)}</p>
+            {minimum && <p className="text-sm text-ink-muted">{minimum}</p>}
+          </div>
+          {product.shortDescription && (
+            <p className="text-lg text-ink-soft">{product.shortDescription}</p>
+          )}
+          <Purchase key={product.id} product={product} />
+
+          <div>
+            {product.description && (
+              <Detail title="About this product">{product.description}</Detail>
+            )}
+            {product.kind === 'bundle' && (
+              <div className="border-t border-stone py-6">
+                <h2 className="text-xl font-semibold">What’s in the bundle</h2>
+                {product.bundleContents ? (
+                  <>
+                    <ul className="mt-3 space-y-1">
+                      {product.bundleContents.map((item) => (
+                        <li key={item.name} className="flex justify-between gap-4">
+                          <span>{item.name}</span>
+                          <span className="font-semibold">× {item.quantity}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {product.options.length > 0 && (
+                      <p className="mt-3 text-sm text-ink-muted">
+                        The beans come in the type you choose above.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="mt-2 text-ink-muted">
+                    The full list of items in this bundle is being confirmed. Please contact us if
+                    you need the contents before ordering.
+                  </p>
+                )}
+              </div>
+            )}
+            {product.ingredients && <Detail title="Ingredients">{product.ingredients}</Detail>}
+            {product.preparation && <Detail title="How to prepare">{product.preparation}</Detail>}
+            {product.storageInfo && <Detail title="Storage">{product.storageInfo}</Detail>}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

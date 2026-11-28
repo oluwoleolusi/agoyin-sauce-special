@@ -1,0 +1,35 @@
+# Dependencies
+node_modules
+
+# Build and test output
+dist
+dist-ssr
+coverage
+*.tsbuildinfo
+
+# Environment files: never commit real values. Only .env.example is tracked.
+.env
+.env.*
+!.env.example
+*.local
+
+# Supabase local state (supabase/.gitignore also covers these)
+supabase/.branches
+supabase/.temp
+
+# Netlify local state
+.netlify
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Editor and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+Thumbs.db
+*.suo
+*.sw?

@@ -1,0 +1,125 @@
+export type ProductKind = 'standard' | 'bundle' | 'custom_litre'
+export type UnitLabel = 'item' | 'litre'
+
+/** Database row shapes (snake_case), as returned by Supabase. */
+export interface ProductRow {
+  id: string
+  sku: string
+  slug: string
+  name: string
+  category_id: string | null
+  kind: ProductKind
+  unit_price_kobo: number
+  unit_label: UnitLabel
+  min_quantity: number
+  quantity_step: number
+  max_quantity: number | null
+  is_active: boolean
+  is_available: boolean
+  track_inventory: boolean
+  pod_allowed: boolean
+  short_description: string | null
+  description: string | null
+  ingredients: string | null
+  preparation: string | null
+  storage_info: string | null
+  production_lead_time_min_days: number | null
+  production_lead_time_max_days: number | null
+  bundle_contents_confirmed: boolean
+  sort_order: number
+}
+
+export interface CategoryRow {
+  id: string
+  slug: string
+  name: string
+  description: string | null
+  sort_order: number
+}
+
+export interface ProductImageRow {
+  product_id: string
+  storage_path: string
+  alt_text: string
+  sort_order: number
+}
+
+export interface BundleComponentRow {
+  bundle_product_id: string
+  component_product_id: string
+  quantity: number
+}
+
+export interface ProductOptionRow {
+  id: string
+  product_id: string
+  code: string
+  label: string
+  is_required: boolean
+  sort_order: number
+}
+
+export interface ProductOptionValueRow {
+  id: string
+  option_id: string
+  code: string
+  label: string
+  is_active: boolean
+  sort_order: number
+}
+
+export interface ProductImage {
+  url: string
+  alt: string
+}
+
+/** A choice the customer makes for a product, such as the bean type. */
+export interface ProductOption {
+  code: string
+  label: string
+  required: boolean
+  values: { code: string; label: string }[]
+}
+
+export interface Product {
+  id: string
+  sku: string
+  slug: string
+  name: string
+  category: Category | null
+  kind: ProductKind
+  unitPriceKobo: number
+  unitLabel: UnitLabel
+  minQuantity: number
+  quantityStep: number
+  maxQuantity: number | null
+  /** Purchasable now (admin availability flag and, if tracked, stock). */
+  isAvailable: boolean
+  shortDescription: string | null
+  description: string | null
+  ingredients: string | null
+  preparation: string | null
+  storageInfo: string | null
+  leadTime: { minDays: number; maxDays: number } | null
+  /** Only populated once the owner has confirmed the bundle contents. */
+  bundleContents: { name: string; quantity: number }[] | null
+  /** Choices to make before adding to the cart (active values only). */
+  options: ProductOption[]
+  images: ProductImage[]
+  sortOrder: number
+}
+
+export interface Category {
+  id: string
+  slug: string
+  name: string
+  description: string | null
+  sortOrder: number
+}
+
+export interface Catalogue {
+  products: Product[]
+  categories: Category[]
+  /** 'preview' = bundled sample data because no backend is configured. */
+  source: 'live' | 'preview'
+}

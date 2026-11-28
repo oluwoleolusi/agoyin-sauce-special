@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. Brand colours are the WORKING palette from the master plan
+ * (2.1: tomato red, white, black, natural stone neutrals) and are not yet
+ * final. Components use these semantic tokens, never raw hex values.
+ */
+@theme {
+  --color-brand: #d32f2f; /* tomato red (working value; darkened from #e53935 for WCAG AA contrast with white text) */
+  --color-brand-deep: #b3261e;
+  --color-brand-tint: #fdecea;
+  --color-ink: #000000;
+  --color-ink-soft: #2b2724;
+  --color-ink-muted: #615a53;
+  --color-surface: #ffffff;
+  --color-cream: #faf6f0;
+  --color-stone: #ede5da;
+  --color-sand: #d8ccbc;
+  --color-success: #2e7d32;
+  --color-warning: #8a5a00;
+
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --radius-card: 1.25rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-surface font-sans text-ink-soft antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display text-ink;
+    letter-spacing: -0.015em;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+}
+
+@utility container-page {
+  @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+}

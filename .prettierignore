@@ -1,0 +1,7 @@
+dist
+coverage
+node_modules
+package-lock.json
+supabase/.temp
+supabase/.branches
+docs/MASTER_PLAN.md
