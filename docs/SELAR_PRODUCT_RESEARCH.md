@@ -109,9 +109,9 @@ Prices are as displayed. No option changed any price.
 ## Discrepancies with the owner's confirmations (reported, not silently applied)
 
 1. **Kitchen Power format.** Selar sells it as a fixed ₦62,600 four-litre item. The owner confirmed that it is the same offering as custom sauce by the litre (minimum 4, whole litres). **This site follows the owner.**
-2. **Bean type on standalone beans.** Selar requires a bean type on the 3kg beans product too. The owner's instruction names only the two bundles. The site does **not** ask for a bean type on standalone beans yet. This is OWNER_DECISIONS_REQUIRED.md item R10.
-3. **Storage wording.** Selar says "Store in a cool place and refrigerate after opening". The master plan records "freeze or refrigerate". Neither wording is published on this site until confirmed (R9).
-4. **Compare-at price on the 3-jar bundle.** Selar shows ₦37,590 struck through. The site shows only ₦35,618 (R11).
+2. **Bean type on standalone beans.** Selar requires a bean type on the 3kg beans product too. The owner's instruction names only the two bundles. The site does **not** ask for a bean type on standalone beans yet. This was item R10. **Resolved 2026-11-29:** the owner approved requiring it on standalone beans too, and the site now does.
+3. **Storage wording.** Selar says "Store in a cool place and refrigerate after opening". The master plan records "freeze or refrigerate". **Resolved 2026-11-29 (R9):** the owner approved "Store in a cool place and refrigerate after opening" and a 3-month shelf life.
+4. **Compare-at price on the 3-jar bundle.** Selar shows ₦37,590 struck through. **Resolved 2026-11-29 (R11):** the site now shows ₦37,590 crossed out and "Save ₦1,972".
 5. **Bean quantity in bundles.** Selar's text says "Beans" / "1 Pack Beans". The owner confirmed 3kg, and the images agree. No conflict, just missing detail on Selar.
 6. **Product names.** The site uses the owner's names. Selar's longer names ("Ewa Agoyin Sauce (Agoyin Sauce Special) – 800g", "Beans(Clean & Handpicked) – 3kg") were not copied.
 7. **Image text.** Some supplied product photos show printed claims that this site does not make in text:
@@ -120,7 +120,7 @@ Prices are as displayed. No option changed any price.
    - "Drum Beans" on the bundle images, while the customer chooses the bean type;
    - "Honey Beans" on the standalone beans image.
 
-   The owner should confirm the photos are acceptable as they are (R12).
+   The owner has decided to use them for now and to replace or approve each one before launch (R12, in the launch checklist).
 
 ## What was used on this site
 
@@ -130,7 +130,7 @@ Prices are as displayed. No option changed any price.
   - "hygienically packaged";
   - "reliable logistics partners";
   - international shipping.
-- **Social links:** the four profiles linked from the Selar storefront are shown in the site footer.
+- **Social links:** the four profiles linked from the Selar storefront are recorded in the site config but hidden until the owner confirms them (P6).
 - **Delivery wording:** matches both Selar and the owner's confirmation. Lagos is doorstep delivery in 24–48 hours. Other states go by waybill to the customer's chosen terminal in 3–5 working days.
 - **Bean option labels:** "Oloyin (Honey) Beans" and "Drum Beans", exactly as the owner specified.
 - **Not used:** Selar screenshots, Selar-hosted images, the "Customer review" images, ratings, and the stock count.

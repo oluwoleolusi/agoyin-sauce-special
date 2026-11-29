@@ -5,15 +5,18 @@
  */
 export const business = {
   name: 'Agoyin Sauce Special',
-  /** WhatsApp number in international format without "+", e.g. "2348012345678". */
-  whatsappNumber: null as string | null,
-  supportEmail: null as string | null,
-  supportPhone: null as string | null,
+  /** WhatsApp number in international format without "+" (owner-supplied 2026-11-29). */
+  whatsappNumber: '2349079517387' as string | null,
+  supportEmail: 'agoyinsaucespecial@gmail.com' as string | null,
+  /** Same number as WhatsApp (owner-supplied 2026-11-29). */
+  supportPhone: '+234 907 951 7387' as string | null,
   /**
-   * Official profiles, as linked from the business's own Selar storefront
-   * (checked 2026-11-28, docs/SELAR_PRODUCT_RESEARCH.md). X/Twitter is not
-   * linked there and is omitted.
+   * The social profiles linked from the business's own Selar storefront
+   * (checked 2026-11-28, docs/SELAR_PRODUCT_RESEARCH.md) are NOT yet confirmed
+   * by the owner, so they are not shown. Set socialConfirmed to true once the
+   * owner confirms them (OWNER_DECISIONS_REQUIRED.md P6).
    */
+  socialConfirmed: false as boolean,
   social: [
     { label: 'Instagram', url: 'https://instagram.com/ewa_agoyinspecialist' },
     { label: 'TikTok', url: 'https://tiktok.com/@ewa_agoyinspecialist' },
@@ -30,9 +33,14 @@ export const business = {
  * from the delivery zones in the database.
  */
 export const deliveryPolicy = [
-  'Lagos: doorstep delivery, usually within 24–48 hours.',
+  'Lagos, Mowe and Redemption Camp: doorstep delivery, usually within 24–48 hours.',
   'Other states: sent by waybill for pickup at your chosen terminal, usually within 3–5 working days.',
 ] as const
+
+/** Social links to display: none until the owner confirms them. */
+export function confirmedSocialLinks(): readonly { label: string; url: string }[] {
+  return business.socialConfirmed ? business.social : []
+}
 
 export function whatsappLink(message?: string): string | null {
   if (!business.whatsappNumber) return null

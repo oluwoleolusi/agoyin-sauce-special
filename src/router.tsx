@@ -5,16 +5,11 @@ import { RootLayout } from './layouts/RootLayout'
 import { AccountPage } from './pages/AccountPage'
 import { CartPage } from './pages/CartPage'
 import { CheckoutPage } from './pages/CheckoutPage'
-import {
-  AboutPage,
-  ContactPage,
-  DeliveryPage,
-  PolicyPlaceholderPage,
-  WholesalePage,
-} from './pages/ContentPages'
+import { AboutPage, ContactPage, DeliveryPage, WholesalePage } from './pages/ContentPages'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { OrderConfirmationPage } from './pages/OrderConfirmationPage'
+import { PrivacyPage, ReturnsPage, TermsPage, UnsubscribePage } from './pages/PolicyPages'
 import { ProductPage } from './pages/ProductPage'
 import { ShopPage } from './pages/ShopPage'
 
@@ -35,8 +30,10 @@ export const routes: RouteObject[] = [
       { path: 'wholesale', element: <WholesalePage /> },
       { path: 'contact', element: <ContactPage /> },
       { path: 'delivery', element: <DeliveryPage /> },
-      { path: 'privacy', element: <PolicyPlaceholderPage title="Privacy & cookies" /> },
-      { path: 'terms', element: <PolicyPlaceholderPage title="Terms" /> },
+      { path: 'privacy', element: <PrivacyPage /> },
+      { path: 'terms', element: <TermsPage /> },
+      { path: 'returns', element: <ReturnsPage /> },
+      { path: 'unsubscribe', element: <UnsubscribePage /> },
       { path: 'account', element: <AccountPage /> },
       {
         path: 'admin/*',

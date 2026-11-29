@@ -1,0 +1,291 @@
+// Transactional email content. Pure functions (no Deno/Node APIs) so they are
+// unit-tested in Vitest and run unchanged in the Edge Function.
+// Wording follows the owner-approved policies; it makes no product claims.
+
+export interface OrderDetails {
+  order_number: string
+  status: string
+  payment_method: 'paystack' | 'pay_on_delivery'
+  payment_status: string
+  contact_name: string
+  address_line1: string
+  address_line2: string | null
+  area: string
+  state: string
+  waybill_terminal: string | null
+  delivery: {
+    method?: 'doorstep' | 'waybill' | null
+    transit_min?: number | null
+    transit_max?: number | null
+    transit_unit?: 'hours' | 'working_days' | null
+    production?: { min_working_days: number; max_working_days: number } | null
+  } | null
+  subtotal_kobo: number
+  discount_kobo: number
+  delivery_fee_kobo: number
+  total_kobo: number
+  items: {
+    name: string
+    unit_label: string
+    quantity: number
+    line_total_kobo: number
+    options: { label: string; value_label: string }[]
+  }[]
+}
+
+export interface EmailContext {
+  businessName: string
+  siteUrl: string
+  supportEmail: string | null
+  supportPhone: string | null
+}
+
+export interface RenderedEmail {
+  subject: string
+  html: string
+  text: string
+}
+
+export const TRANSACTIONAL_EVENTS = [
+  'order_placed',
+  'payment_confirmed',
+  'order_dispatched',
+  'order_delivered',
+  'order_cancelled',
+  'order_refunded',
+] as const
+
+export function formatNaira(kobo: number): string {
+  return `₦${(kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function quantityText(item: OrderDetails['items'][number]): string {
+  return item.unit_label === 'litre'
+    ? `${String(item.quantity)} ${item.quantity === 1 ? 'litre' : 'litres'}`
+    : `× ${String(item.quantity)}`
+}
+
+function deliveryText(order: OrderDetails): string {
+  const d = order.delivery
+  const range =
+    d?.transit_min != null && d.transit_max != null
+      ? ` usually within ${String(d.transit_min)}–${String(d.transit_max)} ${d.transit_unit === 'hours' ? 'hours' : 'working days'}`
+      : ''
+  if (d?.method === 'waybill') {
+    return `Sent by waybill for you to collect at ${order.waybill_terminal ?? 'your chosen terminal'},${range}.`
+  }
+  return `Doorstep delivery to ${[order.address_line1, order.address_line2, order.area, order.state]
+    .filter(Boolean)
+    .join(', ')},${range}.`
+}
+
+function productionText(order: OrderDetails): string | null {
+  const p = order.delivery?.production
+  if (!p) return null
+  return `Kitchen Power sauce is made to order: production takes ${String(p.min_working_days)}–${String(p.max_working_days)} working days after payment is confirmed, and delivery starts once production is complete.`
+}
+
+interface Block {
+  paragraphs: string[]
+  showOrder: boolean
+}
+
+function body(event: string, order: OrderDetails): { subject: string; block: Block } | null {
+  const n = order.order_number
+  const total = formatNaira(order.total_kobo)
+  const pod = order.payment_method === 'pay_on_delivery'
+  const production = productionText(order)
+  switch (event) {
+    case 'order_placed':
+      return {
+        subject: `We have received your order ${n}`,
+        block: {
+          showOrder: true,
+          paragraphs: pod
+            ? [
+                `Thank you, ${order.contact_name}. Your order ${n} has been placed with Pay on Delivery.`,
+                `Please have the full amount of ${total} ready when it arrives. Once an order is dispatched, quantities cannot be reduced or exchanged at the door.`,
+                deliveryText(order),
+              ]
+            : [
+                `Thank you, ${order.contact_name}. We have received your order ${n}.`,
+                order.payment_status === 'paid'
+                  ? 'Your payment has been received.'
+                  : `Your order is confirmed once your online payment of ${total} is complete. If you have already paid, you will receive a payment confirmation shortly.`,
+                ...(production ? [production] : []),
+                deliveryText(order),
+              ],
+        },
+      }
+    case 'payment_confirmed':
+      return {
+        subject: `Payment received for order ${n}`,
+        block: {
+          showOrder: true,
+          paragraphs: [
+            `Thank you, ${order.contact_name}. We have received your payment of ${total} for order ${n}.`,
+            ...(production ? [production] : []),
+            'We will let you know when your order is dispatched.',
+          ],
+        },
+      }
+    case 'order_dispatched':
+      return {
+        subject: `Your order ${n} is on its way`,
+        block: {
+          showOrder: false,
+          paragraphs: [
+            `Good news, ${order.contact_name}: your order ${n} has been dispatched.`,
+            deliveryText(order),
+            ...(pod && order.payment_status !== 'paid'
+              ? [
+                  `Please have ${total} ready to pay on delivery. Quantities cannot be reduced or exchanged at the door.`,
+                ]
+              : []),
+          ],
+        },
+      }
+    case 'order_delivered':
+      return {
+        subject: `Your order ${n} has been delivered`,
+        block: {
+          showOrder: false,
+          paragraphs: [
+            `Your order ${n} has been delivered. Thank you for choosing us, ${order.contact_name}.`,
+            'If anything arrived damaged, please contact us with a photo or video of the damage and your order number, and we will replace it. If we sent the wrong item, we will collect it and send the correct one at no cost to you.',
+          ],
+        },
+      }
+    case 'order_cancelled':
+      return {
+        subject: `Your order ${n} has been cancelled`,
+        block: {
+          showOrder: false,
+          paragraphs: [
+            `Your order ${n} has been cancelled.`,
+            order.payment_status === 'paid'
+              ? 'We will refund your payment and confirm when it has been sent.'
+              : 'No payment was taken for this order, so nothing further is due.',
+            'If you did not expect this, please contact us.',
+          ],
+        },
+      }
+    case 'order_refunded':
+      return {
+        subject: `Refund for order ${n}`,
+        block: {
+          showOrder: false,
+          paragraphs: [
+            `We have processed a refund for your order ${n}.`,
+            order.payment_method === 'paystack'
+              ? 'Online payments are refunded to the original payment method where possible.'
+              : 'We will confirm with you how the refund has been sent.',
+            'If you have any questions, please contact us with your order number.',
+          ],
+        },
+      }
+    default:
+      return null
+  }
+}
+
+function orderSummaryText(order: OrderDetails): string[] {
+  const lines = order.items.map((i) => {
+    const options = i.options.map((o) => ` (${o.label}: ${o.value_label})`).join('')
+    return `- ${i.name}${options} ${quantityText(i)}: ${formatNaira(i.line_total_kobo)}`
+  })
+  return [
+    ...lines,
+    `Products: ${formatNaira(order.subtotal_kobo)}`,
+    ...(order.discount_kobo > 0 ? [`Discounts: −${formatNaira(order.discount_kobo)}`] : []),
+    `Delivery: ${formatNaira(order.delivery_fee_kobo)}`,
+    `Total: ${formatNaira(order.total_kobo)}`,
+  ]
+}
+
+function contactLines(ctx: EmailContext): string[] {
+  return [
+    ctx.supportPhone ? `Phone / WhatsApp: ${ctx.supportPhone}` : null,
+    ctx.supportEmail ? `Email: ${ctx.supportEmail}` : null,
+  ].filter((l): l is string => l !== null)
+}
+
+/** Renders a transactional email, or null when the event has no template. */
+export function renderEmail(
+  event: string,
+  order: OrderDetails | null,
+  ctx: EmailContext,
+): RenderedEmail | null {
+  if (!order) return null
+  const content = body(event, order)
+  if (!content) return null
+  const { subject, block } = content
+  const summary = block.showOrder ? orderSummaryText(order) : []
+  const contact = contactLines(ctx)
+
+  const text = [
+    ...block.paragraphs,
+    ...(summary.length ? ['', `Order ${order.order_number}`, ...summary] : []),
+    '',
+    'Questions? Reply to this email or contact us:',
+    ...contact,
+    '',
+    ctx.businessName,
+    ctx.siteUrl,
+  ].join('\n')
+
+  const p = (s: string) => `<p style="margin:0 0 14px">${escapeHtml(s)}</p>`
+  const rows = block.showOrder
+    ? order.items
+        .map((i) => {
+          const options = i.options
+            .map(
+              (o) =>
+                `<br><span style="color:#6b6157;font-size:13px">${escapeHtml(`${o.label}: ${o.value_label}`)}</span>`,
+            )
+            .join('')
+          return `<tr><td style="padding:6px 0">${escapeHtml(i.name)} ${escapeHtml(quantityText(i))}${options}</td><td style="padding:6px 0;text-align:right">${escapeHtml(formatNaira(i.line_total_kobo))}</td></tr>`
+        })
+        .join('')
+    : ''
+  const totals = block.showOrder
+    ? [
+        ['Products', formatNaira(order.subtotal_kobo)],
+        ...(order.discount_kobo > 0 ? [['Discounts', `−${formatNaira(order.discount_kobo)}`]] : []),
+        ['Delivery', formatNaira(order.delivery_fee_kobo)],
+        ['Total', formatNaira(order.total_kobo)],
+      ]
+        .map(
+          ([label, value], i, all) =>
+            `<tr><td style="padding:4px 0${i === all.length - 1 ? ';font-weight:700' : ''}">${escapeHtml(label ?? '')}</td><td style="padding:4px 0;text-align:right${i === all.length - 1 ? ';font-weight:700' : ''}">${escapeHtml(value ?? '')}</td></tr>`,
+        )
+        .join('')
+    : ''
+
+  const html = `<!doctype html><html><body style="margin:0;background:#faf6f0;font-family:Arial,Helvetica,sans-serif;color:#221d18">
+<div style="max-width:560px;margin:0 auto;padding:24px">
+<p style="font-size:20px;font-weight:700;margin:0 0 20px">${escapeHtml(ctx.businessName)}</p>
+${block.paragraphs.map(p).join('\n')}
+${
+  block.showOrder
+    ? `<p style="margin:20px 0 6px;font-weight:700">Order ${escapeHtml(order.order_number)}</p>
+<table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">${rows}</table>
+<table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px;border-top:1px solid #e4dccf;margin-top:8px">${totals}</table>`
+    : ''
+}
+<p style="margin:24px 0 6px">Questions? Reply to this email or contact us:</p>
+${contact.map((c) => `<p style="margin:0 0 4px">${escapeHtml(c)}</p>`).join('')}
+<p style="margin:24px 0 0;font-size:13px;color:#6b6157"><a href="${escapeHtml(ctx.siteUrl)}" style="color:#6b6157">${escapeHtml(ctx.siteUrl)}</a></p>
+</div></body></html>`
+
+  return { subject, html, text }
+}

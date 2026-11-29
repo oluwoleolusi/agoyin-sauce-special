@@ -37,6 +37,7 @@ const emptyForm: CheckoutForm = {
   area: '',
   addressLine1: '',
   addressLine2: '',
+  deliveryMethod: '',
   waybillTerminal: '',
   notes: '',
   paymentMethod: 'paystack',
@@ -44,12 +45,24 @@ const emptyForm: CheckoutForm = {
 }
 
 const podReasons: Record<string, string> = {
-  zone_not_enabled: 'Pay on Delivery is not available for this location.',
-  product_not_eligible: 'Pay on Delivery is not available for one or more items in this order.',
+  zone_not_enabled:
+    'Pay on Delivery is available in Lagos, Mowe and Redemption Camp. Please pay online for this location.',
+  product_not_eligible:
+    'This order includes Kitchen Power sauce, which is made to order and must be paid online, so Pay on Delivery is not available.',
   restricted: 'Pay on Delivery is not available for this order. Please pay online.',
 }
 
-function transitLabel(delivery: NonNullable<Quote['delivery']>): string | null {
+const methodNames: Record<string, string> = {
+  doorstep: 'Doorstep delivery',
+  waybill: 'Waybill to your chosen terminal',
+}
+
+function transitLabel(delivery: {
+  method: string | null
+  transit_min: number | null
+  transit_max: number | null
+  transit_unit: string | null
+}): string | null {
   if (delivery.transit_min === null || delivery.transit_max === null) return null
   const range = `${String(delivery.transit_min)}–${String(delivery.transit_max)}`
   const unit = delivery.transit_unit === 'hours' ? 'hours' : 'working days'
@@ -134,6 +147,7 @@ export function CheckoutPage() {
     cart.lines,
     form.state,
     form.area,
+    form.deliveryMethod,
     form.paymentMethod,
     form.phone,
   ])
@@ -154,6 +168,11 @@ export function CheckoutPage() {
           setQuoteError(null)
           if (form.paymentMethod === 'pay_on_delivery' && !q.payment_options.pay_on_delivery) {
             setForm((f) => ({ ...f, paymentMethod: 'paystack' }))
+          }
+          // Drop a chosen method the new destination does not offer.
+          const offered = q.delivery_methods.filter((m) => m.status === 'serviceable')
+          if (form.deliveryMethod && !offered.some((m) => m.method === form.deliveryMethod)) {
+            setForm((f) => ({ ...f, deliveryMethod: '' }))
           }
         })
         .catch((e: unknown) => {
@@ -179,7 +198,15 @@ export function CheckoutPage() {
   }
   const generalErrors = [
     ...serverErrors.filter((e) => !fieldForServerError(e.field)),
-    ...(quote?.errors ?? []).filter((e) => !['delivery_required'].includes(e.code)),
+    ...(quote?.errors ?? []).filter(
+      (e) =>
+        ![
+          'delivery_required',
+          'delivery_not_available_online',
+          'delivery_method_required',
+          'invalid_delivery_method',
+        ].includes(e.code),
+    ),
   ].filter((e, i, all) => all.findIndex((x) => x.code === e.code && x.message === e.message) === i)
 
   if (cart.lines.length === 0) {
@@ -201,6 +228,8 @@ export function CheckoutPage() {
   const areas = (deliveryOptions.data?.areas ?? []).filter((a) => a.state === form.state)
   const podAvailable = quote?.payment_options.pay_on_delivery ?? false
   const podReason = quote ? podReasons[quote.payment_options.pay_on_delivery_reason] : null
+  const offeredMethods = (quote?.delivery_methods ?? []).filter((m) => m.status === 'serviceable')
+  const quoteNeeded = quote?.errors.find((e) => e.code === 'delivery_not_available_online')
   const support = whatsappLink('Hello, I need help with my order.')
 
   async function onSubmit(event: { preventDefault: () => void }) {
@@ -397,9 +426,41 @@ export function CheckoutPage() {
                 />
               </Field>
             )}
-            {quote?.delivery?.status === 'serviceable' && transitLabel(quote.delivery) && (
-              <Notice tone="info">{transitLabel(quote.delivery)}</Notice>
+            {offeredMethods.length > 1 && (
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-semibold text-ink">Delivery method</legend>
+                {offeredMethods.map((m) => (
+                  <label
+                    key={m.method}
+                    className="flex cursor-pointer items-start gap-3 rounded-2xl border border-ink/15 p-4 has-[:checked]:border-ink"
+                  >
+                    <input
+                      type="radio"
+                      name="delivery-method"
+                      className="mt-1 accent-brand"
+                      checked={form.deliveryMethod === m.method}
+                      onChange={() => {
+                        set('deliveryMethod', m.method)
+                      }}
+                    />
+                    <span className="flex-1">
+                      <span className="flex justify-between gap-3 font-semibold text-ink">
+                        <span>{methodNames[m.method]}</span>
+                        {m.fee_kobo !== null && <span>{formatNaira(m.fee_kobo)}</span>}
+                      </span>
+                      {transitLabel(m) && (
+                        <span className="text-sm text-ink-muted">{transitLabel(m)}</span>
+                      )}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
             )}
+            {quote?.delivery?.status === 'serviceable' &&
+              offeredMethods.length <= 1 &&
+              transitLabel(quote.delivery) && (
+                <Notice tone="info">{transitLabel(quote.delivery)}</Notice>
+              )}
             <Field id={id('notes')} label="Delivery notes (optional)">
               <textarea
                 id={id('notes')}
@@ -411,9 +472,11 @@ export function CheckoutPage() {
                 }}
               />
             </Field>
-            {quote?.delivery?.status && quote.delivery.status !== 'serviceable' && (
+            {quoteNeeded && (
               <Notice tone="warning" title="Delivery quote needed">
-                We cannot price delivery to this location online yet.{' '}
+                {quoteNeeded.reason === 'over_max_weight'
+                  ? 'This order is heavier than we can price online for this destination.'
+                  : 'We cannot price delivery to this location online yet.'}{' '}
                 {support ? (
                   <a
                     href={support}
@@ -433,8 +496,8 @@ export function CheckoutPage() {
             )}
             {quote?.delivery?.requires_confirmation && (
               <Notice tone="info">
-                Delivery to this area is subject to confirmation that a dispatch rider can reach
-                you. We will contact you if there is a problem.
+                We will confirm the delivery arrangements for this destination with you before
+                dispatch.
               </Notice>
             )}
           </fieldset>
@@ -475,9 +538,9 @@ export function CheckoutPage() {
                 <span className="block font-semibold text-ink">Pay on Delivery</span>
                 <span className="text-sm text-ink-muted">
                   {podAvailable
-                    ? 'Pay when your order arrives.'
+                    ? 'Pay the full order amount when it arrives. Once dispatched, quantities cannot be reduced or exchanged at the door.'
                     : (podReason ??
-                      'Available for delivery in Lagos. Enter your address to check.')}
+                      'Available for delivery in Lagos, Mowe and Redemption Camp. Enter your address to check.')}
                 </span>
               </span>
             </label>
@@ -494,7 +557,11 @@ export function CheckoutPage() {
             />
             <span>
               Send me occasional news and offers by email (optional). You can unsubscribe at any
-              time.
+              time. Emails about your order are sent either way. See our{' '}
+              <Link to="/privacy" className="underline">
+                Privacy Policy
+              </Link>
+              .
             </span>
           </label>
         </div>
@@ -550,11 +617,18 @@ export function CheckoutPage() {
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt>Delivery{quote?.delivery?.zone_name ? ` (${quote.delivery.zone_name})` : ''}</dt>
+              <dt>
+                Delivery
+                {quote?.delivery?.method ? ` (${methodNames[quote.delivery.method] ?? ''})` : ''}
+              </dt>
               <dd className="font-semibold text-ink">
                 {quote?.delivery_fee_kobo != null
                   ? formatNaira(quote.delivery_fee_kobo)
-                  : 'Enter your address'}
+                  : quoteNeeded
+                    ? 'Quote needed'
+                    : offeredMethods.length > 1
+                      ? 'Choose a method'
+                      : 'Enter your address'}
               </dd>
             </div>
             <div className="flex justify-between border-t border-sand pt-3 text-base">
@@ -578,7 +652,15 @@ export function CheckoutPage() {
           )}
           <p className="text-xs text-ink-muted">
             We will confirm dispatch timing with you. Delivery dates are not guaranteed until
-            confirmed.
+            confirmed. By placing an order you agree to our{' '}
+            <Link to="/terms" className="underline">
+              Terms &amp; Conditions
+            </Link>{' '}
+            and{' '}
+            <Link to="/returns" className="underline">
+              Returns &amp; refunds
+            </Link>{' '}
+            policy.
           </p>
           {quoteError && <Notice tone="error">{quoteError}</Notice>}
           {generalErrors.map((e) => (

@@ -39,16 +39,22 @@ export const PREVIEW_IDS = {
   oil: id(9),
 } as const
 
+const SAUCE_INGREDIENTS = 'Chilli peppers, palm oil, onions, salt and seasoning.'
+const SAUCE_STORAGE = 'Store in a cool place and refrigerate after opening.'
+
 const base = {
   max_quantity: null,
   is_active: true,
   is_available: true,
   track_inventory: false,
   pod_allowed: true,
+  compare_at_price_kobo: null,
+  shipping_weight_grams: null,
   description: null,
   ingredients: null,
   preparation: null,
   storage_info: null,
+  shelf_life: null,
   min_quantity: 1,
   quantity_step: 1,
   unit_label: 'item',
@@ -78,9 +84,13 @@ export const previewProducts: ProductRow[] = [
       'Our signature Agoyin Sauce Special in an 800g jar, for beans, bread, yam, rice, plantain and more.',
     description:
       'Enjoy the rich taste of Ewa Agoyin with our signature Agoyin Sauce Special. It is the companion for beans, bread, yam, rice, plantain and more.\n\nNet weight: 800g. Serves approximately 20–25 standard portions, depending on appetite and portion size.',
-    ingredients: 'Chilli peppers, palm oil, onions, salt and seasoning.',
+    ingredients: SAUCE_INGREDIENTS,
     preparation:
       'Heat a pan and add palm oil or Spicy Ewa Agoyin Oil. Reduce the heat to low, add the sauce, stir and heat for about one minute.',
+    shelf_life: '3 months',
+    storage_info: SAUCE_STORAGE,
+    track_inventory: true,
+    shipping_weight_grams: 800,
     sort_order: 1,
   },
   {
@@ -96,6 +106,12 @@ export const previewProducts: ProductRow[] = [
     min_quantity: 4,
     production_lead_time_min_days: 3,
     production_lead_time_max_days: 5,
+    // Made to order and online-payment only; about 1 kg per litre.
+    pod_allowed: false,
+    shipping_weight_grams: 1000,
+    ingredients: SAUCE_INGREDIENTS,
+    shelf_life: '3 months',
+    storage_info: SAUCE_STORAGE,
     short_description:
       'Made-to-order Ewa Agoyin Sauce for food businesses, caterers and bulk buyers. From 4 litres, in whole litres.',
     description:
@@ -142,6 +158,7 @@ export const previewProducts: ProductRow[] = [
     slug: 'ewa-agoyin-sauce-3-jar-bundle',
     name: 'Ewa Agoyin Sauce Bundle (3 Jars)',
     unit_price_kobo: 3561800,
+    compare_at_price_kobo: 3759000,
     short_description:
       'Three 800g jars for families, weekly meal planning and regular Ewa Agoyin lovers.',
     sort_order: 13,
@@ -156,7 +173,9 @@ export const previewProducts: ProductRow[] = [
     kind: 'standard',
     unit_price_kobo: 941000,
     short_description:
-      'Clean, handpicked beans in a 3kg pack. Pairs with Ewa Agoyin Sauce and Spicy Ewa Agoyin Oil.',
+      'Clean, handpicked beans in a 3kg pack, in your choice of bean type. Pairs with Ewa Agoyin Sauce and Spicy Ewa Agoyin Oil.',
+    track_inventory: true,
+    shipping_weight_grams: 3000,
     sort_order: 20,
   },
   {
@@ -170,6 +189,8 @@ export const previewProducts: ProductRow[] = [
     unit_price_kobo: 785000,
     short_description:
       'The flavour base that gives Ewa Agoyin its signature deep, rich and spicy aroma.',
+    track_inventory: true,
+    shipping_weight_grams: 1000,
     sort_order: 21,
   },
 ]
@@ -194,6 +215,7 @@ export const previewBundleComponents: BundleComponentRow[] = (
 export const previewOptions: ProductOptionRow[] = [
   PREVIEW_IDS.survivalBundle,
   PREVIEW_IDS.completeBundle,
+  PREVIEW_IDS.beans,
 ].map((productId) => ({
   id: `preview-option-${productId}`,
   product_id: productId,

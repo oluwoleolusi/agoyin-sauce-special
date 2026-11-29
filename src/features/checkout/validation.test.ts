@@ -10,6 +10,7 @@ const valid: CheckoutForm = {
   area: 'Yaba',
   addressLine1: '12 Example Street',
   addressLine2: '',
+  deliveryMethod: '',
   waybillTerminal: '',
   notes: '',
   paymentMethod: 'paystack',

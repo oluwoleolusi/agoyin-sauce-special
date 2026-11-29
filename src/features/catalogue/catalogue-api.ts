@@ -73,12 +73,15 @@ export function buildCatalogue(
 ): Catalogue {
   const categories = rows.categories.map(toCategory).sort((a, b) => a.sortOrder - b.sortOrder)
   const categoryById = new Map(categories.map((c) => [c.id, c]))
-  const nameById = new Map(rows.products.map((p) => [p.id, p.name]))
+  const productById = new Map(rows.products.map((p) => [p.id, p]))
 
   const products = rows.products
     .filter((p) => p.is_active)
     .map((row): Product => {
-      const inStock = row.track_inventory ? (rows.stock.get(row.id) ?? false) : true
+      // Stock-tracked products and bundles of them are listed by
+      // public_stock_status; anything unlisted is not stock-limited. Preview
+      // mode has no stock data, so everything shows as available there.
+      const inStock = rows.stock.get(row.id) ?? (source === 'preview' || !row.track_inventory)
       const components = rows.bundleComponents.filter((c) => c.bundle_product_id === row.id)
       return {
         id: row.id,
@@ -88,6 +91,10 @@ export function buildCatalogue(
         category: row.category_id ? (categoryById.get(row.category_id) ?? null) : null,
         kind: row.kind,
         unitPriceKobo: row.unit_price_kobo,
+        compareAtPriceKobo:
+          row.compare_at_price_kobo !== null && row.compare_at_price_kobo > row.unit_price_kobo
+            ? row.compare_at_price_kobo
+            : null,
         unitLabel: row.unit_label,
         minQuantity: row.min_quantity,
         quantityStep: row.quantity_step,
@@ -98,6 +105,8 @@ export function buildCatalogue(
         ingredients: row.ingredients,
         preparation: row.preparation,
         storageInfo: row.storage_info,
+        shelfLife: row.shelf_life,
+        podAllowed: row.pod_allowed,
         leadTime:
           row.production_lead_time_min_days !== null && row.production_lead_time_max_days !== null
             ? {
@@ -107,10 +116,16 @@ export function buildCatalogue(
             : null,
         bundleContents:
           row.kind === 'bundle' && row.bundle_contents_confirmed && components.length > 0
-            ? components.map((c) => ({
-                name: nameById.get(c.component_product_id) ?? 'Item',
-                quantity: c.quantity,
-              }))
+            ? components.map((c) => {
+                const component = productById.get(c.component_product_id)
+                return {
+                  name: component?.name ?? 'Item',
+                  quantity: c.quantity,
+                  ingredients: component?.ingredients ?? null,
+                  shelfLife: component?.shelf_life ?? null,
+                  storageInfo: component?.storage_info ?? null,
+                }
+              })
             : null,
         options: optionsFor(rows, row.id),
         images: rows.images

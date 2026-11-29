@@ -120,20 +120,38 @@ export function ContactPage() {
   )
 }
 
+interface DeliveryBand {
+  max_weight_grams: number | null
+  fee_kobo: number
+}
+
 interface DeliveryOptions {
   zones: {
     code: string
     name: string
     description: string | null
     states: string[]
-    fee_kobo: number | null
-    requires_confirmation: boolean
-    delivery_method: 'doorstep' | 'waybill'
-    transit_min: number | null
-    transit_max: number | null
-    transit_unit: 'hours' | 'working_days' | null
+    services: {
+      method: 'doorstep' | 'waybill'
+      transit_min: number | null
+      transit_max: number | null
+      transit_unit: 'hours' | 'working_days' | null
+      max_weight_grams: number | null
+      bands: DeliveryBand[]
+    }[]
   }[]
-  areas: { state: string; area_label: string; status: string }[]
+  areas: { state: string; area_label: string; status: string; zone_code: string | null }[]
+}
+
+const kg = (grams: number) => `${String(Math.round(grams / 100) / 10)} kg`
+
+function bandLabel(band: DeliveryBand, previous: DeliveryBand | undefined): string {
+  if (band.max_weight_grams === null) {
+    return previous?.max_weight_grams ? `Over ${kg(previous.max_weight_grams)}` : 'Any weight'
+  }
+  return previous?.max_weight_grams
+    ? `Over ${kg(previous.max_weight_grams)}, up to ${kg(band.max_weight_grams)}`
+    : `Up to ${kg(band.max_weight_grams)}`
 }
 
 export function DeliveryPage() {
@@ -142,11 +160,17 @@ export function DeliveryPage() {
     return callRpc<DeliveryOptions>('list_delivery_options')
   }, [])
 
+  // Only categories with a published fee are listed; destinations without an
+  // approved online rate are quoted on request.
+  const priced = (options.data?.zones ?? [])
+    .map((z) => ({ ...z, services: z.services.filter((s) => s.bands.length > 0) }))
+    .filter((z) => z.services.length > 0)
+
   return (
     <>
       <PageHeader eyebrow="Delivery & payment" title="Delivery information">
-        Delivery is charged separately from product prices. Your exact fee is shown at checkout
-        before you pay.
+        Delivery is charged separately from product prices. Your fee is shown at checkout before you
+        pay, or quoted to you first where it cannot be priced online.
       </PageHeader>
       <section className="container-page max-w-3xl space-y-8 py-12">
         {options.status === 'loading' && <Spinner />}
@@ -154,39 +178,68 @@ export function DeliveryPage() {
           <div>
             <h2 className="text-2xl font-semibold">Delivery fees</h2>
             <ul className="mt-4 divide-y divide-stone rounded-[var(--radius-card)] border border-stone">
-              {options.data.zones.map((z) => (
-                <li key={z.code} className="flex flex-wrap justify-between gap-2 p-4">
-                  <span>
-                    <span className="font-semibold text-ink">{z.name}</span>
-                    {z.description && (
-                      <span className="block text-sm text-ink-muted">{z.description}</span>
-                    )}
-                    {z.transit_min != null && z.transit_max != null && (
-                      <span className="block text-sm text-ink-muted">
-                        {z.delivery_method === 'doorstep' ? 'Doorstep' : 'Waybill'}, usually{' '}
-                        {z.transit_min}–{z.transit_max}{' '}
-                        {z.transit_unit === 'hours' ? 'hours' : 'working days'}
-                      </span>
-                    )}
-                    {z.states.length > 0 && (
-                      <span className="block text-sm text-ink-muted">
-                        {z.states.map(stateLabel).join(', ')}
-                      </span>
-                    )}
-                  </span>
-                  <span className="font-semibold text-ink">
-                    {z.fee_kobo != null ? formatNaira(z.fee_kobo) : 'On request'}
-                  </span>
-                </li>
-              ))}
+              {priced.map((z) => {
+                const areas = (options.data?.areas ?? []).filter(
+                  (a) => a.zone_code === z.code && a.status === 'serviceable',
+                )
+                return (
+                  <li key={z.code} className="space-y-2 p-4">
+                    <p className="font-semibold text-ink">
+                      {[z.states.map(stateLabel).join(', '), ...areas.map((a) => a.area_label)]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </p>
+                    {z.services.map((s) => (
+                      <div key={s.method} className="text-sm">
+                        <p className="text-ink-muted">
+                          {s.method === 'doorstep'
+                            ? 'Doorstep delivery'
+                            : 'Waybill to your chosen terminal'}
+                          {s.transit_min != null && s.transit_max != null && (
+                            <>
+                              , usually {s.transit_min}–{s.transit_max}{' '}
+                              {s.transit_unit === 'hours' ? 'hours' : 'working days'}
+                            </>
+                          )}
+                        </p>
+                        <ul className="mt-1 space-y-0.5">
+                          {s.bands.map((b, i) => (
+                            <li
+                              key={String(b.max_weight_grams)}
+                              className="flex justify-between gap-4"
+                            >
+                              <span>
+                                {s.bands.length > 1 ? bandLabel(b, s.bands[i - 1]) : 'Flat fee'}
+                              </span>
+                              <span className="font-semibold text-ink">
+                                {formatNaira(b.fee_kobo)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                        {s.max_weight_grams !== null && (
+                          <p className="mt-1 text-ink-muted">
+                            Orders over {kg(s.max_weight_grams)} are quoted individually.
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </li>
+                )
+              })}
+              <li className="p-4">
+                <p className="font-semibold text-ink">Heavier orders and anything else</p>
+                <p className="text-sm text-ink-muted">
+                  Interstate orders go by waybill to the terminal or park you choose, usually 3–5
+                  working days. Where the fee is not shown at checkout (for example, orders over the
+                  weight limit),{' '}
+                  <Link to="/contact" className="underline">
+                    contact us
+                  </Link>{' '}
+                  for a delivery quote before paying.
+                </p>
+              </li>
             </ul>
-            <p className="mt-3 text-sm text-ink-muted">
-              For other destinations, please{' '}
-              <Link to="/contact" className="underline">
-                contact us
-              </Link>{' '}
-              for a delivery quote.
-            </p>
           </div>
         )}
         {options.data === null && options.status === 'ready' && (
@@ -199,6 +252,7 @@ export function DeliveryPage() {
               <li key={line}>{line}</li>
             ))}
           </ul>
+          <p>Interstate fees depend on your destination and the estimated weight of your order.</p>
           <p>
             Kitchen Power sauce, ordered by the litre, is made to order: production takes 3–5
             working days after payment is confirmed, and delivery starts once production is
@@ -213,27 +267,21 @@ export function DeliveryPage() {
           <h2 className="text-2xl font-semibold">Payment</h2>
           <p>
             Pay securely online through Paystack. Pay on Delivery is available for deliveries in
-            Lagos, with or without an account.
+            Lagos, Mowe and Redemption Camp, with or without an account. Pay on Delivery orders are
+            paid in full at delivery; quantities cannot be changed at the door.
+          </p>
+          <p>
+            Kitchen Power sauce is online payment only, so orders that include it must be paid
+            online.
+          </p>
+          <p>
+            See{' '}
+            <Link to="/returns" className="underline">
+              Returns &amp; refunds
+            </Link>{' '}
+            for cancellations, damaged items and returns.
           </p>
         </div>
-      </section>
-    </>
-  )
-}
-
-export function PolicyPlaceholderPage({ title }: { title: string }) {
-  return (
-    <>
-      <PageHeader title={title} />
-      <section className="container-page max-w-3xl py-12">
-        <Notice title="This policy is being prepared">
-          It will be published here before the store launches. If you have a question in the
-          meantime, please{' '}
-          <Link to="/contact" className="underline">
-            contact us
-          </Link>
-          .
-        </Notice>
       </section>
     </>
   )

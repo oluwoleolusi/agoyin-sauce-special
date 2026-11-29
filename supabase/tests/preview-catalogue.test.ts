@@ -19,6 +19,7 @@ const fields = [
   'name',
   'kind',
   'unit_price_kobo',
+  'compare_at_price_kobo',
   'unit_label',
   'min_quantity',
   'quantity_step',
@@ -27,11 +28,13 @@ const fields = [
   'is_available',
   'track_inventory',
   'pod_allowed',
+  'shipping_weight_grams',
   'short_description',
   'description',
   'ingredients',
   'preparation',
   'storage_info',
+  'shelf_life',
   'production_lead_time_min_days',
   'production_lead_time_max_days',
   'bundle_contents_confirmed',
@@ -45,7 +48,8 @@ describe('preview catalogue', () => {
   it('matches the initial business data migration exactly', async () => {
     const db = await createTestDb()
     const { rows } = await db.query<Record<string, unknown>>(
-      `select p.*, p.unit_price_kobo::int as unit_price_kobo, c.slug as category_slug
+      `select p.*, p.unit_price_kobo::int as unit_price_kobo,
+              p.compare_at_price_kobo::int as compare_at_price_kobo, c.slug as category_slug
          from public.products p left join public.product_categories c on c.id = p.category_id
         order by p.sort_order`,
     )

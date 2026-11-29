@@ -10,7 +10,7 @@
 --   record_payment_event, mark_payment_event_processed, apply_paystack_verification
 -- Staff (role-checked inside):
 --   admin_update_order_status, admin_record_pod_collection, admin_adjust_stock,
---   admin_set_delivery_rate, admin_set_pod_restriction, admin_create_affiliate
+--   admin_set_rate_band, admin_remove_rate_band, admin_set_pod_restriction, admin_create_affiliate
 -- =============================================================================
 
 create function public.sha256_hex(input text)
@@ -41,11 +41,64 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
+-- Stock needed by a set of quote lines, per stock-tracked product. A bundle
+-- holds no stock of its own: it needs its components (component quantity x
+-- bundle quantity), so selling a bundle draws down the individual products
+-- and selling an individual product reduces what bundles can be sold.
+-- ---------------------------------------------------------------------------
+create function public.order_stock_requirements(p_lines jsonb)
+returns table (product_id uuid, name text, quantity integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with req as (
+    select (l ->> 'product_id')::uuid as pid, (l ->> 'quantity')::integer as qty
+      from jsonb_array_elements(p_lines) l
+    union all
+    select c.component_product_id, c.quantity * (l ->> 'quantity')::integer
+      from jsonb_array_elements(p_lines) l
+      join public.bundle_components c on c.bundle_product_id = (l ->> 'product_id')::uuid
+  )
+  select p.id, p.name, sum(r.qty)::integer
+    from req r
+    join public.products p on p.id = r.pid
+   where p.track_inventory
+   group by p.id, p.name
+   order by p.id;
+$$;
+
+-- Estimated shipping weight (grams) of p_quantity units of a product, from
+-- stated product weights (packaging ignored). Bundles are the sum of their
+-- components. null = some weight is not recorded.
+create function public.estimated_weight_grams(p_product_id uuid, p_quantity integer)
+returns bigint
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when p.kind = 'bundle' then (
+      select case when count(*) = 0 or bool_or(cp.shipping_weight_grams is null) then null
+                  else sum(cp.shipping_weight_grams::bigint * c.quantity) end
+        from public.bundle_components c
+        join public.products cp on cp.id = c.component_product_id
+       where c.bundle_product_id = p.id) * p_quantity
+    else p.shipping_weight_grams::bigint * p_quantity
+  end
+  from public.products p
+  where p.id = p_product_id;
+$$;
+
+-- ---------------------------------------------------------------------------
 -- compute_quote: validates a cart + destination + payment method and returns
 -- authoritative prices. Never trusts client prices (none are accepted).
 -- Input:
 --   { "items": [{"product_id": uuid, "quantity": int, "options": {"bean_type": "drum"}}],
---     "delivery": {"state": text, "area": text},
+--     "delivery": {"state": text, "area": text, "method": "doorstep" | "waybill" (optional
+--                  when only one method is available)},
 --     "payment_method": "paystack" | "pay_on_delivery",
 --     "phone": text }
 -- ---------------------------------------------------------------------------
@@ -87,9 +140,18 @@ declare
   v_lead_max integer;
   v_available integer;
   v_pod_blocked_by text;
+  v_weight bigint := 0;
+  v_weight_unknown boolean := false;
+  v_line_weight bigint;
+  v_requested text := nullif(trim(p #>> '{delivery,method}'), '');
+  v_svc record;
+  v_methods jsonb := '[]'::jsonb;
+  v_serviceable integer := 0;
+  v_quote_reason text;
 begin
-  -- Give the delivery record its shape (all fields null) before any use.
-  select * into v_delivery from public.resolve_delivery(null, null) where false;
+  -- Give the delivery records their shape (all fields null) before any use.
+  select * into v_delivery from public.delivery_methods_for(null, null, null) where false;
+  select * into v_svc from public.delivery_methods_for(null, null, null) where false;
 
   if jsonb_typeof(p -> 'items') is distinct from 'array' or jsonb_array_length(p -> 'items') = 0 then
     v_errors := v_errors || jsonb_build_object('code', 'cart_empty', 'message', 'Your cart is empty.');
@@ -202,6 +264,12 @@ begin
       v_seen := v_seen || (v_pid::text || '|' || v_option_key);
 
       select * into v_price from public.price_line(v_product, v_qty, 'retail');
+      v_line_weight := public.estimated_weight_grams(v_product.id, v_qty);
+      if v_line_weight is null then
+        v_weight_unknown := true;
+      else
+        v_weight := v_weight + v_line_weight;
+      end if;
 
       v_lines := v_lines || jsonb_build_object(
         'product_id', v_product.id,
@@ -219,7 +287,8 @@ begin
         'production_lead_time_min_days', v_product.production_lead_time_min_days,
         'production_lead_time_max_days', v_product.production_lead_time_max_days,
         'options', v_selected,
-        'option_key', v_option_key
+        'option_key', v_option_key,
+        'estimated_weight_grams', v_line_weight
       );
       if not v_product.pod_allowed and v_pod_blocked_by is null then
         v_pod_blocked_by := v_product.name;
@@ -240,30 +309,59 @@ begin
     v_errors := v_errors || jsonb_build_object('code', 'delivery_required',
       'message', 'Choose a delivery state and area.');
   else
-    select * into v_delivery from public.resolve_delivery(v_state, v_area);
-    if v_delivery.status <> 'serviceable' then
+    -- The rate table prices each enabled method for the estimated weight.
+    for v_svc in
+      select * from public.delivery_methods_for(v_state, v_area,
+        case when v_weight_unknown then null else least(v_weight, 2147483647)::integer end)
+    loop
+      v_methods := v_methods || jsonb_build_object(
+        'method', v_svc.method, 'status', v_svc.status, 'reason', v_svc.reason,
+        'fee_kobo', v_svc.fee_kobo, 'transit_min', v_svc.transit_min, 'transit_max', v_svc.transit_max,
+        'transit_unit', v_svc.transit_unit, 'max_weight_grams', v_svc.max_weight_grams);
+      if v_svc.status = 'serviceable' then
+        v_serviceable := v_serviceable + 1;
+        if v_svc.method = v_requested or (v_requested is null and v_serviceable = 1) then
+          v_delivery := v_svc;
+        end if;
+      elsif v_quote_reason is null or v_svc.reason = 'over_max_weight' then
+        v_quote_reason := v_svc.reason;
+      end if;
+    end loop;
+
+    if jsonb_array_length(v_methods) = 0 then
       v_errors := v_errors || jsonb_build_object('code', 'delivery_not_available_online',
-        'status', v_delivery.status,
+        'status', 'quote_required', 'reason', 'not_priced_online',
         'message', 'We cannot price delivery to this location online yet. Please contact us for a delivery quote.');
+    elsif v_requested is not null and not (v_methods @> jsonb_build_array(jsonb_build_object('method', v_requested))) then
+      v_errors := v_errors || jsonb_build_object('code', 'invalid_delivery_method',
+        'field', 'delivery.method', 'message', 'That delivery method is not available for this address.');
+    elsif v_requested is null and v_serviceable > 1 then
+      select * into v_delivery from public.delivery_methods_for(null, null, null) where false;
+      v_errors := v_errors || jsonb_build_object('code', 'delivery_method_required',
+        'field', 'delivery.method', 'message', 'Choose a delivery method.');
+    elsif v_delivery.method is null then
+      v_errors := v_errors || jsonb_build_object('code', 'delivery_not_available_online',
+        'status', 'quote_required', 'reason', coalesce(v_quote_reason, 'no_rate'),
+        'message', case when v_quote_reason = 'over_max_weight'
+          then 'This order is heavier than we can price online for this destination. Please contact us for a delivery quote.'
+          else 'We cannot price delivery to this location online yet. Please contact us for a delivery quote.' end);
     else
       v_fee := v_delivery.fee_kobo;
     end if;
   end if;
 
-  -- Stock (only for products whose inventory is tracked), summed per product
-  -- because one product can appear on several lines with different options.
+  -- Stock, per stock-tracked product: bundles count against their components,
+  -- and a product on several lines (different options) is summed.
   if v_delivery.fulfilment_location_id is not null then
-    for v_stock in
-      select l ->> 'product_id' as product_id, min(l ->> 'name') as name, sum((l ->> 'quantity')::integer) as qty
-        from jsonb_array_elements(v_lines) l
-       where (l ->> 'track_inventory')::boolean
-       group by l ->> 'product_id'
-    loop
-      v_available := public.available_stock(v_stock.product_id::uuid, v_delivery.fulfilment_location_id);
-      if v_available < v_stock.qty then
+    for v_stock in select * from public.order_stock_requirements(v_lines) loop
+      v_available := public.available_stock(v_stock.product_id, v_delivery.fulfilment_location_id);
+      if v_available < v_stock.quantity then
         v_errors := v_errors || jsonb_build_object('code', 'insufficient_stock',
           'product_id', v_stock.product_id, 'available', greatest(v_available, 0),
-          'message', format('Only %s of %s available.', greatest(v_available, 0), v_stock.name));
+          'message', case when v_available <= 0
+            then format('%s is out of stock.', v_stock.name)
+            else format('Only %s of %s available for this order (bundles include it).',
+                        v_available, v_stock.name) end);
       end if;
     end loop;
   end if;
@@ -297,10 +395,14 @@ begin
       'fee_kobo', v_fee,
       'requires_confirmation', v_delivery.requires_confirmation,
       'fulfilment_location_id', v_delivery.fulfilment_location_id,
-      'method', v_delivery.delivery_method,
+      'method', v_delivery.method,
       'transit_min', v_delivery.transit_min,
       'transit_max', v_delivery.transit_max,
-      'transit_unit', v_delivery.transit_unit) end,
+      'transit_unit', v_delivery.transit_unit,
+      'estimated_weight_grams', case when v_weight_unknown then null else v_weight end) end,
+    'delivery_methods', v_methods,
+    -- Estimated from stated product weights; not a courier-measured weight.
+    'estimated_weight_grams', case when v_weight_unknown then null else v_weight end,
     'delivery_fee_kobo', v_fee,
     'total_kobo', case when v_fee is null then null else v_subtotal - v_discount + v_fee end,
     'production', case when v_has_custom then jsonb_build_object(
@@ -632,19 +734,15 @@ begin
 
   -- Lock tracked products at the fulfilment location and re-check stock so
   -- concurrent checkouts cannot oversell.
-  for v_stock in
-    select l ->> 'product_id' as product_id, min(l ->> 'name') as name, sum((l ->> 'quantity')::integer) as qty
-      from jsonb_array_elements(v_quote -> 'lines') l
-     where (l ->> 'track_inventory')::boolean
-     group by l ->> 'product_id'
-     order by l ->> 'product_id'
-  loop
+  -- Bundles lock and reserve their components (order_stock_requirements);
+  -- locks are taken in product-id order to avoid deadlocks.
+  for v_stock in select * from public.order_stock_requirements(v_quote -> 'lines') loop
     if v_location is null then
       return jsonb_build_object('ok', false, 'errors', jsonb_build_array(jsonb_build_object(
         'code', 'insufficient_stock', 'message', 'Stock location is not configured for this destination.')));
     end if;
-    perform pg_advisory_xact_lock(hashtextextended(v_stock.product_id || v_location::text, 0));
-    if public.available_stock(v_stock.product_id::uuid, v_location) < v_stock.qty then
+    perform pg_advisory_xact_lock(hashtextextended(v_stock.product_id::text || v_location::text, 0));
+    if public.available_stock(v_stock.product_id, v_location) < v_stock.quantity then
       return jsonb_build_object('ok', false, 'errors', jsonb_build_array(jsonb_build_object(
         'code', 'insufficient_stock', 'product_id', v_stock.product_id,
         'message', format('%s has just sold out at the requested quantity.', v_stock.name))));
@@ -707,13 +805,13 @@ begin
       v_snapshot);
   end loop;
 
-  -- One reservation per tracked product (lines with different options share stock).
+  -- One reservation per tracked product, bundles expanded to components.
+  -- Online payment: held for checkout_reservation_minutes, committed when the
+  -- payment is verified. Pay on Delivery: held until dispatch (no expiry).
   insert into public.stock_reservations (order_id, product_id, location_id, quantity, expires_at)
-  select v_order.id, (l ->> 'product_id')::uuid, v_location, sum((l ->> 'quantity')::integer),
+  select v_order.id, r.product_id, v_location, r.quantity,
          case when v_method = 'paystack' then now() + make_interval(mins => v_minutes) end
-    from jsonb_array_elements(v_quote -> 'lines') l
-   where (l ->> 'track_inventory')::boolean
-   group by l ->> 'product_id';
+    from public.order_stock_requirements(v_quote -> 'lines') r;
 
   insert into public.order_status_history (order_id, from_status, to_status, actor_id, actor_type, reason)
   values (v_order.id, null, v_order.status, p_customer_id,
@@ -1096,6 +1194,15 @@ begin
   insert into public.order_status_history (order_id, from_status, to_status, actor_id, actor_type, reason)
   values (p_order_id, v_order.status, p_to, auth.uid(), 'staff', nullif(trim(p_reason), ''));
 
+  -- Transactional emails (sent by the send-notifications Edge Function).
+  if p_to in ('dispatched', 'delivered', 'cancelled', 'refunded') then
+    insert into public.notification_events (event_type, category, order_id, recipient, payload, idempotency_key)
+    values ('order_' || p_to::text, 'transactional', p_order_id, v_order.email,
+            jsonb_build_object('order_number', v_order.order_number),
+            'order_' || p_to::text || ':' || p_order_id)
+    on conflict (idempotency_key) do nothing;
+  end if;
+
   perform public.write_audit('order_status_change', 'orders', p_order_id::text,
     jsonb_build_object('status', v_order.status), jsonb_build_object('status', p_to), nullif(trim(p_reason), ''));
   return p_to;
@@ -1149,6 +1256,8 @@ $$;
 -- ---------------------------------------------------------------------------
 revoke execute on function public.sha256_hex(text) from public, anon, authenticated;
 revoke execute on function public.price_line(public.products, integer, text) from public, anon, authenticated;
+revoke execute on function public.order_stock_requirements(jsonb) from public, anon, authenticated;
+revoke execute on function public.estimated_weight_grams(uuid, integer) from public, anon, authenticated;
 revoke execute on function public.compute_quote(jsonb, uuid) from public, anon, authenticated;
 revoke execute on function public.attribution_window() from public, anon, authenticated;
 revoke execute on function public.attribute_order(uuid, uuid, uuid, text, text, text) from public, anon, authenticated;

@@ -498,8 +498,11 @@
 
   // Edge Functions. Paystack calls the webhook without a Supabase JWT; the
   // function authenticates the request by verifying the Paystack signature.
+  // send-notifications is called by a scheduler and checks a shared secret
+  // (NOTIFICATIONS_CRON_SECRET in the x-cron-secret header) instead.
   "functions": {
     "checkout": { "verify_jwt": true },
     "paystack-webhook": { "verify_jwt": false },
+    "send-notifications": { "verify_jwt": false },
   },
 }

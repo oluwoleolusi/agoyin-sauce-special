@@ -9,6 +9,7 @@ import {
   createTestDb,
   createUser,
   rpc,
+  setLagosStock,
   service,
   user,
 } from './helpers/db'
@@ -176,20 +177,7 @@ describe('payment verification', () => {
   })
 
   it('commits reserved stock exactly once on payment', async () => {
-    const manager = await createUser(db, { roles: ['catalogue_manager'] })
-    await db.query('update public.products set track_inventory = true where id = $1', [
-      PRODUCT.sauce800g,
-    ])
-    const loc = await db.query<{ id: string }>(
-      `select id from public.inventory_locations where code = 'lagos'`,
-    )
-    await rpc(db, user(manager), 'admin_adjust_stock', [
-      PRODUCT.sauce800g,
-      loc.rows[0]?.id,
-      10,
-      'opening_balance',
-      'Count',
-    ])
+    await setLagosStock(db, PRODUCT.sauce800g, 10)
     const { reference } = await orderWithPayment()
     await verify(reference, 'success', 3006000)
     await verify(reference, 'success', 3006000)

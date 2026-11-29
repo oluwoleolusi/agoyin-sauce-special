@@ -81,7 +81,17 @@ const editable = [
   'ingredients',
   'preparation',
   'storage_info',
+  'shelf_life',
 ] as const
+
+/** '' -> null; "2.5" -> 2500; invalid -> undefined. */
+function parseGrams(kg: string): number | null | undefined {
+  const t = kg.trim()
+  if (t === '') return null
+  if (!/^\d+(\.\d{1,3})?$/.test(t)) return undefined
+  const grams = Math.round(Number(t) * 1000)
+  return grams > 0 ? grams : undefined
+}
 
 function ProductEditor({
   product,
@@ -96,6 +106,12 @@ function ProductEditor({
 }) {
   const [draft, setDraft] = useState(product)
   const [price, setPrice] = useState(String(product.unit_price_kobo / 100))
+  const [compareAt, setCompareAt] = useState(
+    product.compare_at_price_kobo === null ? '' : String(product.compare_at_price_kobo / 100),
+  )
+  const [weightKg, setWeightKg] = useState(
+    product.shipping_weight_grams === null ? '' : String(product.shipping_weight_grams / 1000),
+  )
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{ tone: 'success' | 'error'; text: string } | null>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -107,11 +123,26 @@ function ProductEditor({
       setMessage({ tone: 'error', text: 'Enter a valid price in naira.' })
       return
     }
+    const compareKobo = compareAt.trim() === '' ? null : parseNairaToKobo(compareAt)
+    if (compareAt.trim() !== '' && (compareKobo === null || compareKobo <= kobo)) {
+      setMessage({
+        tone: 'error',
+        text: 'The comparison price must be higher than the price, or empty.',
+      })
+      return
+    }
+    const grams = draft.kind === 'bundle' ? null : parseGrams(weightKg)
+    if (grams === undefined) {
+      setMessage({ tone: 'error', text: 'Enter the shipping weight in kg, or leave it empty.' })
+      return
+    }
     setSaving(true)
     setMessage(null)
     const client = requireSupabase()
     const update: Partial<AdminProductRow> = {
       unit_price_kobo: kobo,
+      compare_at_price_kobo: compareKobo,
+      shipping_weight_grams: grams,
       is_active: draft.is_active,
       is_available: draft.is_available,
       track_inventory: draft.track_inventory,
@@ -191,6 +222,36 @@ function ProductEditor({
             }}
           />
         </AdminField>
+        <AdminField label="Comparison price, shown crossed out (₦, optional)">
+          <TextInput
+            inputMode="decimal"
+            value={compareAt}
+            onChange={(e) => {
+              setCompareAt(e.target.value)
+            }}
+          />
+        </AdminField>
+        {draft.kind === 'bundle' ? (
+          <p className="self-end text-sm text-ink-muted">
+            Shipping weight and stock come from the bundle’s items.
+          </p>
+        ) : (
+          <AdminField
+            label={
+              draft.unit_label === 'litre'
+                ? 'Estimated shipping weight per litre (kg)'
+                : 'Estimated shipping weight (kg)'
+            }
+          >
+            <TextInput
+              inputMode="decimal"
+              value={weightKg}
+              onChange={(e) => {
+                setWeightKg(e.target.value)
+              }}
+            />
+          </AdminField>
+        )}
       </div>
       <div className="flex flex-wrap gap-5">
         <Toggle
@@ -207,13 +268,15 @@ function ProductEditor({
             setDraft({ ...draft, is_available: v })
           }}
         />
-        <Toggle
-          label="Track stock"
-          checked={draft.track_inventory}
-          onChange={(v) => {
-            setDraft({ ...draft, track_inventory: v })
-          }}
-        />
+        {draft.kind !== 'bundle' && (
+          <Toggle
+            label="Track stock"
+            checked={draft.track_inventory}
+            onChange={(v) => {
+              setDraft({ ...draft, track_inventory: v })
+            }}
+          />
+        )}
         <Toggle
           label="Pay on Delivery allowed"
           checked={draft.pod_allowed}
@@ -252,6 +315,7 @@ function ProductEditor({
             'ingredients',
             'preparation',
             'storage_info',
+            'shelf_life',
           ] as const
         ).map((key) => (
           <AdminField key={key} label={key.replace('_', ' ')}>

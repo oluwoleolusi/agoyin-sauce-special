@@ -16,7 +16,7 @@ const survival = bySku('BNDL-10-MINUTE')
 const complete = bySku('BNDL-COMPLETE')
 
 describe('bean type selection', () => {
-  it('requires a bean type on the two bean bundles only', () => {
+  it('requires a bean type on both bean bundles and the standalone beans', () => {
     expect(survival.options.map((o) => o.values.map((v) => v.label))).toEqual([
       ['Oloyin (Honey) Beans', 'Drum Beans'],
     ])
@@ -24,6 +24,7 @@ describe('bean type selection', () => {
     expect(products.filter((p) => p.options.length > 0).map((p) => p.sku)).toEqual([
       'BNDL-10-MINUTE',
       'BNDL-COMPLETE',
+      'BEANS-3KG',
     ])
   })
 
@@ -101,7 +102,7 @@ describe('cart pricing estimates', () => {
     const priced = priceCart(
       [
         { productId: sauce.id, quantity: 2 },
-        { productId: beans.id, quantity: 1 },
+        { productId: beans.id, quantity: 1, options: { bean_type: 'oloyin' } },
       ],
       products,
     )

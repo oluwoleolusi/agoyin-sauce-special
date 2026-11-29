@@ -5,6 +5,7 @@ Direct-to-consumer e-commerce website for Agoyin Sauce Special. React + TypeScri
 - Specification: [`docs/MASTER_PLAN.md`](docs/MASTER_PLAN.md)
 - Current status: [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md)
 - Decisions waiting on the owner: [`docs/OWNER_DECISIONS_REQUIRED.md`](docs/OWNER_DECISIONS_REQUIRED.md)
+- Before going live: [`docs/LAUNCH_CHECKLIST.md`](docs/LAUNCH_CHECKLIST.md)
 
 ## Requirements
 
@@ -47,7 +48,7 @@ The owner-supplied logo and product photos are in `public/brand/` and `public/pr
 
 ## Environment and secrets
 
-Only `VITE_`-prefixed variables reach the browser, and they are public. The Paystack secret key is a Supabase Edge Function secret. The Supabase service-role key is injected by Supabase into functions and must never be copied into `.env` files, Netlify or Git. See `.env.example`.
+Only `VITE_`-prefixed variables reach the browser, and they are public. The Paystack secret key and the Resend API key are Supabase Edge Function secrets. The Supabase service-role key is injected by Supabase into functions and must never be copied into `.env` files, Netlify or Git. See `.env.example`.
 
 ## Documentation
 
@@ -59,4 +60,6 @@ Only `VITE_`-prefixed variables reach the browser, and they are public. The Pays
 - [Project status](docs/PROJECT_STATUS.md)
 - [Owner decisions required](docs/OWNER_DECISIONS_REQUIRED.md)
 - [Selar product research](docs/SELAR_PRODUCT_RESEARCH.md)
+- [Delivery rates](docs/DELIVERY_RATES.md)
+- [Launch checklist](docs/LAUNCH_CHECKLIST.md)
 - [Changelog](CHANGELOG.md)

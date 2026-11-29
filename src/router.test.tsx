@@ -124,6 +124,76 @@ describe('storefront (preview mode, no backend configured)', () => {
     ).toBeDefined()
   })
 
+  it('shows the 3-jar bundle with the crossed-out price and the saving', async () => {
+    renderAt('/products/ewa-agoyin-sauce-3-jar-bundle')
+    expect(await screen.findByText('₦35,618')).toBeDefined()
+    const was = document.querySelector('s')
+    expect(was?.textContent).toBe('Was ₦37,590')
+    expect(screen.getByText(/Save ₦1,972/)).toBeDefined()
+  })
+
+  it('marks Kitchen Power as online payment only and shows the approved sauce facts', async () => {
+    renderAt('/products/kitchen-power-sauce-by-the-litre')
+    expect(await screen.findByText(/Online payment only/)).toBeDefined()
+    expect(screen.getByText('Chilli peppers, palm oil, onions, salt and seasoning.')).toBeDefined()
+    expect(
+      screen.getByText(
+        'Shelf life: 3 months. Store in a cool place and refrigerate after opening.',
+      ),
+    ).toBeDefined()
+    expect(screen.queryByText(/freez/i)).toBeNull()
+  })
+
+  it('labels bundle ingredients by item rather than as the whole bundle', async () => {
+    renderAt('/products/taste-of-home-bundle')
+    const heading = await screen.findByRole('heading', { name: 'Ingredients' })
+    const section = heading.parentElement
+    expect(section?.textContent).toContain(
+      'Ewa Agoyin Sauce — 800g: Chilli peppers, palm oil, onions, salt and seasoning.',
+    )
+    expect(section?.textContent).not.toContain('Spicy Ewa Agoyin Oil')
+  })
+
+  it('requires a bean type on the standalone beans', async () => {
+    renderAt('/products/clean-handpicked-beans-3kg')
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to cart' }))
+    expect(await screen.findByText('Choose a bean type to continue.')).toBeDefined()
+  })
+
+  it('publishes the privacy policy and terms as labelled preliminary drafts', async () => {
+    for (const [path, title] of [
+      ['/privacy', 'Privacy Policy'],
+      ['/terms', 'Terms & Conditions'],
+    ] as const) {
+      renderAt(path)
+      expect(await screen.findByRole('heading', { level: 1, name: title })).toBeDefined()
+      expect(screen.getByText('Preliminary draft')).toBeDefined()
+      expect(screen.getByText(/not yet been finalised by a lawyer/)).toBeDefined()
+      cleanup()
+    }
+    renderAt('/privacy')
+    expect(await screen.findByText(/random visitor ID/)).toBeDefined()
+    expect(screen.getByText(/do not collect your IP address/)).toBeDefined()
+  })
+
+  it('states the approved returns and refund rules', async () => {
+    renderAt('/returns')
+    expect(await screen.findByRole('heading', { name: 'Damaged products' })).toBeDefined()
+    expect(screen.getByText(/photo or video showing the damage/)).toBeDefined()
+    expect(screen.getByText(/quantities cannot be reduced/)).toBeDefined()
+    expect(screen.getByText(/minus the original delivery fee and the/)).toBeDefined()
+  })
+
+  it('shows the business contact details, and no unconfirmed social links', async () => {
+    renderAt('/contact')
+    expect(await screen.findByText('Phone: +234 907 951 7387')).toBeDefined()
+    expect(screen.getAllByText('agoyinsaucespecial@gmail.com').length).toBeGreaterThan(0)
+    const whatsapp = screen.getByRole('link', { name: 'Chat with us on WhatsApp' })
+    expect(whatsapp.getAttribute('href')).toContain('https://wa.me/2349079517387')
+    expect(screen.queryByRole('link', { name: 'Instagram' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'TikTok' })).toBeNull()
+  })
+
   it('renders the not-found page for unknown routes', async () => {
     renderAt('/does-not-exist')
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeDefined()

@@ -246,7 +246,7 @@ describe('commission snapshots on order items', () => {
         items: [
           { product_id: PRODUCT.sauce800g, quantity: 3 },
           { product_id: PRODUCT.oil, quantity: 2 },
-          { product_id: PRODUCT.beans, quantity: 1 },
+          { product_id: PRODUCT.beans, quantity: 1, options: { bean_type: 'drum' } },
         ],
       }),
     )

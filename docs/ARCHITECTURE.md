@@ -30,11 +30,12 @@
 ### Browse and cart
 
 1. The SPA reads active products, categories, images and confirmed bundle contents directly (public RLS policies), plus `public_stock_status()`.
-2. The cart (`localStorage`) stores only `{productId, quantity}`. Prices shown in the cart are estimates from the catalogue.
+2. The cart (`localStorage`) stores only `{productId, quantity, options}`. Prices shown in the cart are estimates from the catalogue.
+3. Bundles have no stock of their own: `public_stock_status()` derives their availability from their components.
 
 ### Checkout
 
-1. Contact details and destination are entered. `quote_order` (public RPC) returns **authoritative** line prices, delivery fee, total, production time and Pay on Delivery eligibility. This is what the summary displays.
+1. Contact details and destination are entered. `quote_order` (public RPC) returns **authoritative** line prices, the estimated shipment weight, the delivery methods enabled for the destination (each priced from the weight-band rate table), the fee for the chosen method, total, production time and Pay on Delivery eligibility. This is what the summary displays. When several methods are offered, the customer picks one and the quote is refreshed.
 2. Submit calls the `checkout` Edge Function with a client-generated idempotency key. It forwards only whitelisted fields to `create_order(p, customer_id)`.
 3. `create_order` re-validates everything, locks and re-checks stock, inserts the order, item snapshots, attribution snapshot, reservations, status history and a notification-outbox row, all in one transaction.
 4. **Paystack:** the function calls `create_payment_attempt` (amount taken from the order), initialises Paystack and returns the `authorization_url`. **POD:** it returns the confirmation link.
@@ -45,6 +46,14 @@
 2. `record_payment_event` deduplicates. For charge events the function calls Paystack's verify API and passes the **verified** amount and status to `apply_paystack_verification`.
 3. That function checks amount, currency and reference, then marks the payment and order paid, commits stock and queues a notification. It is idempotent.
 4. The confirmation page polls `get_order_summary` until the status changes. The browser redirect alone never marks anything paid.
+
+### Transactional email
+
+1. Order and status functions insert rows into `notification_events` (an outbox), inside the same transaction as the change.
+2. A scheduler (pg_cron + pg_net) calls the `send-notifications` Edge Function every minute, with a shared secret.
+3. The function claims a batch, renders each email from the order details (`_shared/email-templates.ts`) and sends it through the Resend API. The event's idempotency key goes in Resend's `Idempotency-Key` header, so a retried send cannot deliver twice.
+4. Outcomes are recorded per event: sent, retried (up to 5 attempts) or failed.
+5. Account sign-in emails come from Supabase Auth through Resend SMTP.
 
 ### Referral attribution
 
@@ -126,17 +135,19 @@ Binding for all phases:
 
 ## 5. Known gaps
 
-- **Rate limiting:** not implemented on `capture_referral`, `quote_order` or `checkout`. Use Supabase/Netlify edge rate limiting or a limiter table before launch.
+- **Rate limiting:** not implemented on `capture_referral`, `quote_order`, `unsubscribe_marketing` or `checkout`. Use Supabase/Netlify edge rate limiting or a limiter table before launch.
+- **Email:** built and tested against a mocked Resend API only. No real email has been sent: the sending domain, sender identity and API key are still needed.
+- **Interstate delivery:** the approved weight-band fees up to 8 kg and the state classifications are live. Above 8 kg, interstate orders need a manual quote (approved behaviour).
 - **Database types:** the frontend uses hand-written row types. Generate them with `supabase gen types` once a project exists.
 - **Bundle size:** the main JS bundle is about 179 kB gzipped (supabase-js included). Admin is split into its own chunk.
 - **Image weight:** three bundle photos are 1.0–1.3 MB PNGs. Before launch, consider adding WebP versions alongside the originals (keeping the originals), or Netlify Image CDN.
 
 ## 6. How future phases fit
 
-| Phase                 | Lands in                                                                                                                                       |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2 Affiliate           | `features/affiliate`. Commission accrual, lock and release functions writing `commission_ledger`, driven by order status changes; withdrawals. |
-| 3 Wholesale           | Business tables, the `wholesale` branch of `price_line()`, a `pricing_context` on quotes; RLS hides wholesale prices from non-approved users.  |
-| 4 Loyalty             | Separate loyalty and store-credit ledgers; redemption as an order discount line.                                                               |
-| 5 Ambassador          | Period, ranking and bonus tables and scheduled jobs.                                                                                           |
-| 6 Reviews & marketing | Moderation UI on the existing `reviews` tables; an email provider consuming `notification_events`; consent-gated integrations.                 |
+| Phase                 | Lands in                                                                                                                                                  |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2 Affiliate           | `features/affiliate`. Commission accrual, lock and release functions writing `commission_ledger`, driven by order status changes; withdrawals.            |
+| 3 Wholesale           | Business tables, the `wholesale` branch of `price_line()`, a `pricing_context` on quotes; RLS hides wholesale prices from non-approved users.             |
+| 4 Loyalty             | Separate loyalty and store-credit ledgers; redemption as an order discount line.                                                                          |
+| 5 Ambassador          | Period, ranking and bonus tables and scheduled jobs.                                                                                                      |
+| 6 Reviews & marketing | Moderation UI on the existing `reviews` tables; marketing email (needs approval, and the unsubscribe token in every message); consent-gated integrations. |

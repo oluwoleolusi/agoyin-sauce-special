@@ -4,6 +4,51 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Changed — 2026-11-29 (delivery arrangements finalised)
+
+- **State classifications approved** for every state, including Delta, Kaduna and Nasarawa. The FCT stays in Standard.
+- **Oil weight:** 1 kg per litre. Standalone oil and the Taste of Home and Complete bundles now get the normal interstate fees instead of a manual quote.
+- **Approval flags removed** from all delivery categories. Checkout no longer shows an "arrangements to be confirmed" notice.
+- `docs/DELIVERY_RATE_PROPOSAL.md` renamed to `docs/DELIVERY_RATES.md`. Delivery decisions are recorded as approved across the docs.
+
+### Changed — 2026-11-29 (approved interstate rates; Abuja correction)
+
+- **Interstate waybill fees approved and seeded:**
+  - Standard ₦4,000 / ₦5,000 / ₦7,000;
+  - Longer ₦5,000 / ₦6,000 / ₦8,000;
+  - Longest ₦8,000 / ₦10,000 / ₦12,000;
+  - for up to 2 kg, above 2 kg up to 5 kg, and above 5 kg up to 8 kg.
+
+  Above 8 kg the order gets a manual quote, with no automatic fee or online checkout.
+
+- **Abuja (FCT)** is now priced as Standard; the separate Abuja pricing category was removed. Abuja Pay on Delivery is a per-state switch (off), independent of fees, and its delivery methods use per-state overrides.
+- **Admin:** the states table has a per-state Pay on Delivery control, and band labels now read "Over X kg, up to Y kg".
+- **Tests:** exact band boundaries, fractional weights, all three categories, orders above 8 kg, Abuja as Standard, and Abuja's POD switch.
+
+### Changed — 2026-11-29 (owner decisions review)
+
+- **Delivery rate tables.** States are assigned to pricing categories. Each delivery method (doorstep or waybill) has its own versioned weight-band fees, maximum weight and transit time, and methods can be switched on or off per state or area. All of it is editable in Admin → Delivery. The fee comes from the table using the estimated shipment weight (bundles from their components; Kitchen Power about 1 kg per litre).
+  - **Lagos:** flat ₦5,000. Mowe and Redemption Camp are priced as Lagos, with Pay on Delivery.
+  - **Interstate:** proposed classification of all 36 states and the FCT. **No interstate fee is active** (quote only) until the owner approves (`docs/DELIVERY_RATE_PROPOSAL.md`, now `docs/DELIVERY_RATES.md`).
+  - **Interstate doorstep:** supported but switched off.
+  - **Checkout:** shows only enabled methods and asks the customer to choose when there are several.
+- **Bundles use component stock.** Selling a bundle reserves and deducts its items. Stock is tracked for the 800g sauce, beans and oil. Admin shows calculated bundle availability.
+- **Kitchen Power:** price confirmed at ₦15,650/L; online payment only, so POD is withheld for any order containing it.
+- **Catalogue:**
+  - bean type now required on the standalone beans;
+  - the 3-jar bundle shows ₦37,590 crossed out and "Save ₦1,972";
+  - sauce ingredients, a 3-month shelf life and the approved storage wording are published;
+  - bundles show these facts per item.
+- **Policies:** preliminary Privacy Policy and Terms & Conditions (clearly labelled drafts pending Nigerian legal review), plus a Returns & refunds page with the approved policy.
+- **Email:**
+  - a Resend-based `send-notifications` Edge Function for order, payment, dispatch, delivery, cancellation and refund emails (idempotent, with retries); not sending until the owner's domain and key are configured;
+  - one-click marketing unsubscribe, and an email preference on the account page.
+- **Contact details** published: +2349079517387 and agoyinsaucespecial@gmail.com. Social links are hidden until the owner confirms them.
+- **Docs:**
+  - new: `DELIVERY_RATE_PROPOSAL.md` and `LAUNCH_CHECKLIST.md` (with the product-photo reminder);
+  - `OWNER_DECISIONS_REQUIRED.md` restructured with status labels and a resolved-decisions history;
+  - DECISIONS D37–D51.
+
 ### Changed — 2026-11-28 (owner confirmations, assets, Selar research)
 
 - **Kitchen Power:** merged with custom sauce by the litre into one product (minimum 4 litres, whole litres). The fixed 4-litre SKU was removed.

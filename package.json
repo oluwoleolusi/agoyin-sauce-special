@@ -18,7 +18,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
-    "check:functions": "npx -y deno@2.9.6 check supabase/functions/checkout/index.ts supabase/functions/paystack-webhook/index.ts",
+    "check:functions": "npx -y deno@2.9.6 check supabase/functions/checkout/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/send-notifications/index.ts",
     "test:db": "vitest run supabase"
   },
   "dependencies": {

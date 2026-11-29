@@ -228,8 +228,8 @@ The owner confirmed the following directly. They **supersede the master plan whe
 
 - Short descriptions are adapted from the owner's own Selar text (SELAR_PRODUCT_RESEARCH.md).
 - Unverifiable claims were omitted: "export-safe", "long shelf life", "hygienically packaged", international shipping.
-- Storage and shelf-life wording stays unpublished because the sources conflict (R9).
-- Social links in the footer are the four profiles linked from the Selar storefront.
+- Storage and shelf-life wording stayed unpublished until the owner approved it (D45).
+- Social links: the four profiles linked from the Selar storefront (now hidden until confirmed; see D50).
 
 ### D35. Brand red darkened slightly for accessibility
 
@@ -242,6 +242,174 @@ The owner confirmed the following directly. They **supersede the master plan whe
 - The owner's confirmations were applied by editing the Phase 1 migrations, rather than adding corrective migrations.
 - This is safe because no migration had been committed, pushed or applied to any Supabase project.
 - From the first `db push` onwards, changes will be new migrations only.
+
+## Owner decisions review (2026-11-29)
+
+### D37. Delivery is priced from an editable rate table by destination and weight
+
+**Owner decision (structure approved; interstate values provisional).**
+
+- **Destinations:** each of the 36 states and the FCT is a row in `delivery_destinations`, assigned to a pricing category (`delivery_zones`). Geopolitical zones are not used for pricing.
+- **Methods:** each category offers methods (`delivery_services`: doorstep, waybill), each with its own transit time, optional maximum weight and versioned weight bands (`delivery_rate_bands`).
+- **Fee:** the band with the smallest limit at or above the order's estimated weight; otherwise the open-ended band. Above the service maximum, or with no current band, the customer is asked for a manual quote.
+- **Weight unknown:** if any item's weight is unknown, only a single all-weights flat band (as in Lagos) can price the order.
+- **Distance:** approximate road distance from Lagos is stored as reference data only. It never calculates a fee.
+- **Replaced:** the earlier single fee per zone (`delivery_rates`, `admin_set_delivery_rate`). Fee changes now go through `admin_set_rate_band` / `admin_remove_rate_band`, with a reason and history.
+
+### D38. No interstate fee is active until approved
+
+**Superseded** by D52 (fees), D53 (Abuja) and D54 (classifications). Kept for history.
+
+- The proposed categories (Standard / Longer / Longest / Abuja) and the state assignments ship as `proposed`, with waybill enabled but **no bands**.
+- Interstate checkout therefore shows "Delivery quote needed".
+- The proposal, with sources and limitations, was in DELIVERY_RATE_PROPOSAL.md (now DELIVERY_RATES.md).
+- Tests add bands explicitly (`addTestRateBand`); the migrations contain none.
+
+### D39. Lagos, Mowe and Redemption Camp
+
+**Owner decision.**
+
+- **Lagos:** one all-weights band of ₦5,000, doorstep, 24–48 hours, no maximum weight, POD on.
+- **Mowe and Redemption Camp:** area overrides priced as Lagos, with POD inherited (on) and no confirmation flag.
+
+### D40. Interstate doorstep delivery and per-state method switches
+
+**Owner decision (capability built; not activated).**
+
+- Every category has a doorstep service, switched off. (Abuja was first a category of its own; see D53.)
+- `delivery_method_overrides` lets staff switch a method on or off for one state or one area, without code changes.
+- When a destination offers several methods, checkout lists only the enabled, priced ones and asks the customer to choose.
+
+### D41. Estimated shipment weight
+
+**Owner decision.**
+
+- `products.shipping_weight_grams` holds the stated weight per unit (per litre for Kitchen Power: 1,000 g). Packaging is ignored.
+- Bundles must leave it empty: their weight is the sum of their components (`estimated_weight_grams()`).
+- The quote and the order's delivery snapshot carry `estimated_weight_grams`, labelled as an estimate.
+- The oil was first left empty because its weight was not stated. It is now 1 kg per litre (D54).
+
+### D42. Component-based inventory for bundles
+
+**Owner decision.**
+
+- Bundles cannot track their own stock (database constraint).
+- `order_stock_requirements()` expands each bundle into its components (× quantity), and sums them with individually ordered products. Quote stock checks, locks, reservations and deductions all use it, so bundles and single products draw on the same stock.
+- `public_stock_status()` shows a bundle as out of stock when any tracked component is short.
+- Staff see calculated bundle availability, and the limiting item, through `admin_bundle_availability()`.
+- The 800g sauce, beans and oil now track stock. Kitchen Power is made to order and does not.
+
+### D43. Stock reservation timing confirmed
+
+**Owner decision (implements R5).** Nothing in the mechanism changed.
+
+- **Online payment:** 60-minute hold (`checkout_reservation_minutes`, now `confirmed`); stock is deducted on verified payment, and the hold expires otherwise.
+- **POD:** reserved at order, deducted at dispatch.
+- **Cancellation or refund before dispatch:** stock is released or returned.
+
+### D44. Kitchen Power: price confirmed, online payment only
+
+**Owner decision.**
+
+- `price_confirmed = true` at ₦15,650/L.
+- `pod_allowed = false`, so any order containing Kitchen Power has Pay on Delivery withheld (`product_not_eligible`), even with other POD-eligible items.
+
+### D45. Catalogue content
+
+**Owner decision.**
+
+- **Bean type:** required on the standalone beans too.
+- **3-jar bundle:** `compare_at_price_kobo` ₦37,590, shown crossed out with "Save ₦1,972". Display only; it is never used to price an order.
+- **Sauce products:** ingredients "Chilli peppers, palm oil, onions, salt and seasoning."; `shelf_life` "3 months"; storage "Store in a cool place and refrigerate after opening."
+- **Not published:** allergen claims and "freeze" wording.
+- **Bundles** show each component's own facts, labelled by item.
+
+### D46. Returns, refunds and incorrect orders published
+
+**Owner decision.**
+
+- The approved policy (R13) is published at `/returns` and within the Terms. The order workflow already supports it: cancel before dispatch; refund after payment.
+- No damage window or exhaustive definition is set (N5).
+
+### D47. Privacy Policy and Terms are preliminary drafts
+
+**Owner decision.**
+
+- Drafted from actual operations and the approved policies. Published at `/privacy` and `/terms` with a prominent "Preliminary draft" banner, pending Nigerian legal review.
+- Referral storage is automatic and disclosed: a random visitor ID and the referral code; no IP or device data.
+
+### D48. Transactional email through Resend
+
+**Owner decision (provider); engineering design.**
+
+- The `send-notifications` Edge Function claims queued `notification_events` (`claim_notification_events`, using `for update skip locked`; reclaims stalled events after 10 minutes), renders the email (`_shared/email-templates.ts`) and sends it through the Resend API.
+- The event's idempotency key goes in the `Idempotency-Key` header. Transient failures retry, up to 5 attempts.
+- Events covered: order placed, payment confirmed, dispatched, delivered, cancelled and refunded. Status changes now queue the last four.
+- The function is deployed without JWT verification and requires `x-cron-secret`.
+- Secrets: `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `SUPPORT_PHONE`, `NOTIFICATIONS_CRON_SECRET`. Without the key or sender, it returns 503 and claims nothing.
+- Account sign-in emails come from Supabase Auth, configured to use Resend SMTP (OPERATIONS.md).
+- Marketing events are never sent (marked skipped).
+
+### D49. Marketing consent and unsubscribe
+
+**Owner decision.**
+
+- The checkbox stays optional and unticked.
+- `marketing_subscriptions.unsubscribe_token` supports one-click unsubscribe at `/unsubscribe?token=…`, through `unsubscribe_marketing()`.
+- Signed-in customers can change their preference on `/account` (`set_my_marketing_email()`).
+- Email only. There is no WhatsApp marketing.
+
+### D50. Contact details published; social links hidden
+
+**Owner decision.**
+
+- Phone and WhatsApp +2349079517387 and agoyinsaucespecial@gmail.com appear on the contact page, the footer and the policies.
+- The Selar-sourced social links are kept in config but hidden (`socialConfirmed = false`) until the owner confirms them. This supersedes the footer part of D34.
+
+### D52. Approved interstate waybill rate table
+
+**Owner decision (2026-11-29, second review).** Supersedes the "no interstate fee" part of D38.
+
+| Estimated weight         | Standard | Longer | Longest |
+| ------------------------ | -------- | ------ | ------- |
+| Up to and including 2 kg | ₦4,000   | ₦5,000 | ₦8,000  |
+| Above 2 kg, up to 5 kg   | ₦5,000   | ₦6,000 | ₦10,000 |
+| Above 5 kg, up to 8 kg   | ₦7,000   | ₦8,000 | ₦12,000 |
+
+- These are seeded as bands with inclusive upper limits of 2,000, 5,000 and 8,000 g on each category's waybill service, with `max_weight_grams = 8000`.
+- Above 8 kg the result is `over_max_weight`: no fee, no total, and no online order until a manual quote is given.
+- All values stay editable and versioned in Admin → Delivery.
+- **Unchanged:**
+  - Lagos, Mowe and Redemption Camp;
+  - the state classifications and the oil weight, which were then still open (settled in D54).
+
+### D53. Abuja is priced as Standard; its POD and methods are set per state
+
+**Owner correction.** Supersedes the separate Abuja category in D38 and D40.
+
+- The `abuja` pricing category and its services were removed, and the FCT now belongs to `standard_distance`. Its fees are exactly the Standard fees.
+- Abuja's operational controls are per state:
+  - **Pay on Delivery:** `delivery_destinations.pod_enabled` (FCT seeded `false`; null = use the category's). For area exceptions such as Mowe, the area setting or its own category applies, so a state switch on Ogun cannot affect them.
+  - **Delivery methods:** `delivery_method_overrides` for the FCT, e.g. doorstep later. A doorstep fee would come from the Standard doorstep service.
+- The `abuja` inventory location remains: it is a stock location, not a pricing category.
+
+### D54. State classifications approved; oil 1 kg per litre; no approval flags
+
+**Owner decision (2026-11-29, final delivery review).**
+
+- **Classifications:** every `delivery_destinations` row is `approved`, using the categories already configured (DELIVERY_RATES.md), including the boundary states Delta, Kaduna and Nasarawa (all Longer). The FCT stays in Standard.
+- **Oil weight:** the oil's `shipping_weight_grams` is 1,000 (1 kg per litre). Standalone oil and the Taste of Home and Complete bundles (1.8 kg and 4.8 kg) therefore use the normal bands instead of a manual quote.
+- **Approval flags:** `requires_confirmation` is false on every category and area exception. Checkout shows the calculated fee with no "arrangements to be confirmed" notice. The admin toggle remains as an operational option, relabelled "Tell customers we will confirm arrangements".
+- **Unchanged:** the rates, the weight bands, manual quotes above 8 kg, Abuja's separate POD and method controls, Lagos, Mowe and Redemption Camp.
+- An unknown product weight (if one is ever cleared in admin) still leads to a manual quote outside Lagos.
+- `DELIVERY_RATE_PROPOSAL.md` was renamed to `DELIVERY_RATES.md`, because it now records approved rates.
+
+### D51. Migrations still edited in place
+
+**Accepted.** D36 still applies:
+
+- The migrations have been pushed to GitHub, but they have never been applied to any database. The 2026-11-29 changes were therefore made in place, to keep a single coherent schema.
+- The first `supabase db push` freezes them. After that, every change is a new migration.
 
 ## Deviations and open questions
 

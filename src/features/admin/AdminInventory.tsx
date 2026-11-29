@@ -3,7 +3,7 @@ import { Button } from '../../components/Button'
 import { Notice } from '../../components/Notice'
 import { Spinner } from '../../components/Spinner'
 import { useAsync } from '../../hooks/useAsync'
-import { requireSupabase } from '../../lib/supabase'
+import { callRpc, requireSupabase } from '../../lib/supabase'
 import { AdminField, AdminTitle, Select, TextInput } from './admin-ui'
 
 interface Level {
@@ -14,6 +14,50 @@ interface Level {
   location_code: string
   on_hand: number
   reserved: number
+}
+
+interface BundleAvailability {
+  bundle_id: string
+  bundle_name: string
+  location_code: string
+  sellable: number
+  limited_by: string
+}
+
+/** Bundles hold no stock: what can be sold is calculated from their items. */
+function BundleAvailabilityTable() {
+  const rows = useAsync(async () => {
+    return callRpc<BundleAvailability[] | null>('admin_bundle_availability').then((r) => r ?? [])
+  }, [])
+  if (rows.status === 'error') return <Notice tone="error">{rows.error}</Notice>
+  if (!rows.data || rows.data.length === 0) return null
+  return (
+    <section className="space-y-2">
+      <h2 className="text-xl font-semibold">Bundles (calculated from their items)</h2>
+      <div className="overflow-x-auto rounded-xl border border-stone bg-white">
+        <table className="w-full text-sm">
+          <thead className="bg-cream text-left text-xs text-ink-muted uppercase">
+            <tr>
+              <th className="p-3">Bundle</th>
+              <th className="p-3">Location</th>
+              <th className="p-3 text-right">Can sell</th>
+              <th className="p-3">Limited by</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.data.map((r) => (
+              <tr key={r.bundle_id + r.location_code} className="border-t border-stone">
+                <td className="p-3">{r.bundle_name}</td>
+                <td className="p-3">{r.location_code}</td>
+                <td className="p-3 text-right font-semibold">{r.sellable}</td>
+                <td className="p-3 text-ink-muted">{r.limited_by}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
 }
 
 const reasons = ['opening_balance', 'restock', 'manual_adjustment', 'damage', 'correction'] as const
@@ -62,7 +106,8 @@ export function AdminInventory() {
       <AdminTitle>Inventory</AdminTitle>
       <p className="text-sm text-ink-muted">
         Only products with “Track stock” enabled appear here. Stock is an append-only ledger:
-        corrections are made with a new adjustment, never by editing history.
+        corrections are made with a new adjustment, never by editing history. Bundles have no stock
+        of their own: selling one reserves and deducts its items.
       </p>
       {levels.status === 'loading' && <Spinner />}
       {levels.status === 'error' && <Notice tone="error">{levels.error}</Notice>}
@@ -159,6 +204,7 @@ export function AdminInventory() {
               )}
             </div>
           </form>
+          <BundleAvailabilityTable key={levels.data.map((l) => l.on_hand - l.reserved).join()} />
         </>
       )}
     </div>

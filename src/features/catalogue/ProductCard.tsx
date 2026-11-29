@@ -1,7 +1,8 @@
 import { Link } from 'react-router'
 import { useCart } from '../cart/cart-context'
 import { AvailabilityBadge } from './AvailabilityBadge'
-import { minimumLabel, priceLabel } from './format'
+import { minimumLabel } from './format'
+import { Price } from './Price'
 import { ProductImage } from './ProductImage'
 import type { Product } from './types'
 
@@ -39,7 +40,7 @@ export function ProductCard({ product }: { product: Product }) {
         )}
         <div className="mt-auto flex items-end justify-between gap-3 pt-2">
           <div>
-            <p className="text-lg font-bold text-ink">{priceLabel(product)}</p>
+            <Price product={product} />
             {minimum && <p className="text-xs text-ink-muted">{minimum}</p>}
           </div>
           {quickAdd ? (

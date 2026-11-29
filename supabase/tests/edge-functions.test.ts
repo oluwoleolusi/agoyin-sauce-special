@@ -174,7 +174,7 @@ describe('checkout function', () => {
       action: 'create',
       ...checkoutPayload({
         items: [
-          { product_id: PRODUCT.completeBundle, quantity: 1, options: { bean_type: 'oloyin' } },
+          { product_id: PRODUCT.survivalBundle, quantity: 1, options: { bean_type: 'oloyin' } },
         ],
         delivery: {
           state: 'Kano',
@@ -187,7 +187,8 @@ describe('checkout function', () => {
     const response = await handleCheckout(post(payload), checkoutDeps(paystack))
     expect(response.status).toBe(200)
     expect(paystack.initialize).toHaveBeenCalledWith(
-      expect.objectContaining({ amountKobo: 2979000 + 800000 }),
+      // 3.8 kg to Kano (Longest, above 2 kg up to 5 kg): ₦10,000.
+      expect.objectContaining({ amountKobo: 2194000 + 1000000 }),
     )
     const order = await db.query<{ terminal: string; bean: string }>(
       `select o.waybill_terminal as terminal, i.selected_options->0->>'value_label' as bean

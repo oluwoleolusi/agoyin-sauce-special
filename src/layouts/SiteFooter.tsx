@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { business, whatsappLink } from '../config/business'
+import { business, confirmedSocialLinks, whatsappLink } from '../config/business'
 
 export function SiteFooter() {
   const whatsapp = whatsappLink('Hello Agoyin Sauce Special')
@@ -50,17 +50,39 @@ export function SiteFooter() {
                 </a>
               </li>
             )}
+            {business.supportPhone && (
+              <li>
+                <a
+                  href={`tel:${business.supportPhone.replace(/\s/g, '')}`}
+                  className="hover:text-white"
+                >
+                  {business.supportPhone}
+                </a>
+              </li>
+            )}
+            {business.supportEmail && (
+              <li>
+                <a href={`mailto:${business.supportEmail}`} className="break-all hover:text-white">
+                  {business.supportEmail}
+                </a>
+              </li>
+            )}
+            <li>
+              <Link to="/returns" className="hover:text-white">
+                Returns &amp; refunds
+              </Link>
+            </li>
             <li>
               <Link to="/privacy" className="hover:text-white">
-                Privacy
+                Privacy Policy
               </Link>
             </li>
             <li>
               <Link to="/terms" className="hover:text-white">
-                Terms
+                Terms &amp; Conditions
               </Link>
             </li>
-            {business.social.map((s) => (
+            {confirmedSocialLinks().map((s) => (
               <li key={s.url}>
                 <a href={s.url} target="_blank" rel="noreferrer" className="hover:text-white">
                   {s.label}

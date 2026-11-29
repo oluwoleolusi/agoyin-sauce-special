@@ -31,7 +31,12 @@ interface OrderRow {
   state: string
   delivery_notes: string | null
   waybill_terminal: string | null
-  delivery_snapshot: { zone_name?: string; requires_confirmation?: boolean; method?: string }
+  delivery_snapshot: {
+    zone_name?: string
+    requires_confirmation?: boolean
+    method?: string
+    estimated_weight_grams?: number | null
+  }
   subtotal_kobo: number
   delivery_fee_kobo: number
   total_kobo: number
@@ -279,9 +284,13 @@ export function AdminOrderDetail() {
             <p className="mt-2 text-ink-muted">Notes: {order.delivery_notes}</p>
           )}
           <p className="mt-2 text-ink-muted">
-            Zone: {order.delivery_snapshot.zone_name ?? '—'}
+            Category: {order.delivery_snapshot.zone_name ?? '—'}
             {order.delivery_snapshot.method ? ` · ${order.delivery_snapshot.method}` : ''}
-            {order.delivery_snapshot.requires_confirmation ? ' (confirm rider coverage)' : ''}
+            {order.delivery_snapshot.requires_confirmation ? ' (confirm arrangements)' : ''}
+            {' · estimated weight '}
+            {order.delivery_snapshot.estimated_weight_grams != null
+              ? `${String(order.delivery_snapshot.estimated_weight_grams / 1000)} kg (from product weights, not weighed)`
+              : 'unknown'}
           </p>
         </section>
         <section className="rounded-xl border border-stone bg-white p-4 text-sm">

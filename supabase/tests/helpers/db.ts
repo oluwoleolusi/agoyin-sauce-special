@@ -23,12 +23,44 @@ export async function migrateFreshDb(): Promise<PGlite> {
   return db
 }
 
+/** Opening stock given to every stock-tracked product in test databases. */
+export const TEST_OPENING_STOCK = 100
+
+/** Migrated database with TEST_OPENING_STOCK of each tracked product in Lagos. */
+export async function migrateStockedDb(): Promise<PGlite> {
+  const db = await migrateFreshDb()
+  await db.query(`
+    insert into public.inventory_movements (product_id, location_id, quantity_delta, reason, note)
+    select p.id, l.id, ${String(TEST_OPENING_STOCK)}, 'opening_balance', 'Test opening stock'
+      from public.products p cross join public.inventory_locations l
+     where p.track_inventory and l.code = 'lagos'`)
+  return db
+}
+
 let template: Promise<PGlite> | undefined
 
-/** Independent copy of a migrated database (migrations run once per test file). */
+/**
+ * Independent copy of a migrated database (migrations run once per test file),
+ * with test opening stock in Lagos for the stock-tracked products.
+ */
 export async function createTestDb(): Promise<PGliteInterface> {
-  template ??= migrateFreshDb()
+  template ??= migrateStockedDb()
   return (await template).clone()
+}
+
+/** Sets a product's available Lagos stock to exactly `quantity` (test helper). */
+export async function setLagosStock(
+  db: PGliteInterface,
+  productId: string,
+  quantity: number,
+): Promise<void> {
+  await db.query(
+    `insert into public.inventory_movements (product_id, location_id, quantity_delta, reason, note)
+     select $1, l.id, $2 - public.available_stock($1, l.id), 'correction', 'Test stock level'
+       from public.inventory_locations l
+      where l.code = 'lagos' and public.available_stock($1, l.id) <> $2`,
+    [productId, quantity],
+  )
 }
 
 export type DbRole = 'anon' | 'authenticated' | 'service_role'
@@ -125,6 +157,39 @@ export const PRODUCT = {
   beans: '00000000-0000-4000-8000-000000000008',
   oil: '00000000-0000-4000-8000-000000000009',
 } as const
+
+/** Id of a category's delivery service (e.g. 'lagos', 'doorstep'). */
+export async function serviceId(
+  db: PGliteInterface,
+  zoneCode: string,
+  method: 'doorstep' | 'waybill',
+): Promise<string> {
+  const { rows } = await db.query<{ id: string }>(
+    `select s.id from public.delivery_services s join public.delivery_zones z on z.id = s.zone_id
+      where z.code = $1 and s.method = $2`,
+    [zoneCode, method],
+  )
+  const id = rows[0]?.id
+  if (!id) throw new Error(`no ${method} service for ${zoneCode}`)
+  return id
+}
+
+/**
+ * Adds a current weight band to a category's service, as an admin would.
+ * Tests only: no interstate fee is approved, so the migrations ship none.
+ */
+export async function addTestRateBand(
+  db: PGliteInterface,
+  zoneCode: string,
+  method: 'doorstep' | 'waybill',
+  maxWeightGrams: number | null,
+  feeKobo: number,
+): Promise<void> {
+  await db.query(
+    'insert into public.delivery_rate_bands (service_id, max_weight_grams, fee_kobo) values ($1, $2, $3)',
+    [await serviceId(db, zoneCode, method), maxWeightGrams, feeKobo],
+  )
+}
 
 export function newKey(): string {
   return crypto.randomUUID()

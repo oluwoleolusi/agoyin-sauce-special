@@ -10,6 +10,7 @@ import {
   createTestDb,
   createUser,
   rpc,
+  setLagosStock,
   service,
   user,
 } from './helpers/db'
@@ -284,21 +285,8 @@ describe('order status workflow', () => {
   })
 
   it('releases reserved stock when an unpaid order is cancelled', async () => {
-    const manager = await createUser(db, { roles: ['catalogue_manager'] })
     const operator = await createUser(db, { roles: ['order_operator'] })
-    await db.query('update public.products set track_inventory = true where id = $1', [
-      PRODUCT.sauce800g,
-    ])
-    const loc = await db.query<{ id: string }>(
-      `select id from public.inventory_locations where code = 'lagos'`,
-    )
-    await rpc(db, user(manager), 'admin_adjust_stock', [
-      PRODUCT.sauce800g,
-      loc.rows[0]?.id,
-      2,
-      'opening_balance',
-      'Count',
-    ])
+    await setLagosStock(db, PRODUCT.sauce800g, 2)
     const order = await createOrder(db, checkoutPayload())
     expect((await createOrder(db, checkoutPayload())).ok).toBe(false)
     await move(operator, order.order_id, 'cancelled', 'Customer changed mind')
@@ -306,21 +294,8 @@ describe('order status workflow', () => {
   })
 
   it('returns committed stock when a paid order is refunded before dispatch', async () => {
-    const manager = await createUser(db, { roles: ['catalogue_manager'] })
     const operator = await createUser(db, { roles: ['order_operator'] })
-    await db.query('update public.products set track_inventory = true where id = $1', [
-      PRODUCT.sauce800g,
-    ])
-    const loc = await db.query<{ id: string }>(
-      `select id from public.inventory_locations where code = 'lagos'`,
-    )
-    await rpc(db, user(manager), 'admin_adjust_stock', [
-      PRODUCT.sauce800g,
-      loc.rows[0]?.id,
-      5,
-      'opening_balance',
-      'Count',
-    ])
+    await setLagosStock(db, PRODUCT.sauce800g, 5)
     const orderId = await paidOrder()
     await move(operator, orderId, 'refunded', 'Refunded via Paystack dashboard')
     const level = await db.query<{ on_hand: number }>(

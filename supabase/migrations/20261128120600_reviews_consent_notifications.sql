@@ -116,6 +116,8 @@ create table public.marketing_subscriptions (
   source text not null,
   consented_at timestamptz,
   unsubscribed_at timestamptz,
+  -- Secret for the one-click unsubscribe link in marketing emails.
+  unsubscribe_token uuid not null unique default gen_random_uuid(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (channel, address)
@@ -128,9 +130,63 @@ alter table public.marketing_subscriptions enable row level security;
 create policy marketing_subscriptions_read on public.marketing_subscriptions
   for select to authenticated using (customer_id = auth.uid() or public.has_role('super_admin'));
 
+-- Public: withdraws marketing consent from an unsubscribe link. Returns true
+-- when the token matched (including when already unsubscribed), so the page
+-- can confirm without revealing anything about other subscriptions.
+create function public.unsubscribe_marketing(p_token text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(p_token, '') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+    return false;
+  end if;
+  update public.marketing_subscriptions
+     set status = 'unsubscribed',
+         unsubscribed_at = coalesce(unsubscribed_at, now())
+   where unsubscribe_token = p_token::uuid;
+  return found;
+end;
+$$;
+
+-- Signed-in customers: change their own email marketing preference.
+create function public.set_my_marketing_email(p_subscribed boolean)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_email text;
+begin
+  if auth.uid() is null then
+    raise exception 'Sign in required' using errcode = '42501';
+  end if;
+  select lower(u.email) into v_email from auth.users u where u.id = auth.uid();
+  if v_email is null then
+    raise exception 'No email address on this account';
+  end if;
+  insert into public.marketing_subscriptions (channel, address, customer_id, status, source, consented_at, unsubscribed_at)
+  values ('email', v_email, auth.uid(),
+          case when p_subscribed then 'subscribed' else 'unsubscribed' end, 'account',
+          case when p_subscribed then now() end, case when p_subscribed then null else now() end)
+  on conflict (channel, address) do update
+    set status = excluded.status,
+        customer_id = coalesce(public.marketing_subscriptions.customer_id, excluded.customer_id),
+        consented_at = case when p_subscribed then now() else public.marketing_subscriptions.consented_at end,
+        unsubscribed_at = case when p_subscribed then null else now() end;
+  return case when p_subscribed then 'subscribed' else 'unsubscribed' end;
+end;
+$$;
+
+revoke execute on function public.set_my_marketing_email(boolean) from public, anon;
+
 -- ---------------------------------------------------------------------------
--- Notification outbox. Events are queued by order/payment functions; sending
--- requires an email provider (not yet selected), so nothing is sent yet.
+-- Notification outbox. Events are queued by order/payment functions and sent
+-- by the send-notifications Edge Function through Resend (owner-approved
+-- provider). Nothing is sent until RESEND_API_KEY and EMAIL_FROM are set.
 -- ---------------------------------------------------------------------------
 create table public.notification_templates (
   key text primary key check (key ~ '^[a-z][a-z0-9_]*$'),
@@ -148,10 +204,12 @@ create table public.notification_events (
   order_id uuid references public.orders (id),
   recipient text not null,
   payload jsonb not null default '{}'::jsonb,
-  status text not null default 'queued' check (status in ('queued', 'sent', 'failed', 'skipped')),
+  status text not null default 'queued' check (status in ('queued', 'sending', 'sent', 'failed', 'skipped')),
   idempotency_key text not null unique,
   attempts integer not null default 0,
   last_error text,
+  claimed_at timestamptz,
+  provider_message_id text,
   created_at timestamptz not null default now(),
   sent_at timestamptz
 );
@@ -164,3 +222,97 @@ create policy notification_templates_staff on public.notification_templates
   for select to authenticated using (public.is_staff());
 create policy notification_events_staff on public.notification_events
   for select to authenticated using (public.has_role('order_operator'));
+
+-- Service role (send-notifications): claims a batch of queued events. Events
+-- stuck in 'sending' for 10 minutes (a crashed run) are claimed again; Resend
+-- receives the event's idempotency key, so a retry cannot send twice.
+-- Returns a JSON array of the claimed events.
+create function public.claim_notification_events(p_limit integer)
+returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$
+  with claimed as (
+    update public.notification_events e
+       set status = 'sending', claimed_at = now(), attempts = e.attempts + 1
+     where e.id in (
+       select q.id from public.notification_events q
+        where q.status = 'queued'
+           or (q.status = 'sending' and q.claimed_at < now() - interval '10 minutes')
+        order by q.created_at
+        limit greatest(1, least(coalesce(p_limit, 20), 100))
+        for update skip locked)
+    returning e.id, e.event_type, e.category, e.order_id, e.recipient, e.idempotency_key, e.attempts
+  )
+  select coalesce(jsonb_agg(to_jsonb(c) order by c.id), '[]'::jsonb) from claimed c;
+$$;
+
+-- Service role: records the outcome of one send. A retryable failure goes back
+-- to the queue until 5 attempts have been made.
+create function public.complete_notification_event(
+  p_id bigint,
+  p_outcome text,
+  p_error text default null,
+  p_provider_message_id text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_outcome not in ('sent', 'skipped', 'retry', 'failed') then
+    raise exception 'Unknown outcome %', p_outcome;
+  end if;
+  update public.notification_events
+     set status = case
+           when p_outcome = 'retry' and attempts < 5 then 'queued'
+           when p_outcome = 'retry' then 'failed'
+           else p_outcome end,
+         last_error = left(p_error, 500),
+         provider_message_id = coalesce(p_provider_message_id, provider_message_id),
+         sent_at = case when p_outcome = 'sent' then now() else sent_at end
+   where id = p_id and status = 'sending';
+end;
+$$;
+
+-- Service role: the order details an email needs (no internal ids).
+create function public.order_details_for_notification(p_order_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'order_number', o.order_number,
+    'status', o.status,
+    'payment_method', o.payment_method,
+    'payment_status', o.payment_status,
+    'contact_name', o.contact_name,
+    'address_line1', o.address_line1,
+    'address_line2', o.address_line2,
+    'area', o.area,
+    'state', o.state,
+    'waybill_terminal', o.waybill_terminal,
+    'delivery', o.delivery_snapshot - 'zone_id',
+    'subtotal_kobo', o.subtotal_kobo,
+    'discount_kobo', o.discount_kobo,
+    'delivery_fee_kobo', o.delivery_fee_kobo,
+    'total_kobo', o.total_kobo,
+    'items', (select jsonb_agg(jsonb_build_object(
+                'name', oi.product_name, 'unit_label', oi.unit_label, 'quantity', oi.quantity,
+                'line_total_kobo', oi.line_total_kobo, 'options', oi.selected_options)
+                order by oi.created_at)
+              from public.order_items oi where oi.order_id = o.id))
+  from public.orders o
+  where o.id = p_order_id;
+$$;
+
+revoke execute on function public.claim_notification_events(integer) from public, anon, authenticated;
+revoke execute on function public.complete_notification_event(bigint, text, text, text) from public, anon, authenticated;
+revoke execute on function public.order_details_for_notification(uuid) from public, anon, authenticated;
+grant execute on function public.claim_notification_events(integer) to service_role;
+grant execute on function public.complete_notification_event(bigint, text, text, text) to service_role;
+grant execute on function public.order_details_for_notification(uuid) to service_role;

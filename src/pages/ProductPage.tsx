@@ -7,20 +7,73 @@ import { deliveryPolicy, whatsappLink } from '../config/business'
 import { useCart } from '../features/cart/cart-context'
 import type { LineOptions } from '../features/cart/pricing'
 import { AvailabilityBadge } from '../features/catalogue/AvailabilityBadge'
-import { leadTimeLabel, minimumLabel, priceLabel } from '../features/catalogue/format'
+import { leadTimeLabel, minimumLabel } from '../features/catalogue/format'
+import { Price } from '../features/catalogue/Price'
 import { ProductImage } from '../features/catalogue/ProductImage'
 import { QuantityStepper } from '../features/catalogue/QuantityStepper'
-import type { Product, ProductOption } from '../features/catalogue/types'
+import type { BundleItem, Product, ProductOption } from '../features/catalogue/types'
 import { useCatalogue } from '../features/catalogue/useCatalogue'
 import { formatNaira } from '../lib/money'
 import { NotFoundPage } from './NotFoundPage'
 
-function Detail({ title, children }: { title: string; children: string }) {
+function Detail({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="border-t border-stone py-6">
       <h2 className="text-xl font-semibold">{title}</h2>
-      <p className="mt-2 whitespace-pre-line text-ink-soft">{children}</p>
+      <div className="mt-2 whitespace-pre-line text-ink-soft">{children}</div>
     </div>
+  )
+}
+
+function shelfLifeText(item: { shelfLife: string | null; storageInfo: string | null }) {
+  return [item.shelfLife && `Shelf life: ${item.shelfLife}.`, item.storageInfo]
+    .filter(Boolean)
+    .join(' ')
+}
+
+/**
+ * Ingredients and storage come from each product's own approved wording.
+ * A bundle shows them per item, labelled, so a list is never mistaken for
+ * the whole bundle's contents; items without published wording are omitted.
+ */
+function ProductFacts({ product }: { product: Product }) {
+  const items: (BundleItem & { label: string | null })[] =
+    product.kind === 'bundle'
+      ? (product.bundleContents ?? []).map((item) => ({ ...item, label: item.name }))
+      : [
+          {
+            name: product.name,
+            label: null,
+            quantity: 1,
+            ingredients: product.ingredients,
+            shelfLife: product.shelfLife,
+            storageInfo: product.storageInfo,
+          },
+        ]
+  const withIngredients = items.filter((i) => i.ingredients)
+  const withStorage = items.filter((i) => shelfLifeText(i))
+  const list = (rows: typeof items, text: (i: (typeof items)[number]) => string) =>
+    rows.length === 1 && rows[0]?.label === null ? (
+      <p>{text(rows[0])}</p>
+    ) : (
+      <ul className="space-y-2">
+        {rows.map((i) => (
+          <li key={i.name}>
+            <span className="font-semibold text-ink">{i.label}:</span> {text(i)}
+          </li>
+        ))}
+      </ul>
+    )
+  return (
+    <>
+      {withIngredients.length > 0 && (
+        <Detail title="Ingredients">{list(withIngredients, (i) => i.ingredients ?? '')}</Detail>
+      )}
+      {product.preparation && <Detail title="How to prepare">{product.preparation}</Detail>}
+      {withStorage.length > 0 && (
+        <Detail title="Shelf life and storage">{list(withStorage, shelfLifeText)}</Detail>
+      )}
+    </>
   )
 }
 
@@ -145,6 +198,12 @@ function Purchase({ product }: { product: Product }) {
       )}
       <ul className="space-y-2 text-sm text-ink-muted">
         {product.leadTime && <li>{leadTimeLabel(product.leadTime)}</li>}
+        {!product.podAllowed && (
+          <li className="font-semibold text-ink">
+            Online payment only: Pay on Delivery is not available for orders that include this
+            product.
+          </li>
+        )}
         {litre && (
           <li>
             Minimum order {product.minQuantity} litres, in whole litres. Price is the number of
@@ -154,7 +213,10 @@ function Purchase({ product }: { product: Product }) {
         {deliveryPolicy.map((line) => (
           <li key={line}>{line}</li>
         ))}
-        <li>Delivery is charged separately; you will see the fee at checkout before paying.</li>
+        <li>
+          Delivery is charged separately. You will see the fee at checkout before paying, or we will
+          quote it for you first where it cannot be priced online.
+        </li>
         {litre && (
           <li>
             Need it sooner? Urgent orders need management approval, immediate payment and available
@@ -225,7 +287,7 @@ export function ProductPage() {
           <AvailabilityBadge product={product} />
           <h1 className="text-3xl leading-tight font-semibold sm:text-5xl">{product.name}</h1>
           <div>
-            <p className="text-2xl font-bold text-ink">{priceLabel(product)}</p>
+            <Price product={product} size="lg" />
             {minimum && <p className="text-sm text-ink-muted">{minimum}</p>}
           </div>
           {product.shortDescription && (
@@ -264,9 +326,7 @@ export function ProductPage() {
                 )}
               </div>
             )}
-            {product.ingredients && <Detail title="Ingredients">{product.ingredients}</Detail>}
-            {product.preparation && <Detail title="How to prepare">{product.preparation}</Detail>}
-            {product.storageInfo && <Detail title="Storage">{product.storageInfo}</Detail>}
+            <ProductFacts product={product} />
           </div>
         </div>
       </div>

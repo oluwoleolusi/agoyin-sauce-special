@@ -9,7 +9,7 @@ import { ORDER_STATUS_LABELS, type OrderStatus } from '../features/orders/status
 import { useAsync } from '../hooks/useAsync'
 import { formatLagosDateTime } from '../lib/dates'
 import { formatNaira } from '../lib/money'
-import { rowsOf, supabase } from '../lib/supabase'
+import { callRpc, rowsOf, supabase } from '../lib/supabase'
 
 export function SignInForm({
   redirectPath,
@@ -101,6 +101,52 @@ function MyOrders() {
   )
 }
 
+/** Email marketing preference (separate from order emails, which always send). */
+function MarketingPreference() {
+  const status = useAsync(async () => {
+    if (!supabase) return null
+    const rows = await rowsOf<{ status: string }>(
+      supabase.from('marketing_subscriptions').select('status').eq('channel', 'email').limit(1),
+    )
+    return rows[0]?.status === 'subscribed'
+  }, [])
+  const [message, setMessage] = useState<string | null>(null)
+  if (status.status !== 'ready') return null
+  const subscribed = status.data === true
+  return (
+    <div className="space-y-2">
+      <h2 className="text-2xl font-semibold">Email preferences</h2>
+      <p className="text-sm text-ink-soft">
+        {subscribed
+          ? 'You receive occasional news and offers by email.'
+          : 'You do not receive marketing emails.'}{' '}
+        Emails about your orders are sent either way.
+      </p>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => {
+          callRpc<string>('set_my_marketing_email', { p_subscribed: !subscribed })
+            .then(() => {
+              setMessage(subscribed ? 'You have been unsubscribed.' : 'You are subscribed.')
+              status.reload()
+            })
+            .catch((e: unknown) => {
+              setMessage(e instanceof Error ? e.message : 'Could not update your preference.')
+            })
+        }}
+      >
+        {subscribed ? 'Unsubscribe from marketing emails' : 'Subscribe to news and offers'}
+      </Button>
+      {message && (
+        <p role="status" className="text-sm text-ink-muted">
+          {message}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function AccountPage() {
   const auth = useAuth()
   const [params] = useSearchParams()
@@ -146,6 +192,7 @@ export function AccountPage() {
                 if you need help with one.
               </p>
             </div>
+            <MarketingPreference />
           </>
         )}
       </section>

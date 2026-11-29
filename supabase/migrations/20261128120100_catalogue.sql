@@ -31,6 +31,9 @@ create table public.products (
   kind public.product_kind not null default 'standard',
   -- Retail price per unit (per litre for custom_litre), in kobo.
   unit_price_kobo bigint not null check (unit_price_kobo > 0),
+  -- Optional "was" price shown crossed out (e.g. the cost of buying a bundle's
+  -- items separately). Display only: never used to price an order.
+  compare_at_price_kobo bigint check (compare_at_price_kobo > unit_price_kobo),
   unit_label text not null default 'item' check (unit_label in ('item', 'litre')),
   min_quantity integer not null default 1 check (min_quantity >= 1),
   quantity_step integer not null default 1 check (quantity_step >= 1),
@@ -38,7 +41,14 @@ create table public.products (
   -- is_active: visible in the storefront. is_available: can be purchased now.
   is_active boolean not null default false,
   is_available boolean not null default true,
+  -- Bundles never hold their own stock: their availability is derived from
+  -- their components (see order_stock_requirements).
   track_inventory boolean not null default false,
+  -- Estimated shipping weight per unit (per litre for custom_litre), in grams,
+  -- from the stated product weight; packaging is ignored (owner decision).
+  -- Bundles leave this null: their weight is the sum of their components.
+  -- null on a standard product = weight not yet known.
+  shipping_weight_grams integer check (shipping_weight_grams > 0),
   -- Whether Pay on Delivery may be used for an order containing this product
   -- (e.g. made-to-order items). Default true; changing it is an owner decision.
   pod_allowed boolean not null default true,
@@ -48,6 +58,7 @@ create table public.products (
   ingredients text,
   preparation text,
   storage_info text,
+  shelf_life text check (char_length(shelf_life) between 1 and 200),
   production_lead_time_min_days integer check (production_lead_time_min_days >= 0),
   production_lead_time_max_days integer,
   -- Owner-confirmation flags surfaced in admin and launch checklists.
@@ -63,7 +74,10 @@ create table public.products (
     or (production_lead_time_min_days is not null
         and production_lead_time_max_days >= production_lead_time_min_days)
   ),
-  constraint products_custom_litre_unit check (kind <> 'custom_litre' or unit_label = 'litre')
+  constraint products_custom_litre_unit check (kind <> 'custom_litre' or unit_label = 'litre'),
+  constraint products_bundle_no_own_stock check (
+    kind <> 'bundle' or (not track_inventory and shipping_weight_grams is null)
+  )
 );
 
 create index products_category_idx on public.products (category_id);

@@ -24,6 +24,7 @@ A real Supabase project is needed for checkout, accounts, admin and any end-to-e
    ```bash
    npx supabase functions deploy checkout
    npx supabase functions deploy paystack-webhook --no-verify-jwt
+   npx supabase functions deploy send-notifications --no-verify-jwt
    ```
 5. **(owner or developer)** Set the function secrets:
    ```bash
@@ -70,18 +71,48 @@ Without these variables the deployed site runs in preview mode, which is safe: c
 
 ## 4. Day-to-day admin (`/admin`)
 
-| Task                                                                                                     | Where                                                                         | Role                             |
-| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------- |
-| Change price, availability, visibility, copy, "Pay on Delivery allowed", bean-type choices               | Products                                                                      | catalogue_manager                |
-| Upload product photos (with alt text)                                                                    | Products                                                                      | catalogue_manager                |
-| Turn on stock tracking, record stock                                                                     | Products, then Inventory                                                      | catalogue_manager                |
-| Process orders, change status                                                                            | Orders                                                                        | order_operator                   |
-| Record POD cash collected / failed                                                                       | Order detail                                                                  | order_operator, finance_operator |
-| Change delivery fees (with reason), zone coverage, delivery method and timing, POD per zone (e.g. Abuja) | Delivery & POD                                                                | order_operator                   |
-| Restrict / reinstate POD for a phone number (with reason)                                                | POD restrictions                                                              | order_operator                   |
-| Business settings (attribution window, POD restriction matching, reservation time)                       | Settings                                                                      | super_admin                      |
-| Review changes                                                                                           | Audit log                                                                     | super_admin, finance_operator    |
-| Create an affiliate and referral code                                                                    | SQL: `select public.admin_create_affiliate('email', 'CODE');` (UI in Phase 2) | super_admin                      |
+| Task                                                                                                                                                                                        | Where                                                                         | Role                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------- |
+| Change price, comparison price, shipping weight, copy, shelf life, "Pay on Delivery allowed", bean-type choices                                                                             | Products                                                                      | catalogue_manager                |
+| Upload product photos (with alt text)                                                                                                                                                       | Products                                                                      | catalogue_manager                |
+| Record stock (opening balance, restock, damage); see calculated bundle availability                                                                                                         | Inventory                                                                     | catalogue_manager                |
+| Process orders, change status                                                                                                                                                               | Orders                                                                        | order_operator                   |
+| Record POD cash collected / failed                                                                                                                                                          | Order detail                                                                  | order_operator, finance_operator |
+| Delivery rate tables: weight-band fees (with reason), maximum weight, methods on/off, timing, state categories, per-state/area method overrides, POD per category or per state (e.g. Abuja) | Delivery                                                                      | order_operator                   |
+| Restrict / reinstate POD for a phone number (with reason)                                                                                                                                   | POD restrictions                                                              | order_operator                   |
+| Business settings (attribution window, POD restriction matching, reservation time)                                                                                                          | Settings                                                                      | super_admin                      |
+| Review changes                                                                                                                                                                              | Audit log                                                                     | super_admin, finance_operator    |
+| Create an affiliate and referral code                                                                                                                                                       | SQL: `select public.admin_create_affiliate('email', 'CODE');` (UI in Phase 2) | super_admin                      |
+
+### Stock and bundles
+
+- Before launch, record an **opening balance** for the 800g sauce, beans and oil in Admin → Inventory. Until then they, and every bundle containing them, show as out of stock.
+- Bundles have no stock of their own. Selling a 3-jar bundle reserves and deducts three 800g jars. The "Bundles (calculated from their items)" table shows how many of each bundle can be sold and which item limits it.
+- Kitchen Power is made to order and is not stock-limited.
+
+### Delivery rate tables
+
+- **Lagos** is a flat ₦5,000 (doorstep). **Mowe and Redemption Camp** are area exceptions priced as Lagos.
+- **Interstate waybill fees (approved):**
+
+  | Category | Up to 2 kg | Over 2 kg, up to 5 kg | Over 5 kg, up to 8 kg | Over 8 kg    |
+  | -------- | ---------- | --------------------- | --------------------- | ------------ |
+  | Standard | ₦4,000     | ₦5,000                | ₦7,000                | manual quote |
+  | Longer   | ₦5,000     | ₦6,000                | ₦8,000                | manual quote |
+  | Longest  | ₦8,000     | ₦10,000               | ₦12,000               | manual quote |
+
+  Abuja (FCT) is in Standard. To change a fee, use "Set band fee" in the category's waybill panel, with a reason.
+
+- **Orders over 8 kg** get no automatic fee. The customer is asked to request a quote; quote them manually.
+- **State classifications** are all approved (DELIVERY_RATES.md). A state can be moved to another category in the states table if the owner changes it.
+- **Weights** used for pricing: 800g sauce 0.8 kg, beans 3 kg, oil and Kitchen Power 1 kg per litre; bundles are the sum of their items. They are editable in Admin → Products.
+- **To offer doorstep delivery in one state** (e.g. Abuja, once stock is held there):
+  1. Give the Standard category's doorstep panel a fee.
+  2. Add a method override for that state, set to "on". Other Standard states are unaffected.
+
+  Checkout then lets those customers choose.
+
+- **Abuja Pay on Delivery:** set the FCT's "Pay on Delivery" to On in the states table, and only when enough stock is held in Abuja. It does not change Abuja's fees or any other state, and it never switches on automatically.
 
 ### Waybill orders
 
@@ -97,12 +128,47 @@ Orders outside Lagos go by waybill. The customer's chosen terminal or motor park
 - **Online payment:** Pending payment → (Paystack confirms) Payment confirmed → Processing → Ready for dispatch → Dispatched → Delivered → Completed.
 - **Pay on Delivery:** Processing → Ready for dispatch → Dispatched → Delivered → record "Payment collected" → Completed.
 - **Unpaid orders that are abandoned:** cancel them from Pending payment.
-- **Refunds:** process the refund in the Paystack dashboard first, then set the order to Refunded with the Paystack reference as the reason. The site does not issue refunds automatically, and no refund policy is published.
+- **Refunds:** process the refund in the Paystack dashboard first, then set the order to Refunded with the Paystack reference as the reason. The site does not issue refunds automatically. The customer-facing policy is at `/returns`:
+  - **Cancel before dispatch:** full refund. For an unpaid order, set it to Cancelled. For a paid one, refund and set it to Refunded.
+  - **Returned after dispatch:** refund the products minus the original delivery fee and the return delivery cost.
+  - **Damaged item:** ask for a photo or video, then send a replacement.
+  - **Wrong item sent:** collect it and deliver the correct item at the business's cost.
+  - **Item unavailable:** tell the customer the expected availability date. If they wait, keep the order open with a note. If not, cancel or refund.
+  - **POD at the door:** the customer pays for the order as placed. Quantities are not reduced or exchanged at the doorstep.
 - Orders flagged **Needs attention** (amount mismatch, duplicate payment, stock shortfall, paid after cancellation) must be reconciled manually against Paystack.
 
 ### Notifications
 
-Order and payment events are queued in `notification_events`, but **nothing is sent yet**: no email provider has been chosen. Contact customers by phone or WhatsApp until one is connected.
+Order, payment, dispatch, delivery, cancellation and refund events are queued in `notification_events` and sent by the `send-notifications` function through Resend once it is configured (§6). Until then they stay queued; contact customers by phone or WhatsApp.
+
+## 6. Transactional email with Resend (owner + developer)
+
+Nothing is sent until these steps are complete. Do not invent a sender domain or identity: the owner supplies them.
+
+1. **(owner)** Create a Resend account. Add and **verify the sending domain** by adding the SPF and DKIM DNS records Resend shows, at the domain's DNS host. A Gmail address cannot be a verified sender, but it can be the reply-to address.
+2. **(owner)** Choose the sender name and address, e.g. `Agoyin Sauce Special <orders@yourdomain>`.
+3. **(owner)** Create an API key, with "sending access" only.
+4. **(owner or developer)** Set the secrets (never commit them):
+   ```bash
+   npx supabase secrets set RESEND_API_KEY=re_... EMAIL_FROM="Agoyin Sauce Special <orders@yourdomain>" \
+     EMAIL_REPLY_TO=agoyinsaucespecial@gmail.com SUPPORT_PHONE="+234 907 951 7387" \
+     NOTIFICATIONS_CRON_SECRET=<long random string>
+   ```
+5. **(developer)** Schedule the sender every minute with `pg_cron` + `pg_net` (enable both extensions). Keep the secret in Supabase Vault rather than in the SQL text:
+   ```sql
+   select vault.create_secret('<same long random string>', 'notifications_cron_secret');
+   select cron.schedule('send-notifications', '* * * * *', $$
+     select net.http_post(
+       url := 'https://<project-ref>.supabase.co/functions/v1/send-notifications',
+       headers := jsonb_build_object('x-cron-secret',
+         (select decrypted_secret from vault.decrypted_secrets where name = 'notifications_cron_secret'))
+     );
+   $$);
+   ```
+6. **(developer)** **Sign-in emails** (magic links) come from Supabase Auth, not this function. In Authentication → Emails → SMTP, enter Resend's SMTP details: host `smtp.resend.com`, port 465, user `resend`, password = an API key, with the same sender.
+7. Place a test order and confirm the email arrives. Failed sends are visible in `notification_events` (`status`, `last_error`).
+
+Marketing email is not sent by this function, even if an event is queued. It needs separate approval and must include the `/unsubscribe?token=…` link.
 
 ## 5. Backups and recovery
 

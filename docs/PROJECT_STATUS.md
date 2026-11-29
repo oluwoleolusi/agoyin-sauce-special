@@ -1,88 +1,93 @@
 # Project status
 
-- **Current phase:** Phase 1 (retail storefront and order foundation). The owner's confirmations, assets and Selar research are integrated. Waiting on external setup and the owner decisions below.
-- **Last updated:** 2026-11-28
-- **Git:** branch `main`, remote `origin` → `https://github.com/oluwoleolusi/agoyin-sauce-special.git`. The initial commit was approved by the owner on 2026-11-28.
+- **Current phase:** Phase 1 (retail storefront and order foundation). The owner's 2026-11-29 decisions are implemented. Waiting on external setup and the remaining decisions below.
+- **Last updated:** 2026-11-29
+- **Git:** branch `main`, remote `origin` → `https://github.com/oluwoleolusi/agoyin-sauce-special.git`.
+  - Initial commit `4a938e8`, pushed with owner approval on 2026-11-28.
+  - The 2026-11-29 changes are **not committed or pushed**: the owner must approve that first.
 
 ## Status by area
 
-| Area                                                                        | Status                                                                                                                      |
-| --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Phase 0 foundation (tooling, CI config, Netlify config, env handling, docs) | ✅ Implemented and verified locally                                                                                         |
-| Database schema, RLS and business functions (10 migrations)                 | ✅ Implemented; tested on PGlite. ⚠️ **Not yet applied to a real Supabase project**                                         |
-| Catalogue: 8 products, confirmed prices, bundle contents and photos         | ✅ Implemented and tested; photos load in a real browser                                                                    |
-| Kitchen Power sold by the litre (minimum 4, whole litres, server-validated) | ✅ Implemented and tested. 🟡 ₦15,650/L **awaiting final price confirmation**                                               |
-| Bean type selection (two bean bundles)                                      | ✅ Implemented and tested (server, cart, order, confirmation, admin)                                                        |
-| Cart (persistent, options, line totals, custom quantities)                  | ✅ Implemented and tested                                                                                                   |
-| Guest checkout, delivery (doorstep / waybill + terminal), confirmation      | ✅ Implemented; tested at the DB/function layer and in headless Edge against a local emulator. ⚠️ Not against real Supabase |
-| Pay on Delivery (location-based; guests included; Abuja toggle)             | ✅ Implemented and tested. 🟡 Restriction enforcement **off until the owner chooses a matching policy**                     |
-| Paystack (server initialisation, signed webhook, idempotency, verification) | ✅ Implemented; tested with mocked Paystack. ⚠️ **No real Paystack transaction or webhook tested**                          |
-| Referral capture and immutable order attribution                            | ✅ Implemented and tested. 🟡 30-day window and first-touch rule **proposed, not approved**                                 |
-| Commission rules and order-item commission snapshots                        | ✅ Implemented (ledger operations are Phase 2). Bundle commission disabled                                                  |
-| Admin                                                                       | ✅ Implemented; renders against the local emulator; authorisation tested at the DB layer. ⚠️ Not against live data          |
-| Accounts (magic-link sign-in, own orders)                                   | 🔧 Scaffolded; needs a Supabase project                                                                                     |
-| Consent and analytics foundation                                            | ✅ Registry and gating implemented; no tracking installed                                                                   |
-| Notifications                                                               | 🔧 Events are queued; ⛔ no email provider, so nothing is sent                                                              |
-| Netlify deployment                                                          | ⛔ Needs a Netlify site connected to the repository                                                                         |
-| Real-device mobile and screen-reader testing                                | ❌ Not done. Headless-Edge mobile-size and axe checks pass                                                                  |
+| Area                                                                       | Status                                                                                                                  |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Database schema, RLS and business functions (10 migrations)                | ✅ Tested on PGlite. ⚠️ **Not yet applied to a real Supabase project**                                                  |
+| Catalogue: 8 products, confirmed prices, bundle contents, photos           | ✅ Implemented and tested. 🔶 Photos must be replaced or approved before launch                                         |
+| Kitchen Power by the litre, ₦15,650/L confirmed, online payment only       | ✅ Implemented and tested                                                                                               |
+| Bean type (two bundles and standalone beans)                               | ✅ Implemented and tested                                                                                               |
+| 3-jar comparison price and saving                                          | ✅ Implemented and tested                                                                                               |
+| Ingredients, shelf life and storage (sauce)                                | ✅ Published. 🟡 Oil and beans wording not supplied (N3)                                                                |
+| Delivery rate tables (state → category → method → weight bands; overrides) | ✅ Implemented, tested and editable in admin                                                                            |
+| Lagos, Mowe and Redemption Camp delivery (₦5,000, doorstep, POD)           | ✅ Active                                                                                                               |
+| Interstate waybill fees (weight bands up to 8 kg; above 8 kg quoted)       | ✅ Approved and active; all state classifications approved; oil 1 kg per litre                                          |
+| Abuja (FCT)                                                                | ✅ Priced as Standard; its own POD switch (off) and method switches                                                     |
+| Interstate doorstep delivery                                               | ✅ Supported; switched off as instructed                                                                                |
+| Component-based bundle inventory and reservation rules                     | ✅ Implemented and tested. 🔶 Opening stock must be entered                                                             |
+| Pay on Delivery (location-based; Kitchen Power excluded)                   | ✅ Implemented and tested. 🟡 Misuse restrictions not enforced (R2)                                                     |
+| Paystack                                                                   | ✅ Tested with mocked Paystack. ⚠️ **No real Paystack transaction or webhook tested**                                   |
+| Returns & refunds policy page                                              | ✅ Published (approved policy)                                                                                          |
+| Privacy Policy and Terms & Conditions                                      | 🟡 Preliminary drafts, labelled as such, pending Nigerian legal review                                                  |
+| Transactional email (Resend)                                               | 🔧 Built and tested with a mocked Resend API. ⛔ Needs a verified domain, sender and API key; **nothing has been sent** |
+| Marketing consent (opt-in, unsubscribe, account preference)                | ✅ Implemented and tested. No marketing email is sent                                                                   |
+| Contact details                                                            | ✅ Published. 🟡 Social links hidden until confirmed                                                                    |
+| Referral capture and attribution                                           | ✅ Implemented and disclosed. 🔵 Window and precedence deferred to Phase 2                                              |
+| Commission                                                                 | 🔵 Estimates only; no payouts (Phase 2)                                                                                 |
+| Admin                                                                      | ✅ Rendered and exercised in a browser against the local stand-in. ⚠️ Not against live data                             |
+| Accounts (magic link)                                                      | 🔧 Needs a Supabase project                                                                                             |
+| Netlify deployment                                                         | ⛔ Needs a site connected to the repository                                                                             |
+| Real-device and screen-reader testing                                      | ❌ Not done                                                                                                             |
 
-Legend:
+**Legend:**
 
 - ✅ implemented;
-- ⚠️ caveat;
+- 🟡 provisional or awaiting the owner;
+- 🔶 pre-launch action;
+- 🔵 deferred;
 - 🔧 scaffolded, not operational;
 - ⛔ blocked on external setup;
-- 🟡 awaiting owner approval;
+- ⚠️ caveat;
 - ❌ not done.
 
-## Verification (2026-11-28, Windows, Node 26.13.1)
+## Verification (2026-11-29, Windows)
 
-| Check                      | Command                                | Result                                                                                                                    |
-| -------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Format                     | `npm run format:check`                 | Pass                                                                                                                      |
-| Lint                       | `npm run lint`                         | Pass                                                                                                                      |
-| Types                      | `npm run typecheck`                    | Pass                                                                                                                      |
-| Edge Function entry points | `npm run check:functions` (Deno)       | Pass                                                                                                                      |
-| Tests                      | `npm run test`                         | **15 files, 163 tests passed** (110 database/function on PGlite, 53 frontend)                                             |
-| Build                      | `npm run build`                        | Pass. Main JS 179 kB gzip; admin chunk 9 kB gzip                                                                          |
-| Browser                    | Headless Microsoft Edge via Playwright | Desktop and mobile walkthrough: 0 failed checks, 0 console errors; axe-core: no violations on the main pages (TESTING.md) |
+| Check                             | Command                                                                    | Result                                                                                                    |
+| --------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Format, lint, types, tests, build | `npm run check`                                                            | Pass. **16 files, 206 tests** (database and function tests on PGlite, plus frontend). Main JS 185 kB gzip |
+| Edge Function entry points        | `npm run check:functions` (Deno)                                           | Pass (checkout, paystack-webhook, send-notifications)                                                     |
+| Browser                           | Headless Microsoft Edge via Playwright, desktop and mobile, local stand-in | 0 failed checks, 0 console errors; one minor axe finding fixed (TESTING.md)                               |
 
-Not run: real Supabase, real Paystack, Netlify, GitHub Actions CI (it runs on push), physical phones, screen readers.
+**Not run:** real Supabase, real Paystack, real Resend, Netlify, GitHub Actions CI on these changes, physical phones, screen readers.
 
 ## Waiting on external setup
 
-1. **Supabase project:** the project ref, URL and anon key (OPERATIONS.md §1).
-2. **Paystack test secret key** (set as a Supabase secret) and the webhook URL (OPERATIONS.md §2).
-3. **Netlify site** connected to the repository (OPERATIONS.md §3).
-4. **Contact details:** WhatsApp number, phone and support email.
-5. **Email provider** and sender details.
+1. Supabase project: ref, URL and anon key.
+2. Paystack test secret key and webhook.
+3. Netlify site.
+4. Resend: verified domain (SPF/DKIM), sender identity, API key.
+5. Opening stock counts.
 
-## Owner decisions
+## Owner decisions still open
 
-All open decisions are in **OWNER_DECISIONS_REQUIRED.md**. The ones that block launch:
+See OWNER_DECISIONS_REQUIRED.md:
 
-- **R1** destination coverage;
-- **R3** Mowe and Redemption Camp POD;
-- **R6** Kitchen Power price;
-- **R7** POD for made-to-order sauce;
-- **R8** ingredient wording;
-- **R9** shelf-life and storage wording;
-- **R10** bean type on standalone beans;
-- **R12** product photos with printed claims;
-- **R13** refund policy;
-- **P1** consent for referral storage;
-- **P2** privacy policy and terms;
-- **P3** email provider;
-- **P5** contact details.
+- **N3** oil and beans ingredients and shelf life;
+- **N4** shelf-life basis;
+- **N6** refund method and timing;
+- **R2** POD misuse rules;
+- **P1/P2** legal review of the policies;
+- **P6** social links;
+- **P7** email sender identity;
+- **R12** product photographs (pre-launch reminder).
+
+The full pre-launch list is in LAUNCH_CHECKLIST.md.
 
 ## Next recommended milestone
 
-**Phase 1 integration testing on a real Supabase project.**
+**Phase 1 integration on a real Supabase project.**
 
-1. Apply the migrations, deploy the functions and create the first admin.
-2. Place test orders end to end with Paystack test cards. Send a duplicate webhook. Place a POD order.
-3. Connect the Netlify preview.
-4. Test on real phones and do a screen-reader pass.
-5. Add rate limiting, generate database types and optimise the bundle photos.
-
-Phase 2 (affiliate accounts and commission operations) should start only after this, and after decisions A1–A6.
+1. Apply the migrations, deploy the three functions and create the first admin.
+2. Enter opening stock (the approved interstate fees are already in the data migration).
+3. Configure Resend.
+4. Test end to end with Paystack test cards: POD, a bundle, Kitchen Power, cancellation, and each email.
+5. Connect the Netlify preview.
+6. Test on real phones.
+7. Add rate limiting.

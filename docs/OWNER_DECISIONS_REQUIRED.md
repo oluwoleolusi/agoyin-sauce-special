@@ -1,240 +1,177 @@
 # Owner decisions required
 
-**Last updated:** 2026-11-28.
+**Last updated:** 2026-11-29, after the owner's review of the 2026-11-28 list.
 
-Engineering does not decide business policy. Each item below records:
+Engineering does not decide business policy. Each open item records the decision needed, why it matters, what the site does today, the options, and a recommendation (a suggestion only).
 
-- the decision needed;
-- why it matters;
-- what the site does today;
-- the options and their consequences;
-- a technical recommendation (a suggestion only, not a decision);
-- whether it blocks launch.
+**Status labels:**
 
-**A current default is not an approval.** Every default here is configurable, and anything that would publish a business policy stays switched off or unpublished until approved.
+- ✅ **Approved:** decided by the owner and implemented.
+- 🟡 **Provisional:** a proposal or placeholder, pending owner confirmation. Not treated as approved.
+- 🔵 **Deferred:** belongs to a later phase; does not block the retail launch.
+- 🔶 **Pre-launch action required:** must be done or decided before public launch.
 
-**Already confirmed by the owner (2026-11-28). Not asked again:**
-
-- Lagos Pay on Delivery is available to guests and signed-in customers, based on location.
-- Delivery: Lagos is doorstep, 24–48 hours, ₦5,000. Other states go by waybill to the customer's chosen terminal in 3–5 working days, generally ₦4,000 near Lagos and ₦8,000 for the far north (e.g. Kano).
-- Kitchen Power and custom sauce by the litre are one product: minimum 4 litres, whole litres, ₦15,650/L reference price, production 3–5 working days after payment.
-- Bean types are exactly "Oloyin (Honey) Beans" and "Drum Beans", required on the two bean bundles.
-- All bundle contents and retail prices.
-
-**Blocks launch?**
-
-- 🔴 Yes, before retail launch.
-- 🟠 Before a specific feature goes live.
-- 🟢 Later milestone.
+**A current default is not an approval.** Anything that would publish an unapproved business policy stays off or unpublished.
 
 ---
 
-## Retail and fulfilment
+## ⚠️ Pre-launch reminder: product photographs (R12) 🔶
 
-### R1. Destination coverage beyond Lagos, Abuja and Kano 🔴
+**Decision (2026-11-29):** use the current photographs for now, but each must be **replaced or explicitly approved before public launch**:
 
-- **Why it matters:** customers can only order online to destinations that have a configured zone. Everywhere else they are asked to contact the business for a delivery quote.
-- **Today:**
-  - Lagos (₦5,000, doorstep) is configured.
-  - Abuja/FCT (₦4,000, waybill) is configured.
-  - Kano (₦8,000, waybill) is configured.
-  - Mowe and Redemption Camp (Ogun) are set to the Lagos rate, flagged "subject to confirmation".
-  - A "States near Lagos" zone (₦4,000) exists but is **inactive with no states**.
-- **Options:**
-  - **(a)** List the near-Lagos states (e.g. Ogun, Oyo, Osun, Ondo, Ekiti?) and the far-north states at ₦8,000. Each listed state becomes orderable online at that fee.
-  - **(b)** Keep quote-only for everything except the configured destinations. This is the safest choice, but customers in other states cannot check out online.
-  - **(c)** Add an "order now, delivery fee confirmed later" flow. This needs a new payment step and is more complex.
-- **Recommendation:** (a). Supply a state list for each fee, and staff can add more states in Admin → Delivery without code changes.
+1. 800g sauce jar: "50g EXTRA FREE" sticker.
+2. Oil bottle: "50g EXTRA FREE" sticker.
+3. Kitchen Power: Nutrition Facts panel.
+4. Bundle photographs: show Drum Beans, although either bean type can be chosen.
+5. Standalone beans: the photograph says Honey Beans, although both types are available.
 
-### R2. Pay on Delivery misuse: restriction criteria and matching 🟠 (before restrictions are enforced)
+Also at the top of LAUNCH_CHECKLIST.md. **Keep this item until every photograph is resolved.**
 
-- **Why it matters:** the master plan allows restricting customers who misuse POD. How a customer is identified (account, phone number) and what counts as misuse are policy questions.
-- **Today:**
-  - Staff can record restrictions and reinstatements, with reason and history.
-  - Restrictions are **not enforced**: setting `pod_restriction_matching = "not_enforced"`.
-  - There are no automatic blacklist rules.
-- **Options for matching:**
-  - **`account`:** blocks only the restricted signed-in account. Guests are never matched, so a restricted customer can still use POD by checking out as a guest.
-  - **`account_or_phone`:** also blocks any order using the restricted phone number. This is stronger, but a shared or reassigned number could block an innocent customer. There is no phone verification (OTP), so a different number gets around it.
-  - **Stay `not_enforced`:** restrictions are only a staff record.
-- **Also decide:**
-  - what counts as misuse (e.g. refusing delivery N times);
-  - whether restriction is always manual (recommended) or automatic;
-  - how reinstatement is requested.
-- **Recommendation:** `account_or_phone`, with manual restrictions only, plus a privacy-policy line explaining that phone numbers are used for this.
+---
 
-### R3. Mowe and Redemption Camp: Pay on Delivery? 🔴
+## Open decisions
 
-- **Today:** Lagos rate and doorstep delivery, "subject to confirmation", with **POD off**.
-- **Options:** (a) turn POD on (same as Lagos); (b) keep it off.
-- **Consequence:** with (a), riders collect cash outside Lagos State.
-- **Not blocking:** this is one switch in Admin → Delivery.
+### N3. Ingredients and shelf life for the oil and the beans 🔶
 
-### R4. Abuja delivery method 🟠
+- **Why it matters:** the approved ingredient list, shelf life and storage wording cover the sauce. The oil and beans pages show none, and bundle pages show the sauce's details labelled "Ewa Agoyin Sauce — 800g" only.
+- **Needed:** the oil's ingredient list, shelf life and storage; storage wording for the beans if wanted.
 
-- **Today:** waybill to a terminal, 3–5 working days, ₦4,000, POD off (the admin can switch POD on when stock is in Abuja).
-- **Question:** when stock is held in Abuja, should Abuja orders be doorstep deliveries instead? Changing the method is one switch in Admin → Delivery.
+### N4. Shelf-life basis 🟡
 
-### R5. Stock reservation, deduction and release timing 🟠 (before stock tracking is switched on)
+- **Today:** "Shelf life: 3 months. Store in a cool place and refrigerate after opening."
+- **Question:** is the 3 months from the production date, unopened? Is there a separate period after opening? Is a date printed on the jar? The wording should match how the product is actually stored and handled.
 
-- **Today (proposed):**
-  - Online-payment orders hold stock for 60 minutes and deduct it when payment is verified.
-  - POD orders hold stock and deduct it at dispatch.
-  - Cancelling before dispatch returns stock.
-  - Bundles do not deduct their components.
-  - No product tracks stock yet.
-- **Options:** shorten or lengthen the hold; deduct at order creation; choose whether bundles deduct components (virtual bundles) or are packed in advance (their own stock).
-- **Recommendation:** keep the current timings. Confirm whether bundles are packed in advance.
+### N5. Damage claims: definition and reporting window 🔵
 
-### R6. Final Kitchen Power (custom sauce) price 🔴
+- **Today:** damaged products are replaced when the customer sends a photo or video (approved). There is no deadline and no definition of damage, as instructed.
+- **For later:** whether to set a reporting window (for example 48 hours after delivery) and what counts as damage (broken seal, leakage, etc.).
 
-- **Today:** ₦15,650 per litre, marked "price unconfirmed" in admin.
-- **Action:** confirm or change it in Admin → Products, then tick "Price confirmed".
+### N6. Refund method and timing 🟡
 
-### R7. Pay on Delivery for made-to-order Kitchen Power sauce 🔴
+- **Today:** the policy says online payments are refunded to the original method "where possible", and POD refunds are arranged with the customer. No timescale is promised.
+- **Question:** a target refund timescale, and the method for POD refunds (bank transfer?).
 
-- **Why it matters:** production starts "after payment confirmation", but a POD order is paid only on delivery, after the sauce has been made.
-- **Today:** POD is allowed (the per-product "Pay on Delivery allowed" switch is on for every product).
-- **Options:**
-  - **(a)** Require online payment for Kitchen Power: switch it off for that product, and orders containing it must be prepaid.
-  - **(b)** Allow POD, accepting the risk of making sauce for orders that are never paid for.
-- **Recommendation:** (a).
+### R2. Pay on Delivery misuse rules 🟡 (enforcement stays off)
 
-### R8. Ingredient and allergen wording 🔴
+- **Today:** staff can record restrictions and reinstatements, but they are **not enforced** (`pod_restriction_matching = "not_enforced"`). There is no automatic blacklisting.
+- **Owner position (2026-11-29):** not yet approved. Still undecided:
+  - how customers are identified (account, phone or both);
+  - what counts as misuse;
+  - automatic or manual restriction;
+  - how customers ask for reinstatement.
+- **Options when ready:** `account` (guests never matched) or `account_or_phone` (stronger; shared numbers can block innocent customers; no phone verification).
 
-- **Today:** ingredients "Chilli peppers, palm oil, onions, salt and seasoning." are shown on the 800g sauce. No allergen statement is shown.
+### P1 / P2. Privacy Policy and Terms: legal review 🔶
+
+- **Approved approach:** automatic referral storage (random visitor ID + referral code; no IP or device data), disclosed in the Privacy Policy.
+- **Today:** preliminary drafts are published at `/privacy`, `/terms` and `/returns`, clearly labelled "Preliminary draft, pending review under Nigerian law". They are not lawyer-approved.
 - **Needed:**
-  - Check the wording against the printed label.
-  - Confirm the seasoning composition before any "no allergens" claim.
-  - Confirm whether Kitchen Power uses the same recipe (its ingredients are hidden until then).
+  - review under the Nigeria Data Protection Act 2023, including the referral disclosure;
+  - a data retention period;
+  - whether a data-protection registration or audit applies;
+  - the business's legal name and address for the policies.
 
-### R9. Shelf life and storage wording 🔴
+### P6. Social media links 🟡
 
-- **Conflict:**
-  - The master plan says "Shelf life 3 months; freeze or refrigerate".
-  - Selar says "Store in a cool place and refrigerate after opening".
-  - Selar's store banner says "long shelf life".
-- **Today:** nothing about storage or shelf life is published.
-- **Needed:** one approved storage statement and shelf life (unopened and opened).
+- **Today:** the four profiles linked from the Selar storefront (Instagram, TikTok, Facebook, YouTube for `ewa_agoyinspecialist`) are recorded in `src/config/business.ts` but **hidden**.
+- **Needed:** confirm each link. Then set `socialConfirmed` to true.
 
-### R10. Bean type on standalone 3kg beans 🔴
+### P7. Resend sender identity 🔶
 
-- **Why it matters:** Selar requires a bean type on standalone beans as well. Without it, staff do not know which beans to send.
-- **Today:** only the two bundles ask for a bean type, as instructed.
-- **Options:** (a) require it on standalone beans too, using the same two options (a data-only change); (b) keep standalone beans as one unspecified type.
-- **Recommendation:** (a).
+- **Approved:** Resend for transactional email.
+- **Needed from the owner:**
+  - the sending domain to verify (SPF and DKIM DNS records);
+  - the sender name and address (for example "Agoyin Sauce Special <orders@yourdomain>");
+  - the Resend API key, set as a Supabase secret.
 
-### R11. "Was" price on the 3-jar bundle 🟢
+  Nothing has been invented: email stays queued and unsent until these exist. A Gmail address cannot be used as a verified Resend sender, but it can be the reply-to address.
 
-- **Today:** only ₦35,618 is shown. Selar also shows ₦37,590 struck through (the price of three separate jars).
-- **Options:** show a "save ₦1,972" message, or don't. A comparison price is a pricing claim, so it is off by default.
+### R14. Delivery area exceptions outside Lagos 🔵
 
-### R12. Product photos with printed claims 🔴
-
-- **The photos show:**
-  - "50g EXTRA FREE" stickers on the 800g jar and the oil bottle;
-  - a "Nutrition Facts" panel on the Kitchen Power tub;
-  - "Drum Beans" on the bundle photos, while the customer chooses the bean type;
-  - "Honey Beans" on the standalone beans photo.
-- **Needed:** confirm the photos can be published as they are, or supply replacements.
-
-### R13. Refund, damaged goods and incorrect-order policy 🔴
-
-- **Today:** placeholder policy pages. The master plan records informal rules, such as discretionary replacement for damage, and correcting the business's own mistakes.
-- **Needed:** approved wording for refunds, damaged goods, incorrect orders and redelivery costs.
-
-### R14. Delivery zone exceptions 🟠
-
-- **Needed:** areas inside covered states that riders cannot reach, or that cost more (e.g. far Lagos outskirts).
-- **How:** each is added as an area override, which can be serviceable at its own fee, quote-only, or unavailable.
+- **Approved for Lagos:** none.
+- **For later:** areas in other states that riders or waybill cannot reach, or that need a different fee. Each can be added as an area override.
 
 ---
 
-## Affiliate (Phase 2)
+## Affiliate (Phase 2) 🔵 Deferred
 
-| #   | Decision                        | Today                                                                                               | Blocks     |
-| --- | ------------------------------- | --------------------------------------------------------------------------------------------------- | ---------- |
-| A1  | **Attribution window**          | 30 days (`proposed`).                                                                               | 🟠 Phase 2 |
-| A2  | **First-touch precedence**      | First valid touch wins. Later links and checkout codes do not replace it. No admin override exists. | 🟠 Phase 2 |
-| A3  | **Bundle commission rates**     | ₦0 and disabled for all four bundles.                                                               | 🟠 Phase 2 |
-| A4  | **Qualifying-sales definition** | Not yet calculated.                                                                                 | 🟠 Phase 2 |
-| A5  | **Withdrawals**                 | Not built.                                                                                          | 🟢 Phase 2 |
-| A6  | **Other commission rules**      | The ledger structure exists. Commission is only estimated on order lines, never released.           | 🟢 Phase 2 |
+These are not part of the retail launch approval. Commission is estimated on order lines but never released; no payout exists.
 
-- **A1. Attribution window:**
-  - Options: 7, 14, 30 or 60 days.
-  - Longer windows credit more affiliates for later direct visits, but risk crediting sales the affiliate did not influence.
-- **A2. First-touch precedence:**
-  - Options: (a) keep first touch; (b) last touch; (c) a code typed at checkout overrides the stored link.
-  - Also decide whether staff can reassign attribution.
-- **A3. Bundle commission:** set the ₦ per bundle for each level, or confirm that bundles earn no commission.
-- **A4. Qualifying sales:** which values count towards level thresholds (₦120k / ₦360k):
-  - after discounts?
-  - excluding delivery?
-  - only completed orders?
-  - how refunds reverse progress.
-- **A5. Withdrawals:** the minimum withdrawal, payout cadence, bank-details collection, fees and approval timescale.
-- **A6. Other commission rules:**
-  - commission on POD orders before cash is collected;
-  - commission on wholesale orders;
-  - self-referral detection beyond the same email or phone.
+| #   | Decision                        | Today                                                                           |
+| --- | ------------------------------- | ------------------------------------------------------------------------------- |
+| A1  | **Attribution window**          | 30 days (`proposed`, not approved). The privacy policy says "a limited period". |
+| A2  | **First-touch precedence**      | First valid touch wins (`proposed`). There is no admin override.                |
+| A3  | **Bundle commission rates**     | ₦0 and disabled for all four bundles.                                           |
+| A4  | **Qualifying-sales definition** | Not calculated: discounts, delivery, completed orders only, refund reversal.    |
+| A5  | **Withdrawals and payouts**     | Not built: minimum, cadence, bank details, fees, approval.                      |
+| A6  | **Other commission rules**      | Commission on POD before collection, on wholesale, and self-referral detection. |
 
----
+## Wholesale (Phase 3) 🔵 Deferred
 
-## Wholesale (Phase 3)
+| #   | Decision                                                                                     |
+| --- | -------------------------------------------------------------------------------------------- |
+| W1  | Business account approval criteria: CAC number? trading proof? manual review only?           |
+| W2  | Tax treatment: are prices VAT-inclusive? VAT registration? invoice requirements?             |
+| W3  | Process for exceptional quotations, payment terms and credit (e.g. above 1,000 jars, events) |
+| W4  | Whether the wholesale "sauce by the litre" tiers (from 10 L) also apply to Kitchen Power     |
 
-| #   | Decision                                                                                     | Blocks     |
-| --- | -------------------------------------------------------------------------------------------- | ---------- |
-| W1  | Business account approval criteria: CAC number? trading proof? manual review only?           | 🟢 Phase 3 |
-| W2  | Tax treatment: are prices VAT-inclusive? VAT registration? invoice requirements?             | 🟢 Phase 3 |
-| W3  | Process for exceptional quotations, payment terms and credit (e.g. above 1,000 jars, events) | 🟢 Phase 3 |
-| W4  | Whether the wholesale "sauce by litre" tiers (from 10 L) also apply to Kitchen Power         | 🟢 Phase 3 |
+## Loyalty and Ambassador (Phases 4–5) 🔵 Deferred
+
+| #   | Decision                                                                                         |
+| --- | ------------------------------------------------------------------------------------------------ |
+| L1  | Ambassador period boundaries, and orders completed after a period ends                           |
+| L2  | Reward approval and anti-fraud rules: review rewards, referral rewards, duplicate detection      |
+| L3  | Ambassador bonus: refunds after the bonus is calculated, and the accounting and payment schedule |
 
 ---
 
-## Loyalty and Ambassador (Phases 4–5)
+## Resolved (history)
 
-| #   | Decision                                                                                                             | Blocks     |
-| --- | -------------------------------------------------------------------------------------------------------------------- | ---------- |
-| L1  | Four-month Ambassador period boundaries (calendar-aligned? from launch?), and orders completed after the period ends | 🟢 Phase 5 |
-| L2  | Reward approval and anti-fraud rules: review rewards, referral rewards, duplicate detection                          | 🟢 Phase 4 |
-| L3  | Ambassador bonus: refunds after the bonus is calculated, and the accounting and payment schedule                     | 🟢 Phase 5 |
+Decided by the owner on 2026-11-29 and implemented (DECISIONS.md D37–D54).
 
----
+- **R1. Destination coverage** (✅):
+  - Serve all 36 states and the FCT.
+  - Fees come from an editable rate table by destination and estimated weight, with states classified by distance.
+  - **Fees approved:** Standard ₦4,000 / ₦5,000 / ₦7,000, Longer ₦5,000 / ₦6,000 / ₦8,000, Longest ₦8,000 / ₦10,000 / ₦12,000, for up to 2 kg, above 2 kg up to 5 kg, and above 5 kg up to 8 kg. Above 8 kg is a manual quote.
+  - **State classifications approved,** including the boundary states Delta, Kaduna and Nasarawa (all Longer). See DELIVERY_RATES.md.
+- **N1. State classification** (✅): every state's category is approved, as configured.
+- **N2. Oil shipping weight** (✅): 1 kg per litre. It applies to the standalone oil and to every bundle containing oil, so those orders use the normal weight bands.
+- **R3. Mowe and Redemption Camp POD** (✅): the Lagos arrangement. ₦5,000, doorstep, POD for guests and customers.
+- **R4. Abuja** (✅, corrected 2026-11-29):
+  - Abuja (FCT) is priced as the **Standard** category; there is no separate Abuja pricing category.
+  - For operational reasons it has its own Pay on Delivery switch, off until enough stock is held in Abuja, and its own delivery-method switches: waybill now, doorstep possibly later.
+- **R5. Stock reservation and bundles** (✅):
+  - Bundles draw on their components' stock.
+  - Online payment: 60-minute hold, deducted on verified payment, released on expiry.
+  - POD: reserved when the order is placed, deducted at dispatch.
+  - Stock is released on cancellation before dispatch.
+- **R6. Kitchen Power price** (✅): ₦15,650 per litre, confirmed.
+- **R7. POD for Kitchen Power** (✅): online payment only. Any order containing it must be prepaid.
+- **R8. Ingredients** (✅): "Chilli peppers, palm oil, onions, salt and seasoning." No allergen claims.
+- **R9. Shelf life and storage** (✅):
+  - 3 months; "Store in a cool place and refrigerate after opening."
+  - "Freeze or refrigerate" is not used.
+  - What the 3 months is measured from is still open (N4).
+- **R10. Bean type on standalone beans** (✅): required, with the same two types.
+- **R11. 3-jar "was" price** (✅): ₦37,590 crossed out, with "Save ₦1,972".
+- **R12. Photos with printed claims** (🔶): used for now; replace or approve each before launch (reminder above).
+- **R13. Refunds, damage and wrong orders** (✅):
+  - Damaged: replaced, with photo or video evidence.
+  - Wrong item: the business retrieves it and delivers the correct one at its own cost.
+  - Cancelled before dispatch: refund.
+  - After dispatch: keep it, or return it with the original and return delivery deducted from the refund.
+  - POD: no quantity changes at the doorstep.
+  - Cannot be fulfilled: give an expected date; the customer waits or gets a refund.
+- **P3. Transactional email provider** (✅): Resend. The sender identity is still needed (P7).
+- **P4. Marketing consent** (✅):
+  - Separate from transactional email; optional and unticked; email only.
+  - Customers can unsubscribe.
+  - No WhatsApp marketing without separate consent and approval.
+- **P5. Contact details** (✅): phone and WhatsApp +2349079517387; agoyinsaucespecial@gmail.com.
 
-## Privacy and marketing
+Earlier confirmations (2026-11-28) remain in force:
 
-### P1. Consent for referral storage 🔴
-
-- **Today:** the browser stores a random visitor ID and the referral code (no IP address or device data) without asking for consent.
-- **Options:**
-  - **(a)** Treat it as functional storage and disclose it in the privacy policy.
-  - **(b)** Ask for consent first. Fewer referrals would be attributed.
-- **Needs:** a legal view under the Nigeria Data Protection Act (NDPA).
-
-### P2. Privacy policy and terms 🔴
-
-- **Today:** placeholder pages.
-- **Needed:** approved text, including the data the site keeps:
-  - orders;
-  - phone numbers used for POD;
-  - referral storage;
-  - email.
-
-### P3. Transactional email 🔴
-
-- **Today:** order emails are queued, but **nothing is sent**.
-- **Needed:**
-  - an email provider (e.g. Resend, Postmark, SendGrid);
-  - the sender name and address;
-  - a domain for email authentication (SPF/DKIM).
-
-### P4. Marketing consent and opt-out 🟠
-
-- **Today:** checkout has an unticked, optional email opt-in, and consent is recorded. There is no unsubscribe mechanism yet.
-- **Needed:** confirm the wording, which channels are covered (email only, or WhatsApp too), and how customers opt out.
-
-### P5. Contact details 🔴
-
-- **Today:** WhatsApp number, phone and support email are hidden because they have not been supplied.
-- **Social links:** taken from the Selar storefront and shown in the footer. Please confirm they are correct.
+- Lagos POD for guests and signed-in customers, by location.
+- Bundle contents and retail prices.
+- The two bean types.
+- Kitchen Power as one product sold by the litre.

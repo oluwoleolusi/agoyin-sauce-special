@@ -3,13 +3,17 @@ import type { PGliteInterface as PGlite } from '@electric-sql/pglite'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   PRODUCT,
+  addTestRateBand,
   anon,
+  as,
   checkoutPayload,
   createOrder,
   createTestDb,
   createUser,
   rpc,
   service,
+  serviceId,
+  setLagosStock,
   user,
   type QuoteError,
 } from './helpers/db'
@@ -25,6 +29,9 @@ interface Quote {
     options: { code: string; value: string; value_label: string }[]
   }[]
   subtotal_kobo: number
+  discount_kobo: number
+  estimated_weight_grams: number | null
+  delivery_methods: { method: string; status: string; reason: string; fee_kobo: number | null }[]
   delivery_fee_kobo: number | null
   total_kobo: number | null
   delivery: {
@@ -173,50 +180,307 @@ describe('custom sauce by the litre', () => {
 })
 
 describe('delivery calculation', () => {
-  const fee = async (state: string, area: string) => {
-    const q = await quote(checkoutPayload({ delivery: { state, area, address_line1: 'x' } }))
-    return { fee: q.delivery_fee_kobo, codes: codes(q), delivery: q.delivery }
+  const at = (state: string, area: string, extra: Record<string, unknown> = {}) =>
+    checkoutPayload({ delivery: { state, area, address_line1: '1 Example Road', ...extra } })
+  const fee = async (state: string, area: string, overrides: Record<string, unknown> = {}) => {
+    const q = await quote({ ...at(state, area), ...overrides })
+    return { fee: q.delivery_fee_kobo, codes: codes(q), delivery: q.delivery, quote: q }
+  }
+  const items = (
+    ...lines: { product_id: string; quantity: number; options?: Record<string, string> }[]
+  ) => ({ items: lines })
+  const litres = (n: number) => items({ product_id: PRODUCT.sauceLitre, quantity: n })
+
+  /** The rate-table lookup checkout uses, for an exact weight in grams. */
+  async function waybillAt(state: string, grams: number | null) {
+    const { rows } = await db.query<{ status: string; reason: string; fee_kobo: number | null }>(
+      `select status, reason, fee_kobo::int as fee_kobo
+         from public.delivery_methods_for($1, 'Town', $2) where method = 'waybill'`,
+      [state, grams],
+    )
+    return rows[0]
   }
 
-  it('applies the configured zone rates', async () => {
-    expect((await fee('Lagos', 'Ikeja')).fee).toBe(500000)
-    expect((await fee('FCT', 'Wuse')).fee).toBe(400000)
-    expect((await fee('Kano', 'Nassarawa')).fee).toBe(800000)
-  })
+  // One state per category: Oyo (Standard), Enugu (Longer), Kano (Longest).
+  const approved = {
+    Oyo: { upTo2: 400000, upTo5: 500000, upTo8: 700000 },
+    Enugu: { upTo2: 500000, upTo5: 600000, upTo8: 800000 },
+    Kano: { upTo2: 800000, upTo5: 1000000, upTo8: 1200000 },
+  } as const
 
-  it('describes Lagos as doorstep in 24–48 hours and other states as waybill in 3–5 working days', async () => {
-    expect((await fee('Lagos', 'Ikeja')).delivery).toMatchObject({
+  it('charges the flat Lagos fee by doorstep in 24–48 hours, whatever the weight', async () => {
+    const lagos = await fee('Lagos', 'Ikeja')
+    expect(lagos.fee).toBe(500000)
+    expect(lagos.delivery).toMatchObject({
       method: 'doorstep',
       transit_min: 24,
       transit_max: 48,
       transit_unit: 'hours',
+      requires_confirmation: false,
     })
-    for (const [state, area] of [
-      ['Kano', 'Fagge'],
-      ['FCT', 'Wuse'],
-    ] as const) {
-      expect((await fee(state, area)).delivery).toMatchObject({
-        method: 'waybill',
-        transit_min: 3,
-        transit_max: 5,
-        transit_unit: 'working_days',
+    // 20 litres of Kitchen Power (about 20 kg): still the flat fee, no quote.
+    expect((await fee('Lagos', 'Lekki', litres(20))).fee).toBe(500000)
+    // 1 litre of oil = 1 kg: still the flat Lagos fee.
+    const oil = await fee('Lagos', 'Yaba', items({ product_id: PRODUCT.oil, quantity: 1 }))
+    expect(oil.fee).toBe(500000)
+    expect(oil.quote.estimated_weight_grams).toBe(1000)
+  })
+
+  it('prices Mowe and Redemption Camp exactly like Lagos, at any weight, with POD', async () => {
+    for (const area of ['Mowe', 'redemption camp']) {
+      for (const overrides of [{}, litres(12)]) {
+        const q = await fee('Ogun', area, { ...overrides, payment_method: 'pay_on_delivery' })
+        expect(q.fee).toBe(500000)
+        expect(q.delivery).toMatchObject({ method: 'doorstep', requires_confirmation: false })
+        expect(q.quote.payment_options.pay_on_delivery).toBe(
+          !('items' in overrides), // Kitchen Power is online-payment only
+        )
+      }
+    }
+  })
+
+  it('applies the approved bands at their exact boundaries in every category', async () => {
+    for (const [state, f] of Object.entries(approved)) {
+      for (const [grams, expected] of [
+        [1, f.upTo2],
+        [2000, f.upTo2],
+        [2001, f.upTo5],
+        [5000, f.upTo5],
+        [5001, f.upTo8],
+        [8000, f.upTo8],
+      ] as const) {
+        expect(await waybillAt(state, grams), `${state} ${String(grams)} g`).toEqual({
+          status: 'serviceable',
+          reason: 'ok',
+          fee_kobo: expected,
+        })
+      }
+      expect(await waybillAt(state, 8001)).toEqual({
+        status: 'quote_required',
+        reason: 'over_max_weight',
+        fee_kobo: null,
       })
     }
   })
 
+  it('handles fractional weights in continuous ranges', async () => {
+    // 2.4 kg, 4.99 kg, 5.2 kg and 7.95 kg.
+    expect((await waybillAt('Oyo', 2400))?.fee_kobo).toBe(500000)
+    expect((await waybillAt('Enugu', 4990))?.fee_kobo).toBe(600000)
+    expect((await waybillAt('Kano', 5200))?.fee_kobo).toBe(1200000)
+    expect((await waybillAt('Oyo', 7950))?.fee_kobo).toBe(700000)
+  })
+
+  it('prices real carts from their estimated weight, bundles by component', async () => {
+    const cases = [
+      // 2 x 800g = 1.6 kg
+      [items({ product_id: PRODUCT.sauce800g, quantity: 2 }), 1600, 'upTo2'],
+      // 3 x 800g = 2.4 kg (just over 2 kg)
+      [items({ product_id: PRODUCT.sauce800g, quantity: 3 }), 2400, 'upTo5'],
+      // 10-Minute Survival Bundle = 800g + 3kg = 3.8 kg
+      [
+        items({ product_id: PRODUCT.survivalBundle, quantity: 1, options: { bean_type: 'drum' } }),
+        3800,
+        'upTo5',
+      ],
+      // Kitchen Power: 1 kg per litre. 5 L sits exactly on the 5 kg edge.
+      [litres(5), 5000, 'upTo5'],
+      [litres(6), 6000, 'upTo8'],
+      // Two survival bundles = 7.6 kg
+      [
+        items({
+          product_id: PRODUCT.survivalBundle,
+          quantity: 2,
+          options: { bean_type: 'oloyin' },
+        }),
+        7600,
+        'upTo8',
+      ],
+      // 8 L sits exactly on the 8 kg edge.
+      [litres(8), 8000, 'upTo8'],
+    ] as const
+    for (const [state, f] of Object.entries(approved)) {
+      for (const [cart, grams, band] of cases) {
+        const q = await fee(state, 'Town', cart)
+        expect(q.quote.estimated_weight_grams).toBe(grams)
+        expect(q.fee, `${state} ${String(grams)} g`).toBe(f[band])
+        expect(q.delivery?.method).toBe('waybill')
+        expect(q.quote.total_kobo).toBe(q.quote.subtotal_kobo - q.quote.discount_kobo + f[band])
+      }
+    }
+  })
+
+  it('requires a manual quote above 8 kg: no fee, no total, no online order', async () => {
+    for (const state of Object.keys(approved)) {
+      // 9 L of Kitchen Power = 9 kg; 2 jars + 2 survival bundles = 1.6 + 7.6 = 9.2 kg.
+      for (const cart of [
+        litres(9),
+        items(
+          { product_id: PRODUCT.sauce800g, quantity: 2 },
+          { product_id: PRODUCT.survivalBundle, quantity: 2, options: { bean_type: 'drum' } },
+        ),
+      ]) {
+        const q = await fee(state, 'Town', cart)
+        expect(q.quote.ok).toBe(false)
+        expect(q.fee).toBeNull()
+        expect(q.quote.total_kobo).toBeNull()
+        expect(q.quote.errors).toContainEqual(
+          expect.objectContaining({
+            code: 'delivery_not_available_online',
+            reason: 'over_max_weight',
+          }),
+        )
+        const order = await createOrder(db, {
+          ...at(state, 'Town', { waybill_terminal: 'Example Park' }),
+          ...cart,
+        })
+        expect(order.ok).toBe(false)
+        expect(codes(order)).toContain('delivery_not_available_online')
+      }
+    }
+  })
+
+  it('prices oil at 1 kg per litre, alone and in bundles, through the normal bands', async () => {
+    const cases = [
+      // 1 L oil = 1.0 kg
+      [items({ product_id: PRODUCT.oil, quantity: 1 }), 1000, 'upTo2'],
+      // 2 L oil = 2.0 kg (inclusive edge)
+      [items({ product_id: PRODUCT.oil, quantity: 2 }), 2000, 'upTo2'],
+      // 3 L oil = 3.0 kg
+      [items({ product_id: PRODUCT.oil, quantity: 3 }), 3000, 'upTo5'],
+      // Taste of Home = 800g sauce + 1 L oil = 1.8 kg
+      [items({ product_id: PRODUCT.tasteOfHome, quantity: 1 }), 1800, 'upTo2'],
+      // Two Taste of Home = 3.6 kg
+      [items({ product_id: PRODUCT.tasteOfHome, quantity: 2 }), 3600, 'upTo5'],
+      // Complete = 800g + 3 kg beans + 1 L oil = 4.8 kg
+      [
+        items({ product_id: PRODUCT.completeBundle, quantity: 1, options: { bean_type: 'drum' } }),
+        4800,
+        'upTo5',
+      ],
+      // Complete + Taste of Home = 4.8 + 1.8 = 6.6 kg
+      [
+        items(
+          { product_id: PRODUCT.completeBundle, quantity: 1, options: { bean_type: 'oloyin' } },
+          { product_id: PRODUCT.tasteOfHome, quantity: 1 },
+        ),
+        6600,
+        'upTo8',
+      ],
+    ] as const
+    for (const [state, f] of Object.entries(approved)) {
+      for (const [cart, grams, band] of cases) {
+        const q = await fee(state, 'Town', cart)
+        expect(q.quote.estimated_weight_grams).toBe(grams)
+        expect(q.fee, `${state} ${String(grams)} g`).toBe(f[band])
+        expect(q.quote.ok).toBe(true)
+      }
+      // Two Complete bundles = 9.6 kg: manual quote.
+      const heavy = await fee(
+        state,
+        'Town',
+        items({ product_id: PRODUCT.completeBundle, quantity: 2, options: { bean_type: 'drum' } }),
+      )
+      expect(heavy.quote.estimated_weight_grams).toBe(9600)
+      expect(heavy.quote.errors[0]?.reason).toBe('over_max_weight')
+    }
+  })
+
+  it('still asks for a quote if a product weight is ever cleared in admin', async () => {
+    await db.query('update public.products set shipping_weight_grams = null where id = $1', [
+      PRODUCT.oil,
+    ])
+    const q = await fee('Oyo', 'Ibadan', items({ product_id: PRODUCT.tasteOfHome, quantity: 1 }))
+    expect(q.quote.errors[0]?.reason).toBe('weight_unknown')
+    // Lagos's single flat band still prices it.
+    expect((await fee('Lagos', 'Yaba', items({ product_id: PRODUCT.oil, quantity: 1 }))).fee).toBe(
+      500000,
+    )
+  })
+
+  it('prices Abuja (FCT) exactly as Standard distance, with no separate pricing category', async () => {
+    const { rows } = await db.query<{ code: string }>(
+      `select z.code from public.delivery_destinations d join public.delivery_zones z on z.id = d.zone_id
+        where d.state = 'FCT'`,
+    )
+    expect(rows[0]?.code).toBe('standard_distance')
+    const zones = await db.query<{ code: string }>(
+      'select code from public.delivery_zones order by sort_order',
+    )
+    expect(zones.rows.map((z) => z.code)).toEqual([
+      'lagos',
+      'standard_distance',
+      'longer_distance',
+      'longest_distance',
+    ])
+    for (const [grams, expected] of [
+      [2000, 400000],
+      [2001, 500000],
+      [5000, 500000],
+      [5001, 700000],
+      [8000, 700000],
+    ] as const) {
+      expect((await waybillAt('FCT', grams))?.fee_kobo).toBe(expected)
+    }
+    expect((await waybillAt('FCT', 8001))?.reason).toBe('over_max_weight')
+    const abuja = await fee('FCT', 'Wuse', litres(6))
+    expect(abuja.fee).toBe(700000)
+    expect(abuja.delivery).toMatchObject({ method: 'waybill', zone_code: 'standard_distance' })
+  })
+
+  it('has every state classified and approved, with no category awaiting approval', async () => {
+    const { rows } = await db.query<{ state: string; status: string; code: string }>(
+      `select d.state, d.classification_status as status, z.code
+         from public.delivery_destinations d join public.delivery_zones z on z.id = d.zone_id`,
+    )
+    expect(rows).toHaveLength(37)
+    expect(rows.every((r) => r.status === 'approved')).toBe(true)
+    const category = Object.fromEntries(rows.map((r) => [r.state, r.code]))
+    expect(category).toMatchObject({
+      Lagos: 'lagos',
+      FCT: 'standard_distance',
+      Ogun: 'standard_distance',
+      Delta: 'longer_distance',
+      Kaduna: 'longer_distance',
+      Nasarawa: 'longer_distance',
+      Kano: 'longest_distance',
+      Borno: 'longest_distance',
+    })
+    const pending = await db.query(
+      'select code from public.delivery_zones where requires_confirmation',
+    )
+    expect(pending.rows).toHaveLength(0)
+    const pendingAreas = await db.query(
+      'select area_key from public.delivery_area_overrides where requires_confirmation',
+    )
+    expect(pendingAreas.rows).toHaveLength(0)
+    // Waybill only: interstate doorstep stays switched off with no fees.
+    const doorstep = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.delivery_services s join public.delivery_zones z on z.id = s.zone_id
+        where s.method = 'doorstep' and (s.is_enabled or exists (
+          select 1 from public.delivery_rate_bands b where b.service_id = s.id)) and z.code <> 'lagos'`,
+    )
+    expect(doorstep.rows[0]?.n).toBe(0)
+  })
+
+  it('describes interstate waybill as 3–5 working days to a chosen terminal', async () => {
+    const kano = await fee('Kano', 'Fagge')
+    expect(kano.fee).toBe(800000)
+    expect(kano.delivery).toMatchObject({
+      method: 'waybill',
+      transit_min: 3,
+      transit_max: 5,
+      transit_unit: 'working_days',
+      requires_confirmation: false,
+    })
+  })
+
   it('requires a chosen terminal for waybill orders only', async () => {
-    const kano = (terminal?: string) =>
-      checkoutPayload({
-        delivery: {
-          state: 'Kano',
-          area: 'Fagge',
-          address_line1: '1 Example Road',
-          waybill_terminal: terminal,
-        },
-      })
+    const kano = (terminal?: string) => at('Kano', 'Fagge', { waybill_terminal: terminal })
     expect(codes(await createOrder(db, kano()))).toContain('invalid_terminal')
     const ok = await createOrder(db, kano('Example Motor Park'))
     expect(ok.ok).toBe(true)
+    expect(ok.total_kobo).toBe(2506000 + 800000)
     const terminalOf = async (orderId: string | undefined) =>
       (
         await db.query<{ waybill_terminal: string | null }>(
@@ -226,43 +490,100 @@ describe('delivery calculation', () => {
       ).rows[0]?.waybill_terminal
     expect(await terminalOf(ok.order_id)).toBe('Example Motor Park')
     // Doorstep orders ignore a terminal.
-    const lagos = await createOrder(
-      db,
-      checkoutPayload({
-        delivery: {
-          state: 'Lagos',
-          area: 'Yaba',
-          address_line1: '12 Example Street',
-          waybill_terminal: 'Somewhere',
-        },
-      }),
-    )
+    const lagos = await createOrder(db, at('Lagos', 'Yaba', { waybill_terminal: 'Somewhere' }))
     expect(await terminalOf(lagos.order_id)).toBeNull()
   })
 
-  it('prices Mowe and Redemption Camp at the Lagos rate, flagged for confirmation', async () => {
-    const mowe = await fee('Ogun', 'Mowe')
-    expect(mowe.fee).toBe(500000)
-    expect(mowe.delivery?.requires_confirmation).toBe(true)
-    expect((await fee('Ogun', 'redemption camp')).fee).toBe(500000)
-  })
-
-  it('does not assume serviceability for unconfigured destinations', async () => {
-    expect((await fee('Ogun', 'Abeokuta')).codes).toContain('delivery_not_available_online')
-    expect((await fee('Oyo', 'Ibadan')).codes).toContain('delivery_not_available_online')
-  })
-
-  it('uses a new rate after an admin rate change, keeping history', async () => {
-    const operator = await createUser(db, { roles: ['order_operator'] })
-    const { rows } = await db.query<{ id: string }>(
-      `select id from public.delivery_zones where code = 'lagos'`,
+  it('offers interstate doorstep only where staff enable it, and only enabled methods', async () => {
+    // Test-only doorstep fee for the Standard category (none is approved).
+    await addTestRateBand(db, 'standard_distance', 'doorstep', null, 900000)
+    // Doorstep has a rate but is disabled: only waybill is offered.
+    const before = await fee('FCT', 'Wuse')
+    expect(before.quote.delivery_methods.map((m) => m.method)).toEqual(['waybill'])
+    expect(before.fee).toBe(400000)
+    expect(codes(await quote(at('FCT', 'Wuse', { method: 'doorstep' })))).toContain(
+      'invalid_delivery_method',
     )
-    await rpc(db, user(operator), 'admin_set_delivery_rate', [rows[0]?.id, 550000, 'Fuel costs'])
-    expect((await fee('Lagos', 'Yaba')).fee).toBe(550000)
-    const history = await db.query('select * from public.delivery_rates where zone_id = $1', [
-      rows[0]?.id,
+    // Enable doorstep for the FCT only (a state-level method override).
+    await db.query(
+      `insert into public.delivery_method_overrides (state, method, is_enabled) values ('FCT', 'doorstep', true)`,
+    )
+    const both = await fee('FCT', 'Wuse')
+    expect(both.quote.delivery_methods.map((m) => m.method).sort()).toEqual(['doorstep', 'waybill'])
+    expect(both.codes).toContain('delivery_method_required')
+    const doorstep = await quote(at('FCT', 'Wuse', { method: 'doorstep' }))
+    expect(doorstep.ok).toBe(true)
+    expect(doorstep.delivery_fee_kobo).toBe(900000)
+    expect(doorstep.delivery?.method).toBe('doorstep')
+    // The FCT override does not switch doorstep on for other Standard states.
+    expect((await fee('Oyo', 'Ibadan')).quote.delivery_methods.map((m) => m.method)).toEqual([
+      'waybill',
     ])
-    expect(history.rows).toHaveLength(2)
+    // An area-level override can switch it back off for one area.
+    await db.query(
+      `insert into public.delivery_method_overrides (state, area_key, method, is_enabled)
+       values ('FCT', 'kubwa', 'doorstep', false)`,
+    )
+    expect((await fee('FCT', 'Kubwa')).quote.delivery_methods.map((m) => m.method)).toEqual([
+      'waybill',
+    ])
+  })
+
+  it('does not assume serviceability for unknown or deactivated destinations', async () => {
+    expect((await fee('Atlantis', 'Somewhere')).codes).toContain('delivery_not_available_online')
+    await db.query(`update public.delivery_destinations set is_active = false where state = 'Oyo'`)
+    expect((await fee('Oyo', 'Ibadan')).codes).toContain('delivery_not_available_online')
+    expect((await fee('Osun', 'Osogbo')).fee).toBe(400000)
+  })
+
+  it('keeps every fee editable in admin: versioned, operator-only, with a reason', async () => {
+    const operator = await createUser(db, { roles: ['order_operator'] })
+    const customer = await createUser(db)
+    const svc = await serviceId(db, 'standard_distance', 'waybill')
+    await expect(
+      rpc(db, user(customer), 'admin_set_rate_band', [svc, 2000, 1, 'Cheap']),
+    ).rejects.toThrow(/Not authorised/)
+    await expect(
+      rpc(db, user(operator), 'admin_set_rate_band', [svc, 2000, 450000, '']),
+    ).rejects.toThrow(/reason/)
+    await rpc(db, user(operator), 'admin_set_rate_band', [svc, 2000, 450000, 'Courier increase'])
+    expect((await fee('Oyo', 'Ibadan')).fee).toBe(450000)
+    expect((await waybillAt('Oyo', 3000))?.fee_kobo).toBe(500000) // other bands untouched
+    const history = await db.query<{ fee_kobo: number; valid_to: string | null }>(
+      `select fee_kobo::int as fee_kobo, valid_to from public.delivery_rate_bands
+        where service_id = $1 and max_weight_grams = 2000 order by created_at`,
+      [svc],
+    )
+    expect(history.rows.map((r) => [r.fee_kobo, r.valid_to === null])).toEqual([
+      [400000, false],
+      [450000, true],
+    ])
+    // The 8 kg maximum is editable too.
+    await db.query('update public.delivery_services set max_weight_grams = 10000 where id = $1', [
+      svc,
+    ])
+    expect((await waybillAt('Oyo', 9000))?.reason).toBe('over_max_weight') // no band above 8 kg
+    // The Lagos flat fee is versioned the same way.
+    const lagosSvc = await serviceId(db, 'lagos', 'doorstep')
+    await rpc(db, user(operator), 'admin_set_rate_band', [lagosSvc, null, 550000, 'Fuel costs'])
+    expect((await fee('Lagos', 'Yaba')).fee).toBe(550000)
+    // Retiring the only Lagos band makes Lagos quote-only (fees come only from the table).
+    const band = await db.query<{ id: string }>(
+      'select id from public.delivery_rate_bands where service_id = $1 and valid_to is null',
+      [lagosSvc],
+    )
+    await rpc(db, user(operator), 'admin_remove_rate_band', [band.rows[0]?.id, 'Testing removal'])
+    expect((await fee('Lagos', 'Yaba')).codes).toContain('delivery_not_available_online')
+  })
+
+  it('lets staff reassign a state to another category without code changes', async () => {
+    expect((await fee('Plateau', 'Jos')).fee).toBe(800000)
+    await db.query(
+      `update public.delivery_destinations
+          set zone_id = (select id from public.delivery_zones where code = 'longer_distance')
+        where state = 'Plateau'`,
+    )
+    expect((await fee('Plateau', 'Jos')).fee).toBe(500000)
   })
 })
 
@@ -384,27 +705,30 @@ describe('order creation', () => {
 })
 
 describe('stock handling', () => {
-  async function trackOil(onHand: number) {
-    const manager = await createUser(db, { roles: ['catalogue_manager'] })
-    await db.query('update public.products set track_inventory = true where id = $1', [PRODUCT.oil])
-    const loc = await db.query<{ id: string }>(
-      `select id from public.inventory_locations where code = 'lagos'`,
-    )
-    await rpc(db, user(manager), 'admin_adjust_stock', [
-      PRODUCT.oil,
-      loc.rows[0]?.id,
-      onHand,
-      'opening_balance',
-      'Initial count',
-    ])
-    return loc.rows[0]?.id
-  }
+  const lagosId = async () =>
+    (
+      await db.query<{ id: string }>(
+        `select id from public.inventory_locations where code = 'lagos'`,
+      )
+    ).rows[0]?.id
 
   const oilOrder = (quantity: number) =>
     checkoutPayload({ items: [{ product_id: PRODUCT.oil, quantity }] })
 
+  it('tracks the 800g sauce, beans and oil; bundles and made-to-order sauce hold no stock', async () => {
+    const { rows } = await db.query<{ sku: string }>(
+      'select sku from public.products where track_inventory order by sku',
+    )
+    expect(rows.map((r) => r.sku)).toEqual(['BEANS-3KG', 'OIL-1L', 'SAUCE-800G'])
+    await expect(
+      db.query('update public.products set track_inventory = true where id = $1', [
+        PRODUCT.tasteOfHome,
+      ]),
+    ).rejects.toThrow(/products_bundle_no_own_stock/)
+  })
+
   it('reserves stock and prevents overselling', async () => {
-    await trackOil(3)
+    await setLagosStock(db, PRODUCT.oil, 3)
     expect((await createOrder(db, oilOrder(2))).ok).toBe(true)
     const second = await createOrder(db, oilOrder(2))
     expect(second.ok).toBe(false)
@@ -413,15 +737,171 @@ describe('stock handling', () => {
     expect((await createOrder(db, oilOrder(1))).ok).toBe(false)
   })
 
+  it('sells bundles from component stock, in both directions', async () => {
+    await setLagosStock(db, PRODUCT.sauce800g, 4)
+    // The 3-jar bundle takes three jars of the 800g sauce.
+    const threeJar = await createOrder(
+      db,
+      checkoutPayload({ items: [{ product_id: PRODUCT.threeJarBundle, quantity: 1 }] }),
+    )
+    expect(threeJar.ok).toBe(true)
+    const res = await db.query<{ product_id: string; quantity: number }>(
+      'select product_id, quantity from public.stock_reservations where order_id = $1',
+      [threeJar.order_id],
+    )
+    expect(res.rows).toEqual([{ product_id: PRODUCT.sauce800g, quantity: 3 }])
+    // Only one jar is left for individual sales or other bundles.
+    expect(
+      codes(
+        await createOrder(
+          db,
+          checkoutPayload({ items: [{ product_id: PRODUCT.sauce800g, quantity: 2 }] }),
+        ),
+      ),
+    ).toContain('insufficient_stock')
+    // Taste of Home = 1 jar + 1 oil: fits.
+    const toh = await createOrder(
+      db,
+      checkoutPayload({ items: [{ product_id: PRODUCT.tasteOfHome, quantity: 1 }] }),
+    )
+    expect(toh.ok).toBe(true)
+    // Now the sauce is gone: the Complete bundle is blocked by its sauce component.
+    const complete = await quote(
+      checkoutPayload({
+        items: [
+          { product_id: PRODUCT.completeBundle, quantity: 1, options: { bean_type: 'oloyin' } },
+        ],
+      }),
+    )
+    expect(complete.errors).toEqual([
+      expect.objectContaining({ code: 'insufficient_stock', product_id: PRODUCT.sauce800g }),
+    ])
+  })
+
+  it('counts a product and the bundles containing it together in one cart', async () => {
+    await setLagosStock(db, PRODUCT.beans, 3)
+    const q = await quote(
+      checkoutPayload({
+        items: [
+          { product_id: PRODUCT.beans, quantity: 2, options: { bean_type: 'drum' } },
+          { product_id: PRODUCT.survivalBundle, quantity: 1, options: { bean_type: 'oloyin' } },
+          { product_id: PRODUCT.completeBundle, quantity: 1, options: { bean_type: 'drum' } },
+        ],
+      }),
+    )
+    expect(q.errors).toEqual([
+      expect.objectContaining({
+        code: 'insufficient_stock',
+        product_id: PRODUCT.beans,
+        available: 3,
+      }),
+    ])
+  })
+
+  it('shows bundles as out of stock when a component runs out', async () => {
+    await setLagosStock(db, PRODUCT.beans, 0)
+    const { rows } = await as(db, anon, (tx) =>
+      tx.query<{ product_id: string; in_stock: boolean }>(
+        'select * from public.public_stock_status()',
+      ),
+    )
+    const inStock = new Map(rows.map((r) => [r.product_id, r.in_stock]))
+    expect(inStock.get(PRODUCT.beans)).toBe(false)
+    expect(inStock.get(PRODUCT.survivalBundle)).toBe(false)
+    expect(inStock.get(PRODUCT.completeBundle)).toBe(false)
+    expect(inStock.get(PRODUCT.tasteOfHome)).toBe(true)
+    expect(inStock.get(PRODUCT.threeJarBundle)).toBe(true)
+    expect(inStock.has(PRODUCT.sauceLitre)).toBe(false) // made to order: not stock-limited
+  })
+
+  it('reports to staff how many of each bundle can be sold and what limits it', async () => {
+    await setLagosStock(db, PRODUCT.sauce800g, 7)
+    await setLagosStock(db, PRODUCT.oil, 2)
+    const manager = await createUser(db, { roles: ['catalogue_manager'] })
+    const customer = await createUser(db)
+    await expect(
+      as(db, user(customer), (tx) => tx.query('select * from public.admin_bundle_availability()')),
+    ).rejects.toThrow(/Not authorised/)
+    const { rows } = await as(db, user(manager), (tx) =>
+      tx.query<{ bundle_id: string; location_code: string; sellable: number; limited_by: string }>(
+        `select * from public.admin_bundle_availability() where location_code = 'lagos'`,
+      ),
+    )
+    const byId = new Map(rows.map((r) => [r.bundle_id, r]))
+    expect(byId.get(PRODUCT.tasteOfHome)).toMatchObject({
+      sellable: 2,
+      limited_by: 'Spicy Ewa Agoyin Oil — 1 Litre',
+    })
+    expect(byId.get(PRODUCT.threeJarBundle)).toMatchObject({ sellable: 2 })
+  })
+
+  it('holds POD stock until dispatch, then deducts the bundle components', async () => {
+    const operator = await createUser(db, { roles: ['order_operator'] })
+    const order = await createOrder(
+      db,
+      checkoutPayload({
+        payment_method: 'pay_on_delivery',
+        items: [
+          { product_id: PRODUCT.completeBundle, quantity: 2, options: { bean_type: 'drum' } },
+        ],
+      }),
+    )
+    expect(order.ok).toBe(true)
+    const reservations = await db.query<{
+      quantity: number
+      expires_at: string | null
+      status: string
+    }>('select quantity, expires_at, status from public.stock_reservations where order_id = $1', [
+      order.order_id,
+    ])
+    expect(reservations.rows).toHaveLength(3)
+    expect(reservations.rows.every((r) => r.expires_at === null && r.status === 'active')).toBe(
+      true,
+    )
+    const moved = async () =>
+      (
+        await db.query<{ n: number }>(
+          `select count(*)::int as n from public.inventory_movements where order_id = $1 and reason = 'order_commit'`,
+          [order.order_id],
+        )
+      ).rows[0]?.n
+    expect(await moved()).toBe(0)
+    for (const to of ['ready_for_dispatch', 'dispatched'] as const) {
+      await rpc(db, user(operator), 'admin_update_order_status', [
+        order.order_id,
+        to,
+        'Packed and sent',
+      ])
+    }
+    expect(await moved()).toBe(3)
+    const loc = await lagosId()
+    const left = await db.query<{ sauce: number; beans: number; oil: number }>(
+      `select public.available_stock($1, $4) as sauce, public.available_stock($2, $4) as beans,
+              public.available_stock($3, $4) as oil`,
+      [PRODUCT.sauce800g, PRODUCT.beans, PRODUCT.oil, loc],
+    )
+    expect(left.rows[0]).toEqual({ sauce: 98, beans: 98, oil: 98 })
+  })
+
   it('frees stock when an unpaid reservation expires', async () => {
-    await trackOil(1)
+    await setLagosStock(db, PRODUCT.oil, 1)
     expect((await createOrder(db, oilOrder(1))).ok).toBe(true)
     await db.query(`update public.stock_reservations set expires_at = now() - interval '1 minute'`)
     expect((await createOrder(db, oilOrder(1))).ok).toBe(true)
   })
 
+  it('holds online-payment stock for the approved 60 minutes', async () => {
+    const order = await createOrder(db, oilOrder(1))
+    const { rows } = await db.query<{ minutes: number }>(
+      `select round(extract(epoch from (expires_at - created_at)) / 60)::int as minutes
+         from public.stock_reservations where order_id = $1`,
+      [order.order_id],
+    )
+    expect(rows[0]?.minutes).toBe(60)
+  })
+
   it('requires a reason and the catalogue role for manual adjustments', async () => {
-    const loc = await trackOil(5)
+    const loc = await lagosId()
     const manager = await createUser(db, { roles: ['catalogue_manager'] })
     const customer = await createUser(db)
     await expect(
@@ -431,15 +911,20 @@ describe('stock handling', () => {
       rpc(db, user(customer), 'admin_adjust_stock', [PRODUCT.oil, loc, 10, 'restock', 'Delivery']),
     ).rejects.toThrow(/Not authorised/)
     await expect(
-      rpc(db, user(manager), 'admin_adjust_stock', [PRODUCT.oil, loc, -50, 'damage', 'Broken']),
+      rpc(db, user(manager), 'admin_adjust_stock', [PRODUCT.oil, loc, -500, 'damage', 'Broken']),
     ).rejects.toThrow(/negative/)
     await expect(db.query('delete from public.inventory_movements')).rejects.toThrow(/append-only/)
   })
 
-  it('does not block untracked products', async () => {
-    const result = await createOrder(db, checkoutPayload())
+  it('does not reserve stock for made-to-order products', async () => {
+    const result = await createOrder(
+      db,
+      checkoutPayload({ items: [{ product_id: PRODUCT.sauceLitre, quantity: 4 }] }),
+    )
     expect(result.ok).toBe(true)
-    const res = await db.query('select * from public.stock_reservations')
+    const res = await db.query('select * from public.stock_reservations where order_id = $1', [
+      result.order_id,
+    ])
     expect(res.rows).toHaveLength(0)
   })
 })
@@ -554,29 +1039,86 @@ describe('Pay on Delivery', () => {
     expect((await createOrder(db, pod())).ok).toBe(true)
   })
 
-  it('withholds POD for products marked prepay-only', async () => {
-    await db.query('update public.products set pod_allowed = false where id = $1', [
-      PRODUCT.sauceLitre,
-    ])
-    const q = await quote(pod({ items: [{ product_id: PRODUCT.sauceLitre, quantity: 4 }] }))
+  it('makes any order containing Kitchen Power online-payment only', async () => {
+    const mixed = pod({
+      items: [
+        { product_id: PRODUCT.sauceLitre, quantity: 4 },
+        { product_id: PRODUCT.sauce800g, quantity: 1 },
+      ],
+    })
+    const q = await quote(mixed)
     expect(q.payment_options.pay_on_delivery).toBe(false)
     expect(q.payment_options.pay_on_delivery_reason).toBe('product_not_eligible')
+    expect(codes(q)).toContain('pod_not_available')
+    expect(codes(await createOrder(db, mixed))).toContain('pod_not_available')
+    expect((await createOrder(db, { ...mixed, payment_method: 'paystack' })).ok).toBe(true)
+    // The same cart without Kitchen Power can use POD.
     expect((await quote(pod())).payment_options.pay_on_delivery).toBe(true)
   })
 
-  it('keeps Abuja POD off until enabled, and never offers it outside enabled zones', async () => {
+  it('offers POD in Mowe and Redemption Camp to guests and customers', async () => {
     const customer = await createUser(db)
-    const abuja = pod({ delivery: { state: 'FCT', area: 'Wuse', address_line1: '1 Street' } })
-    expect((await quote(abuja, user(customer))).payment_options.pay_on_delivery_reason).toBe(
-      'zone_not_enabled',
-    )
-    await db.query(`update public.delivery_zones set pod_enabled = true where code = 'abuja'`)
-    expect((await quote(abuja, user(customer))).payment_options.pay_on_delivery).toBe(true)
+    for (const area of ['Mowe', 'Redemption Camp']) {
+      const p = pod({ delivery: { state: 'Ogun', area, address_line1: '1 Street' } })
+      expect((await quote(p)).payment_options.pay_on_delivery).toBe(true)
+      expect((await quote(p, user(customer))).payment_options.pay_on_delivery).toBe(true)
+      expect((await createOrder(db, p)).ok).toBe(true)
+    }
+  })
 
-    const kano = pod({ delivery: { state: 'Kano', area: 'Fagge', address_line1: '1 Street' } })
-    expect((await quote(kano, user(customer))).payment_options.pay_on_delivery).toBe(false)
-    const mowe = pod({ delivery: { state: 'Ogun', area: 'Mowe', address_line1: '1 Street' } })
-    expect((await quote(mowe, user(customer))).payment_options.pay_on_delivery).toBe(false)
+  it('keeps Abuja POD off until switched on for the FCT alone, without touching fees', async () => {
+    const customer = await createUser(db)
+    const at = (state: string, area: string) =>
+      pod({
+        delivery: { state, area, address_line1: '1 Street', waybill_terminal: 'Example Park' },
+      })
+    const abuja = at('FCT', 'Wuse')
+    const before = await quote(abuja, user(customer))
+    expect(before.payment_options.pay_on_delivery_reason).toBe('zone_not_enabled')
+    expect(before.delivery_fee_kobo).toBe(400000)
+
+    await db.query(`update public.delivery_destinations set pod_enabled = true where state = 'FCT'`)
+    const after = await quote(abuja, user(customer))
+    expect(after.payment_options.pay_on_delivery).toBe(true)
+    expect(after.delivery_fee_kobo).toBe(400000) // same Standard fee
+    expect(after.delivery?.zone_code).toBe('standard_distance')
+    expect((await createOrder(db, abuja)).ok).toBe(true)
+    expect((await quote(abuja)).payment_options.pay_on_delivery).toBe(true) // guests too
+
+    // Other Standard states and other categories stay without POD.
+    for (const [state, area] of [
+      ['Oyo', 'Ibadan'],
+      ['Kano', 'Fagge'],
+    ] as const) {
+      expect((await quote(at(state, area), user(customer))).payment_options.pay_on_delivery).toBe(
+        false,
+      )
+    }
+    // Kitchen Power stays online-payment only in Abuja too.
+    const kp = await quote({
+      ...abuja,
+      items: [{ product_id: PRODUCT.sauceLitre, quantity: 4 }],
+    })
+    expect(kp.payment_options.pay_on_delivery_reason).toBe('product_not_eligible')
+
+    // Switching it back off restores the default.
+    await db.query(
+      `update public.delivery_destinations set pod_enabled = false where state = 'FCT'`,
+    )
+    expect((await quote(abuja)).payment_options.pay_on_delivery).toBe(false)
+  })
+
+  it('does not let a state-level POD switch override Lagos, Mowe or Redemption Camp', async () => {
+    await db.query(
+      `update public.delivery_destinations set pod_enabled = false where state = 'Ogun'`,
+    )
+    const mowe = await quote(
+      pod({ delivery: { state: 'Ogun', area: 'Mowe', address_line1: '1 Street' } }),
+    )
+    // Mowe follows the Lagos arrangement through its area exception.
+    expect(mowe.payment_options.pay_on_delivery).toBe(true)
+    expect(mowe.delivery_fee_kobo).toBe(500000)
+    expect((await quote(pod())).payment_options.pay_on_delivery).toBe(true)
   })
 
   it('only lets order operators change restrictions, with a reason', async () => {

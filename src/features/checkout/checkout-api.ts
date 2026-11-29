@@ -3,6 +3,7 @@ import { callRpc, supabase } from '../../lib/supabase'
 import type { CartLine, LineOptions } from '../cart/pricing'
 
 export type PaymentMethod = 'paystack' | 'pay_on_delivery'
+export type DeliveryMethod = 'doorstep' | 'waybill'
 
 export interface CheckoutForm {
   name: string
@@ -12,6 +13,11 @@ export interface CheckoutForm {
   area: string
   addressLine1: string
   addressLine2: string
+  /**
+   * Chosen delivery method; '' lets the server pick when only one method is
+   * available for the destination.
+   */
+  deliveryMethod: DeliveryMethod | ''
   /** Waybill destinations only: the terminal or park the customer collects from. */
   waybillTerminal: string
   notes: string
@@ -24,6 +30,19 @@ export interface ServerError {
   message: string
   field?: string
   product_id?: string
+  /** For delivery_not_available_online: 'no_rate', 'over_max_weight', ... */
+  reason?: string
+}
+
+export interface DeliveryMethodQuote {
+  method: DeliveryMethod
+  status: 'serviceable' | 'quote_required'
+  reason: string
+  fee_kobo: number | null
+  transit_min: number | null
+  transit_max: number | null
+  transit_unit: 'hours' | 'working_days' | null
+  max_weight_grams: number | null
 }
 
 export interface Quote {
@@ -49,11 +68,15 @@ export interface Quote {
     zone_name: string | null
     fee_kobo: number | null
     requires_confirmation: boolean
-    method: 'doorstep' | 'waybill' | null
+    method: DeliveryMethod | null
     transit_min: number | null
     transit_max: number | null
     transit_unit: 'hours' | 'working_days' | null
   } | null
+  /** Every method enabled for the destination, priced for this order. */
+  delivery_methods: DeliveryMethodQuote[]
+  /** From stated product weights; not a courier weight. null = not known. */
+  estimated_weight_grams: number | null
   production: { min_working_days: number; max_working_days: number } | null
   payment_options: { paystack: boolean; pay_on_delivery: boolean; pay_on_delivery_reason: string }
 }
@@ -70,7 +93,11 @@ function itemsPayload(lines: CartLine[]) {
 export function quotePayload(lines: CartLine[], form: CheckoutForm) {
   return {
     items: itemsPayload(lines),
-    delivery: { state: form.state, area: form.area },
+    delivery: {
+      state: form.state,
+      area: form.area,
+      ...(form.deliveryMethod ? { method: form.deliveryMethod } : {}),
+    },
     payment_method: form.paymentMethod,
     phone: form.phone,
   }
@@ -128,6 +155,7 @@ export function submitCheckout(
       area: form.area,
       address_line1: form.addressLine1,
       address_line2: form.addressLine2,
+      ...(form.deliveryMethod ? { method: form.deliveryMethod } : {}),
       waybill_terminal: form.waybillTerminal,
       notes: form.notes,
     },
