@@ -23,8 +23,8 @@ export const business = {
     { label: 'Facebook', url: 'https://www.facebook.com/ewaagoyinspecialist' },
     { label: 'YouTube', url: 'https://youtube.com/@ewa_agoyinspecialist' },
   ] as { label: string; url: string }[],
-  /** The owner-supplied logo, unaltered, at public/brand/logo.jpeg. */
-  logoPath: '/brand/logo.jpeg',
+  /** The owner-supplied logo, unaltered, at public/brand/logo.png (transparent background). */
+  logoPath: '/brand/logo.png',
 } as const
 
 /**

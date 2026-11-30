@@ -31,12 +31,13 @@ See OWNER_DECISIONS_REQUIRED.md for details.
 
 - [ ] Supabase project created; project ref, URL and anon key supplied (OPERATIONS.md §1). Never send the service-role key.
 - [ ] Migrations applied with approval (`supabase db push`); Edge Functions deployed (`checkout`, `paystack-webhook`, `send-notifications`).
-- [ ] First super admin created.
+- [ ] First super admin created on the **production** project. (Development: done 2026-11-29, the owner's Supabase account, `super_admin`.)
 - [ ] Paystack **test** secret key set as a Supabase secret; webhook URL set in Paystack.
 - [ ] Netlify site connected to the repository, with the three public `VITE_` variables.
-- [ ] **Resend:** sending domain verified (SPF and DKIM records added at the domain's DNS); API key created; sender name and address chosen. Set `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `SUPPORT_PHONE`, `NOTIFICATIONS_CRON_SECRET` as Supabase secrets (OPERATIONS.md §6).
-- [ ] Email schedule created (pg_cron + pg_net calling `send-notifications`).
-- [ ] Supabase Auth email (sign-in links) sent through Resend SMTP, with the same verified domain.
+- [x] **Development email** (EMAIL_SETUP.md): Auth URLs set; free Resend account owned by `agoyinsaucespecial@gmail.com`, with an API key; secrets set; `send-notifications` deployed and scheduled; test emails accepted by Resend (2026-11-29).
+- [ ] **Launch email:** buy the domain; verify it in Resend (SPF and DKIM); switch `EMAIL_FROM` to `orders@<domain>` (or similar). Until this is done, customers cannot receive order emails (the test sender only reaches the business inbox).
+- [ ] Email schedule created on the **production** project (pg_cron + pg_net calling `send-notifications`). Development: done.
+- [ ] Supabase Auth email (sign-in links) sent through Resend SMTP, with the same verified domain. The built-in service reaches team members only, 2 an hour.
 - [ ] Backups: plan, frequency and a tested restore confirmed.
 
 ## 3. Store data (staff, in admin)
@@ -55,12 +56,36 @@ See OWNER_DECISIONS_REQUIRED.md for details.
 - [ ] Kitchen Power order: POD refused; online payment works; production time shown.
 - [ ] Bundle order: component stock reserved and deducted.
 - [ ] Cancellation before dispatch: stock released; cancellation email sent.
-- [ ] Each transactional email received and checked: order, payment, dispatch, delivery, cancellation, refund.
+- [ ] Each transactional email received and checked: order, payment, dispatch, delivery, cancellation, refund, and the business new-order email.
 - [ ] Unsubscribe link and account email preference work.
 - [ ] Real phones (Android and iPhone), slow network, and a screen-reader pass.
 - [ ] Rate limiting on the checkout function.
 
-## 5. Go-live (owner approval required)
+## 5. Phase 1b, storefront refinement (MASTER_PLAN §16)
+
+The current storefront is functional but not visually final. Retail launch waits for this phase.
+
+- [ ] Owner inputs supplied (can start now, in parallel with Phase 1 integration):
+  - hero, food and serving photography;
+  - product photos replaced or approved (R12);
+  - final brand colours and fonts;
+  - About page story;
+  - taste descriptions;
+  - FAQ answers.
+- [ ] Phase 1b deliverables implemented:
+  - visual identity;
+  - homepage;
+  - product presentation and gallery;
+  - About page;
+  - FAQ;
+  - delivery estimator;
+  - mobile experience;
+  - image and performance optimisation.
+- [ ] Checkout, payment, Pay on Delivery and pricing unchanged: all tests pass and the section 4 end-to-end checks are re-run.
+- [ ] Real-device and Lighthouse checks meet the Phase 1b acceptance criteria.
+- [ ] Owner sign-off on every customer page.
+
+## 6. Go-live (owner approval required)
 
 - [ ] Paystack live keys (separate approval).
 - [ ] Production deploy approved by the owner.

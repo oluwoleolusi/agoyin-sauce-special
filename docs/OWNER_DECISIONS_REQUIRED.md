@@ -76,15 +76,15 @@ Also at the top of LAUNCH_CHECKLIST.md. **Keep this item until every photograph 
 - **Today:** the four profiles linked from the Selar storefront (Instagram, TikTok, Facebook, YouTube for `ewa_agoyinspecialist`) are recorded in `src/config/business.ts` but **hidden**.
 - **Needed:** confirm each link. Then set `socialConfirmed` to true.
 
-### P7. Resend sender identity 🔶
+### P7. Email sending: development now, domain at launch 🔶
 
-- **Approved:** Resend for transactional email.
-- **Needed from the owner:**
-  - the sending domain to verify (SPF and DKIM DNS records);
-  - the sender name and address (for example "Agoyin Sauce Special <orders@yourdomain>");
-  - the Resend API key, set as a Supabase secret.
-
-  Nothing has been invented: email stays queued and unsent until these exist. A Gmail address cannot be used as a verified Resend sender, but it can be the reply-to address.
+- **Approved (2026-11-29):** `agoyinsaucespecial@gmail.com` is the official business address: contact, reply-to and new-order recipient. No paid email subscription; a domain may be bought at launch.
+- **Chosen (EMAIL_SETUP.md):**
+  - **Development:** Resend free plan with the `onboarding@resend.dev` test sender, which only delivers to the Resend account's own address. Supabase built-in Auth email, which reaches only organisation members. The first admin is the owner's existing Supabase account; the business Gmail is **not** added to the organisation.
+  - **Launch:** a verified domain in Resend (free plan up to 100 a day) for order emails and for Supabase Auth SMTP.
+  - Gmail SMTP was assessed and **not used**: Edge Functions cannot rely on its ports, and an app password would expose the whole business inbox.
+- **Development: done (2026-11-29).** Auth URLs configured, free Resend account and API key, secrets set, test emails sent (EMAIL_SETUP.md §6 and §8).
+- **Still open, at launch:** buy the business domain, verify it in Resend and choose the sender address. Until then customers cannot receive order emails.
 
 ### R14. Delivery area exceptions outside Lagos 🔵
 
@@ -162,7 +162,7 @@ Decided by the owner on 2026-11-29 and implemented (DECISIONS.md D37–D54).
   - After dispatch: keep it, or return it with the original and return delivery deducted from the refund.
   - POD: no quantity changes at the doorstep.
   - Cannot be fulfilled: give an expected date; the customer waits or gets a refund.
-- **P3. Transactional email provider** (✅): Resend. The sender identity is still needed (P7).
+- **P3. Transactional email provider** (✅): Resend. The development arrangement and launch plan are in P7 and EMAIL_SETUP.md.
 - **P4. Marketing consent** (✅):
   - Separate from transactional email; optional and unticked; email only.
   - Customers can unsubscribe.

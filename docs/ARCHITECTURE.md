@@ -49,7 +49,7 @@
 
 ### Transactional email
 
-1. Order and status functions insert rows into `notification_events` (an outbox), inside the same transaction as the change.
+1. Order and status functions insert rows into `notification_events` (an outbox), inside the same transaction as the change. A trigger adds the business new-order email as its own row.
 2. A scheduler (pg_cron + pg_net) calls the `send-notifications` Edge Function every minute, with a shared secret.
 3. The function claims a batch, renders each email from the order details (`_shared/email-templates.ts`) and sends it through the Resend API. The event's idempotency key goes in Resend's `Idempotency-Key` header, so a retried send cannot deliver twice.
 4. Outcomes are recorded per event: sent, retried (up to 5 attempts) or failed.
@@ -94,7 +94,7 @@ supabase/
 
 ```
 public/
-  brand/logo.jpeg                          logo, unaltered (also the favicon)
+  brand/logo.png                           logo, transparent PNG (also the favicon)
   products/<product-folder>/<file>         one original photo per product, unaltered
 ```
 
@@ -144,10 +144,11 @@ Binding for all phases:
 
 ## 6. How future phases fit
 
-| Phase                 | Lands in                                                                                                                                                  |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2 Affiliate           | `features/affiliate`. Commission accrual, lock and release functions writing `commission_ledger`, driven by order status changes; withdrawals.            |
-| 3 Wholesale           | Business tables, the `wholesale` branch of `price_line()`, a `pricing_context` on quotes; RLS hides wholesale prices from non-approved users.             |
-| 4 Loyalty             | Separate loyalty and store-credit ledgers; redemption as an order discount line.                                                                          |
-| 5 Ambassador          | Period, ranking and bonus tables and scheduled jobs.                                                                                                      |
-| 6 Reviews & marketing | Moderation UI on the existing `reviews` tables; marketing email (needs approval, and the unsubscribe token in every message); consent-gated integrations. |
+| Phase                    | Lands in                                                                                                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1b Storefront refinement | Existing pages, components and `@theme` tokens only: visual identity, homepage, product gallery, FAQ, About, a delivery estimator reusing the checkout quote, and image and code-splitting optimisation. No schema or business-rule changes. |
+| 2 Affiliate              | `features/affiliate`. Commission accrual, lock and release functions writing `commission_ledger`, driven by order status changes; withdrawals.                                                                                               |
+| 3 Wholesale              | Business tables, the `wholesale` branch of `price_line()`, a `pricing_context` on quotes; RLS hides wholesale prices from non-approved users.                                                                                                |
+| 4 Loyalty                | Separate loyalty and store-credit ledgers; redemption as an order discount line.                                                                                                                                                             |
+| 5 Ambassador             | Period, ranking and bonus tables and scheduled jobs.                                                                                                                                                                                         |
+| 6 Reviews & marketing    | Moderation UI on the existing `reviews` tables; marketing email (needs approval, and the unsubscribe token in every message); consent-gated integrations.                                                                                    |

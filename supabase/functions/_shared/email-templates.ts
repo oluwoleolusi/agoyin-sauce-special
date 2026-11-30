@@ -8,6 +8,10 @@ export interface OrderDetails {
   payment_method: 'paystack' | 'pay_on_delivery'
   payment_status: string
   contact_name: string
+  /** Customer contact; used only in the business notification. */
+  email?: string
+  phone_e164?: string
+  delivery_notes?: string | null
   address_line1: string
   address_line2: string | null
   area: string
@@ -53,6 +57,7 @@ export const TRANSACTIONAL_EVENTS = [
   'order_delivered',
   'order_cancelled',
   'order_refunded',
+  'business_new_order', // to the business inbox, not the customer
 ] as const
 
 export function formatNaira(kobo: number): string {
@@ -97,9 +102,15 @@ function productionText(order: OrderDetails): string | null {
 interface Block {
   paragraphs: string[]
   showOrder: boolean
+  /** Sent to the business itself: no customer-facing contact footer. */
+  internal?: boolean
 }
 
-function body(event: string, order: OrderDetails): { subject: string; block: Block } | null {
+function body(
+  event: string,
+  order: OrderDetails,
+  ctx: EmailContext,
+): { subject: string; block: Block } | null {
   const n = order.order_number
   const total = formatNaira(order.total_kobo)
   const pod = order.payment_method === 'pay_on_delivery'
@@ -193,6 +204,34 @@ function body(event: string, order: OrderDetails): { subject: string; block: Blo
           ],
         },
       }
+    case 'business_new_order': {
+      const d = order.delivery
+      const where =
+        d?.method === 'waybill'
+          ? `Waybill to terminal: ${order.waybill_terminal ?? '(not given)'} (${order.area}, ${order.state})`
+          : `Doorstep: ${[order.address_line1, order.address_line2, order.area, order.state].filter(Boolean).join(', ')}`
+      return {
+        subject: `New order ${n}: ${total} (${pod ? 'Pay on Delivery' : 'paid online'})`,
+        block: {
+          showOrder: true,
+          internal: true,
+          paragraphs: [
+            pod
+              ? `New Pay on Delivery order ${n}. Collect ${total} on delivery.`
+              : `New order ${n}. Online payment of ${total} has been verified.`,
+            `Customer: ${order.contact_name} · ${order.phone_e164 ?? 'no phone'} · ${order.email ?? 'no email'}`,
+            where,
+            ...(order.delivery_notes ? [`Delivery notes: ${order.delivery_notes}`] : []),
+            ...(production
+              ? [
+                  'Contains made-to-order Kitchen Power sauce: production is needed before dispatch.',
+                ]
+              : []),
+            `Process it in Admin → Orders: ${ctx.siteUrl.replace(/\/$/, '')}/admin/orders`,
+          ],
+        },
+      }
+    }
     default:
       return null
   }
@@ -226,18 +265,16 @@ export function renderEmail(
   ctx: EmailContext,
 ): RenderedEmail | null {
   if (!order) return null
-  const content = body(event, order)
+  const content = body(event, order, ctx)
   if (!content) return null
   const { subject, block } = content
   const summary = block.showOrder ? orderSummaryText(order) : []
-  const contact = contactLines(ctx)
+  const contact = block.internal ? [] : contactLines(ctx)
 
   const text = [
     ...block.paragraphs,
     ...(summary.length ? ['', `Order ${order.order_number}`, ...summary] : []),
-    '',
-    'Questions? Reply to this email or contact us:',
-    ...contact,
+    ...(block.internal ? [] : ['', 'Questions? Reply to this email or contact us:', ...contact]),
     '',
     ctx.businessName,
     ctx.siteUrl,
@@ -282,8 +319,12 @@ ${
 <table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px;border-top:1px solid #e4dccf;margin-top:8px">${totals}</table>`
     : ''
 }
-<p style="margin:24px 0 6px">Questions? Reply to this email or contact us:</p>
-${contact.map((c) => `<p style="margin:0 0 4px">${escapeHtml(c)}</p>`).join('')}
+${
+  block.internal
+    ? ''
+    : `<p style="margin:24px 0 6px">Questions? Reply to this email or contact us:</p>
+${contact.map((c) => `<p style="margin:0 0 4px">${escapeHtml(c)}</p>`).join('')}`
+}
 <p style="margin:24px 0 0;font-size:13px;color:#6b6157"><a href="${escapeHtml(ctx.siteUrl)}" style="color:#6b6157">${escapeHtml(ctx.siteUrl)}</a></p>
 </div></body></html>`
 

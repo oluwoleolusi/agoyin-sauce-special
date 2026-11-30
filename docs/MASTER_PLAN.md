@@ -1,7 +1,8 @@
 # Agoyin Sauce Special — Master Development Plan
 
-**Status:** Development specification v1.0  
+**Status:** Development specification v1.1  
 **Prepared:** 28 November 2026  
+**Updated:** 30 November 2026 (Phase 1b, storefront refinement, added to §16)  
 **Project approach:** Claude Code in VS Code, GitHub source control, Netlify frontend hosting, Supabase backend.
 
 > This document is the project source of truth. Requirements marked **CONFIRMED** come from the supplied business brief or direct owner clarification. Requirements marked **PROPOSED** are implementation recommendations that should be reviewed. Anything marked **OPEN** must not be invented by the implementation agent.
@@ -726,6 +727,8 @@ Acceptance:
 - Supabase schema migrations are version-controlled.
 
 ### Phase 1 — Retail storefront and order foundation
+Phase 1 delivers a **functional** storefront. Visual refinement to launch standard is Phase 1b, which must be completed before retail launch.
+
 Deliver:
 - responsive homepage, shop/catalogue and product detail pages;
 - catalogue seeded from confirmed data;
@@ -756,6 +759,89 @@ Acceptance:
 - order stores affiliate attribution snapshot;
 - no commission is released merely because payment is confirmed;
 - mobile layout and keyboard/accessibility basics tested.
+
+### Phase 1b — Storefront refinement
+
+**Added 2026-11-30 by owner decision (DECISIONS.md D56).** Sits after Phase 1 retail integration and **before the first retail launch**. Phases 2–7 keep their numbers.
+
+**Why:** the Phase 1 storefront is **functional but not visually final**. It works end to end and meets the accessibility basics, but it falls short of the brand direction in §2. In particular:
+- there is no hero or food photography;
+- product photos don't match each other and some need replacing (R12);
+- the About page is minimal;
+- the homepage does not yet read as a premium brand.
+
+The gap is mainly assets and content, not code.
+
+**Scope rule:** this is a refinement exercise, **not a rebuild**. Keep:
+- the technical architecture (React, Vite, Tailwind v4 tokens, Supabase, Edge Functions);
+- the existing components, routes and data model;
+- the cart, checkout, payment and Pay on Delivery behaviour, and all server-side business rules.
+
+Visual changes go through the existing design tokens and components. No database, pricing or business-rule changes belong in this phase.
+
+**Timing:**
+- Implementation starts only after Phase 1 integration is complete: checkout and Paystack test-card testing, opening stock, Netlify preview, real-device testing and rate limiting.
+- **Photography, brand decisions and content preparation by the owner can run in parallel with Phase 1 integration**, and should start early, because they take longest.
+
+Objectives:
+- Bring the storefront up to the premium, culturally grounded standard in §2 (Nourish Ark Foods as a quality reference, not a template).
+- Make the mobile experience feel deliberate, not just responsive.
+- Close the remaining §9.3–§9.4 content gaps.
+- Make pages fast on Nigerian mobile networks.
+
+Owner-supplied inputs (required before the matching work starts):
+- **Photography:**
+  - a hero image;
+  - food and serving (lifestyle) images;
+  - replaced or explicitly approved product photos (R12), ideally on consistent backgrounds, with packaging and scale shots where useful.
+- **Visual identity:**
+  - final brand colours (the working red is `#D32F2F`, D35);
+  - approval or change of the fonts (Fraunces and Manrope, D2);
+  - confirmation that the transparent PNG logo is the final asset.
+- **Content:**
+  - the brand story for the About page (founder, origin, process, as the owner wishes to share);
+  - taste and spice descriptions per product;
+  - FAQ answers;
+  - oil and beans ingredients and storage (N3, N4).
+
+Deliverables:
+- **Visual identity:** final colours and fonts applied through the existing `@theme` tokens; consistent spacing, type scale, card and button styles across customer pages; a proper favicon set (small PNG sizes and an Apple touch icon).
+- **Homepage:**
+  - a reworked hero with real photography and the Shop CTA;
+  - a clear §9.3 hierarchy without repeated sections;
+  - featured products chosen by staff or by real sales, not the first six in the catalogue;
+  - brand story and reassurance sections;
+  - a reviews area only when genuine reviews exist.
+- **Product presentation:**
+  - a product image gallery (packaging, scale, food use);
+  - consistent card imagery;
+  - a mobile product grid that avoids very long single-column scrolling.
+- **Product-page improvements:**
+  - taste and spice description;
+  - a delivery fee estimator using the existing server quote (`delivery_methods_for` / checkout quote), with no new pricing logic;
+  - FAQs;
+  - clearer layout of ingredients, storage and bundle contents.
+- **FAQs:** a customer FAQ (ordering, delivery, Pay on Delivery, storage, returns), linked from Contact, the footer and product pages.
+- **About page:** the owner's brand story with photography.
+- **Mobile experience:**
+  - navigation, product grid, product page and checkout reviewed on real phones;
+  - touch targets and sticky add-to-cart where it helps.
+- **Image and performance optimisation:**
+  - responsive, compressed images (for example WebP alongside the untouched originals);
+  - lazy loading below the fold;
+  - code splitting to bring the main JavaScript chunk under the 500 kB build warning;
+  - a measured performance check on a mid-range phone and a slow connection.
+- Small functional gaps found in the Phase 1 review: offer account creation after purchase (§9.5).
+
+Acceptance:
+- the owner signs off each customer page (Home, Shop, product pages, About, Contact, Wholesale, FAQ, Cart, Checkout, Account) against §2;
+- no unapproved product photo remains (R12 closed);
+- no unverified claims, reviews, ratings or social links appear (§17 rules still apply);
+- checkout, Pay on Delivery, pricing and payment behaviour are unchanged: all existing tests pass, and the Phase 1 end-to-end checks are re-run;
+- the delivery estimator shows the same fee as checkout for the same address and cart;
+- tested on real Android and iPhone devices and common browsers, with no horizontal scrolling and keyboard and screen-reader basics passing (axe clean);
+- performance targets met: Lighthouse mobile performance and accessibility of at least 90 on Home and a product page, and the largest image under 300 kB as served;
+- docs updated (PROJECT_STATUS, CHANGELOG, DECISIONS for any design decisions).
 
 ### Phase 2 — Affiliate accounts and commission operations
 Deliver:
@@ -899,6 +985,8 @@ Claude Code must treat this document as the project specification, but must not 
 Do not block the project foundation on all of these. Resolve each before the related feature or public claim launches.
 
 ### Required before final retail launch
+- Complete Phase 1b (storefront refinement) and obtain the owner's sign-off.
+- Supply Phase 1b inputs: photography, final brand colours and fonts, brand story, taste descriptions and FAQ answers (can start now, in parallel with Phase 1 integration).
 - Confirm all product descriptions and exact bundle contents from Selar/owner.
 - Confirm custom sauce per-litre current price.
 - Confirm packaging label ingredients, seasoning composition and allergen statement.
@@ -951,6 +1039,7 @@ Do not block the project foundation on all of these. Resolve each before the rel
 - [ ] No unverified allergen, nutrition, shelf-life or regulatory claims appear.
 - [ ] Consent and marketing opt-out controls work.
 - [ ] Mobile checkout is tested on real devices and common browsers.
+- [ ] Phase 1b storefront refinement completed and signed off by the owner.
 - [ ] Backup, restore and operational support procedures are documented.
 
 ---

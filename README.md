@@ -62,4 +62,6 @@ Only `VITE_`-prefixed variables reach the browser, and they are public. The Pays
 - [Selar product research](docs/SELAR_PRODUCT_RESEARCH.md)
 - [Delivery rates](docs/DELIVERY_RATES.md)
 - [Launch checklist](docs/LAUNCH_CHECKLIST.md)
+- [Supabase readiness audit](docs/SUPABASE_READINESS_AUDIT.md)
+- [Email setup](docs/EMAIL_SETUP.md)
 - [Changelog](CHANGELOG.md)

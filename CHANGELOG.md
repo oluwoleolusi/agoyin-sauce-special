@@ -4,6 +4,47 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Roadmap — 2026-11-30 (documentation only)
+
+- **Phase 1b, storefront refinement,** was added to MASTER_PLAN §16 (v1.1), after Phase 1 integration and before the first retail launch (D56).
+  - It covers objectives, owner inputs, deliverables and acceptance criteria.
+  - The storefront is recorded as functional but not visually final.
+  - Owner photography and content can be prepared in parallel.
+  - It is a refinement, not a rebuild.
+- **Updated:** PROJECT_STATUS, LAUNCH_CHECKLIST (new section 5) and ARCHITECTURE §6.
+- **Unchanged:** Phase 1 integration stays the immediate priority, and no code, database or configuration changed.
+
+### Logo — 2026-11-30
+
+- The owner replaced the logo with a transparent PNG (`public/brand/logo.png`, 1080×1080 RGBA). The navbar logo and the favicon now use it; the old `logo.jpeg` is removed. Navbar size is unchanged.
+
+### Development project — 2026-11-29 (email live, first admin)
+
+- `send-notifications` is deployed to the dev project and scheduled every minute (pg_cron + pg_net, with the secret in Vault). Test order AGY-100001 (simulated payment, clearly labelled test data) produced three emails, all accepted by Resend.
+- The owner's Supabase account was made `super_admin` using the documented SQL. RLS was checked as that user for every admin section.
+
+### Email — 2026-11-29
+
+- Business new-order email to `agoyinsaucespecial@gmail.com` (editable `business_notification_email` setting). It is sent for POD orders when placed and for online orders when payment is verified, as its own queued event. Migration `20261129130000_business_order_notifications.sql`, applied to the dev project.
+- Email addresses and phone numbers are redacted from provider errors before logging or storage.
+- `docs/EMAIL_SETUP.md`:
+  - an inventory of emails;
+  - the Gmail SMTP assessment (not used);
+  - the zero-subscription development and launch arrangement;
+  - the remote Auth settings found;
+  - the owner steps.
+
+### Database — 2026-11-29 (development Supabase project)
+
+- Linked the repository to the development project `agoyin-sauce-special-dev` and applied all migrations. The schema is verified identical to the PGlite build.
+- New migration `20261129120000_api_table_grants.sql`. The hosted project gives the API roles no table privileges by default, so the storefront got 42501. It grants `select`, `insert`, `update` and `delete` (not `truncate`) on public tables, and sequence use, to `anon`, `authenticated` and `service_role`, with RLS still deciding rows. It also grants `authenticated` execute on `set_my_marketing_email` and `admin_bundle_availability`, which had become uncallable.
+- Tests: the PGlite stand-in now reproduces the hosted defaults, and a new test checks table grants. Vitest ignores the `.env.local` Supabase values, so frontend tests stay in preview mode.
+
+### Docs — 2026-11-29 (Supabase readiness audit)
+
+- Added `docs/SUPABASE_READINESS_AUDIT.md`: a static audit of the migrations, RLS, Edge Functions, environment, Auth and deployment steps, with blockers and owner inputs. No code or migration changes.
+- Corrected PROJECT_STATUS (Git state, test count), DATABASE.md (extent of function-grant tests) and OPERATIONS.md (legacy anon key; repository already pushed).
+
 ### Changed — 2026-11-29 (delivery arrangements finalised)
 
 - **State classifications approved** for every state, including Delta, Kaduna and Nasarawa. The FCT stays in Standard.

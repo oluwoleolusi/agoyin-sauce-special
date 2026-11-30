@@ -35,6 +35,14 @@ function timingSafeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
+/** Strips email addresses and phone numbers from provider errors before they are logged or stored. */
+export function redactError(message: string): string {
+  return message
+    .replace(/[^\s@<>()"',;:]+@[^\s@<>()"',;:]+/g, '[email]')
+    .replace(/\+?\d[\d\s-]{7,}\d/g, '[number]')
+    .slice(0, 500)
+}
+
 export async function handleSendNotifications(
   request: Request,
   deps: NotificationDeps,
@@ -93,14 +101,16 @@ export async function handleSendNotifications(
         await complete('sent', undefined, result.id)
         counts.sent += 1
       } else {
-        await complete(result.retryable ? 'retry' : 'failed', result.error)
+        const error = redactError(result.error)
+        await complete(result.retryable ? 'retry' : 'failed', error)
         counts[result.retryable ? 'retry' : 'failed'] += 1
-        deps.log('email_send_failed', { event_id: event.id, error: result.error })
+        deps.log('email_send_failed', { event_id: event.id, event_type: event.event_type, error })
       }
-    } catch (error) {
-      await complete('retry', String(error)).catch(() => undefined)
+    } catch (caught) {
+      const error = redactError(String(caught))
+      await complete('retry', error).catch(() => undefined)
       counts.retry += 1
-      deps.log('email_event_error', { event_id: event.id, error: String(error) })
+      deps.log('email_event_error', { event_id: event.id, event_type: event.event_type, error })
     }
   }
   return json(counts)

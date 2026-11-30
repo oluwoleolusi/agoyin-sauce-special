@@ -217,7 +217,7 @@ The owner confirmed the following directly. They **supersede the master plan whe
 **Accepted.**
 
 - The supplied `assets/brand` and `assets/products/<product>/` folders were moved to `public/brand` and `public/products`. The bytes are unchanged (SHA-256 verified before and after), with no renaming and no duplicates.
-- Vite serves `public/` at the site root, so the files deploy as `/brand/logo.jpeg` and `/products/<folder>/<file>`.
+- Vite serves `public/` at the site root, so the files deploy as `/brand/logo.png` and `/products/<folder>/<file>`.
 - The `product_images` rows in the data migration point at these site-relative paths. Photos uploaded later through admin go to Supabase Storage, so both sources work side by side.
 - The logo is used unaltered, including as the favicon.
 - The three PNG bundle photos are 1.0–1.3 MB each. Optimised WebP versions would help mobile users, but they are not generated yet, to avoid duplicating the originals (see ARCHITECTURE.md §5).
@@ -393,6 +393,18 @@ The owner confirmed the following directly. They **supersede the master plan whe
   - **Delivery methods:** `delivery_method_overrides` for the FCT, e.g. doorstep later. A doorstep fee would come from the Standard doorstep service.
 - The `abuja` inventory location remains: it is a stock location, not a pricing category.
 
+### D55. Email: business Gmail as contact and recipient; Resend for sending; no Gmail SMTP
+
+**Owner decision (business address, no subscriptions); engineering choice of arrangement.** Details in EMAIL_SETUP.md.
+
+- `agoyinsaucespecial@gmail.com` is the business contact, the reply-to, and the recipient of a new **business order email** (`business_new_order`): POD orders at placement, online orders when payment is verified. The recipient is the editable `business_notification_email` setting.
+- **Sending stays on Resend**, behind the `SendEmail` interface; templates are provider-independent.
+  - Development uses the free plan's test sender, which only reaches the account owner's inbox.
+  - Launch needs a verified domain (free plan up to 100 a day).
+- **Gmail SMTP rejected for order email:** Edge Functions block ports 25 and 587, and 465 is unsupported in the docs; an app password would grant access to the whole business mailbox; there are daily limits, and the risk of the business inbox being suspended.
+- **Auth email in development:** Supabase's built-in service, which reaches only organisation members. The first admin is the owner's existing Supabase account. The business Gmail is **not** added to the organisation (owner instruction). Email confirmation stays on.
+- **Errors:** provider errors have email addresses and phone numbers redacted before they are logged or stored.
+
 ### D54. State classifications approved; oil 1 kg per litre; no approval flags
 
 **Owner decision (2026-11-29, final delivery review).**
@@ -403,6 +415,26 @@ The owner confirmed the following directly. They **supersede the master plan whe
 - **Unchanged:** the rates, the weight bands, manual quotes above 8 kg, Abuja's separate POD and method controls, Lagos, Mowe and Redemption Camp.
 - An unknown product weight (if one is ever cleared in admin) still leads to a manual quote outside Lagos.
 - `DELIVERY_RATE_PROPOSAL.md` was renamed to `DELIVERY_RATES.md`, because it now records approved rates.
+
+### D56. Phase 1b, storefront refinement, added before retail launch
+
+**Owner decision (2026-11-30)**, following a read-only review of the plan and the storefront.
+
+- **Finding:** the Phase 1 storefront is functional and well tested, but not visually final. The gap against the brand direction (MASTER_PLAN §2) is mainly missing photography and content:
+  - no hero or food images;
+  - mismatched product photos;
+  - minimal About page;
+  - a homepage that doesn't yet read as premium.
+
+  The original roadmap had no phase for visual refinement; Phase 7 covers only performance and accessibility.
+
+- **Decision:** add **Phase 1b, storefront refinement** to MASTER_PLAN §16, after Phase 1 integration and **before the first retail launch**. Phases 2–7 keep their numbers.
+- **Scope:** visual identity, homepage, product presentation, photography, About page, mobile experience, product-page improvements, FAQs, a delivery estimator and image and performance optimisation.
+- **Not a rebuild:** the architecture, components, data model, checkout, payment and Pay on Delivery behaviour and all business rules stay as they are. The delivery estimator reuses the existing server quote.
+- **Sequencing:**
+  - Phase 1 integration stays the immediate priority: checkout and Paystack testing, opening stock, Netlify preview, real devices, rate limiting.
+  - Owner photography, brand decisions and content preparation run in parallel.
+  - Phase 1b implementation starts after integration.
 
 ### D51. Migrations still edited in place
 

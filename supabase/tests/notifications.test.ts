@@ -92,6 +92,7 @@ describe('transactional email queue', () => {
     await move(unpaid.order_id, 'cancelled')
     expect((await events()).map((e) => e.event_type)).toEqual([
       'order_placed',
+      'business_new_order', // POD orders notify the business at once
       'order_dispatched',
       'order_delivered',
       'order_placed',
@@ -181,6 +182,142 @@ describe('transactional email queue', () => {
     expect(first).toHaveLength(1)
     expect(second).toHaveLength(0)
     await expect(rpc(db, anon, 'claim_notification_events', [10])).rejects.toThrow()
+  })
+})
+
+describe('business order notification', () => {
+  const BUSINESS = 'agoyinsaucespecial@gmail.com'
+  const podPayload = (overrides: Record<string, unknown> = {}) =>
+    checkoutPayload({ payment_method: 'pay_on_delivery', ...overrides })
+  async function businessEvents() {
+    const { rows } = await db.query<{
+      recipient: string
+      order_id: string
+      idempotency_key: string
+    }>(
+      `select recipient, order_id, idempotency_key from public.notification_events
+        where event_type = 'business_new_order' order by id`,
+    )
+    return rows
+  }
+  const reference = 'AGY-TEST-REF'
+  async function verify(total: number) {
+    return rpc(db, service, 'apply_paystack_verification', [
+      reference,
+      'success',
+      total,
+      'NGN',
+      null,
+      'card',
+      'Approved',
+      `tx-${reference}`,
+    ])
+  }
+
+  it('tells the business about a Pay on Delivery order as soon as it is placed', async () => {
+    const order = await createOrder(db, podPayload())
+    expect(await businessEvents()).toEqual([
+      {
+        recipient: BUSINESS,
+        order_id: order.order_id,
+        idempotency_key: `business_new_order:${String(order.order_id)}`,
+      },
+    ])
+  })
+
+  it('tells the business about an online order only once payment is verified, once', async () => {
+    const order = await createOrder(db, checkoutPayload())
+    expect(await businessEvents()).toEqual([])
+    await rpc(db, service, 'create_payment_attempt', [order.order_id, reference])
+    expect(await verify(order.total_kobo ?? 0)).toBe('applied_success')
+    // A replayed verification (e.g. a duplicate webhook) changes nothing.
+    expect(await verify(order.total_kobo ?? 0)).toBe('already_applied')
+    expect((await businessEvents()).map((e) => e.order_id)).toEqual([order.order_id])
+  })
+
+  it('uses the editable setting for the recipient, and can be switched off', async () => {
+    await db.query(
+      `update public.app_settings set value = '"orders@example.test"' where key = 'business_notification_email'`,
+    )
+    await createOrder(db, podPayload())
+    await db.query(
+      `update public.app_settings set value = '""' where key = 'business_notification_email'`,
+    )
+    await createOrder(db, podPayload())
+    expect((await businessEvents()).map((e) => e.recipient)).toEqual(['orders@example.test'])
+  })
+
+  it('sends the customer and the business separate emails with the right content', async () => {
+    await createOrder(
+      db,
+      podPayload({
+        items: [
+          { product_id: PRODUCT.survivalBundle, quantity: 1, options: { bean_type: 'oloyin' } },
+        ],
+        contact: { name: 'Ada Customer', email: 'ada@example.test', phone: '0803 123 4567' },
+        delivery: {
+          state: 'Lagos',
+          area: 'Yaba',
+          address_line1: '12 Example Street',
+          notes: 'Blue gate',
+        },
+      }),
+    )
+    const send = okSender()
+    const response = await handleSendNotifications(post(), deps(send))
+    expect(await response.json()).toMatchObject({ claimed: 2, sent: 2 })
+    const byRecipient = new Map(send.mock.calls.map(([message]) => [message.to, message]))
+    const customer = byRecipient.get('ada@example.test')
+    const business = byRecipient.get(BUSINESS)
+    expect(customer?.subject).toMatch(/^We have received your order AGY-/)
+    expect(business?.subject).toMatch(/^New order AGY-\d+: ₦26,940 \(Pay on Delivery\)$/)
+    expect(business?.text).toContain('Customer: Ada Customer · +2348031234567 · ada@example.test')
+    expect(business?.text).toContain('Doorstep: 12 Example Street, Yaba, Lagos')
+    expect(business?.text).toContain('Delivery notes: Blue gate')
+    expect(business?.text).toContain('Bean type: Oloyin (Honey) Beans')
+    expect(business?.text).toContain('https://shop.example.test/admin/orders')
+    expect(business?.text).not.toContain('Questions?')
+    expect(business?.html).not.toContain('Questions?')
+  })
+
+  it('never reports a failed send as sent, and keeps customer details out of logs', async () => {
+    await createOrder(
+      db,
+      podPayload({ contact: { name: 'Ada', email: 'ada@example.test', phone: '0803 123 4567' } }),
+    )
+    // Resend's testing sender refuses anyone but the account owner (403, not retryable).
+    const send = vi.fn<SendEmail>((message) =>
+      Promise.resolve(
+        message.to === BUSINESS
+          ? { ok: true, id: 'msg_b' }
+          : {
+              ok: false,
+              retryable: false,
+              error: `resend 403: You can only send testing emails to your own email address (${BUSINESS}). Refused ${message.to}, +2348031234567`,
+            },
+      ),
+    )
+    const logs: unknown[] = []
+    const response = await handleSendNotifications(
+      post(),
+      deps(send, { log: (message, detail) => logs.push({ message, detail }) }),
+    )
+    expect(await response.json()).toMatchObject({ claimed: 2, sent: 1, failed: 1 })
+    const { rows } = await db.query<{
+      event_type: string
+      status: string
+      last_error: string | null
+    }>('select event_type, status, last_error from public.notification_events order by id')
+    expect(rows.map((r) => [r.event_type, r.status])).toEqual([
+      ['order_placed', 'failed'],
+      ['business_new_order', 'sent'],
+    ])
+    expect(rows[0]?.last_error).toBe(
+      'resend 403: You can only send testing emails to your own email address ([email]). Refused [email], [number]',
+    )
+    const logged = JSON.stringify(logs)
+    expect(logged).not.toContain('ada@example.test')
+    expect(logged).not.toContain('2348031234567')
   })
 })
 

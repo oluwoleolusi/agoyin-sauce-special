@@ -10,7 +10,7 @@ A real Supabase project is needed for checkout, accounts, admin and any end-to-e
 2. **(owner)** Send the developer these, from Project Settings → API:
    - **Project ref** (the `xxxx` in `https://xxxx.supabase.co`)
    - **Project URL**
-   - **anon public key**
+   - **anon public key**: use the **legacy anon (JWT) key**, not a `sb_publishable_…` key. The `checkout` function verifies JWTs, so a publishable key would block guest checkout (SUPABASE_READINESS_AUDIT.md §4.1).
 
    Do **not** send the `service_role` key or the database password in chat or email.
 
@@ -18,13 +18,15 @@ A real Supabase project is needed for checkout, accounts, admin and any end-to-e
    ```bash
    npx supabase login
    npx supabase link --project-ref <ref>
-   npx supabase db push
+   npx supabase db push --remote --dry-run   # lists pending migrations
+   npx supabase db push --remote             # applies them (the CLI asks for confirmation)
    ```
+   CLI 3.x targets the **local** stack unless `--remote` is given. Linking uses a temporary login role, so no database password was needed. The development project `wvuhqfafhytcdixvjzwy` was migrated this way on 2026-11-29. Read-only checks can be run with `npx supabase db query --remote --read-only "<sql>"`.
 4. **(developer)** Deploy the Edge Functions:
    ```bash
    npx supabase functions deploy checkout
    npx supabase functions deploy paystack-webhook --no-verify-jwt
-   npx supabase functions deploy send-notifications --no-verify-jwt
+   npx supabase functions deploy send-notifications --no-verify-jwt   # add --use-api when Docker is not installed
    ```
 5. **(owner or developer)** Set the function secrets:
    ```bash
@@ -42,6 +44,9 @@ A real Supabase project is needed for checkout, accounts, admin and any end-to-e
    select id, 'super_admin' from auth.users where email = 'owner@example.com';
    ```
 3. From then on, a super admin can grant roles (`catalogue_manager`, `order_operator`, `finance_operator`). These changes are audited.
+4. The user must reload the site (or sign out and in) to see Admin.
+
+Development project: done on 2026-11-29 for the owner's Supabase account, with `npx supabase db query --remote`; the grant is in `admin_audit_log`.
 
 ### Scheduled cleanup
 
@@ -62,7 +67,7 @@ The browser never sees a Paystack key. Payment is initialised by the `checkout` 
 
 ## 3. Connecting Netlify (owner)
 
-1. Push the repository to GitHub (needs approval).
+1. The repository is already on GitHub (`main`).
 2. **(owner)** In Netlify: Add new site → Import from GitHub → choose `oluwoleolusi/agoyin-sauce-special`. The build settings come from `netlify.toml`.
 3. **(owner)** In Site configuration → Environment variables, add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_APP_BASE_URL`. **Nothing secret goes here.**
 4. Deploy previews for pull requests are on by default.
@@ -120,7 +125,7 @@ Orders outside Lagos go by waybill. The customer's chosen terminal or motor park
 
 ### Product photos
 
-- The original photos are in `public/products/<folder>/` and the logo is in `public/brand/logo.jpeg`. Keep them unaltered.
+- The original photos are in `public/products/<folder>/` and the logo is in `public/brand/logo.png` (transparent PNG, replaced the original JPEG on 2026-11-30). Keep them unaltered.
 - New photos can be uploaded in Admin → Products (with alt text), or added under `public/products/` together with a migration.
 
 ### Order lifecycle
@@ -139,23 +144,26 @@ Orders outside Lagos go by waybill. The customer's chosen terminal or motor park
 
 ### Notifications
 
-Order, payment, dispatch, delivery, cancellation and refund events are queued in `notification_events` and sent by the `send-notifications` function through Resend once it is configured (§6). Until then they stay queued; contact customers by phone or WhatsApp.
+Order, payment, dispatch, delivery, cancellation and refund events are queued in `notification_events` and sent by the `send-notifications` function through Resend once it is configured (§6). The business inbox (`business_notification_email` setting) also gets a **new order** email for each POD order and each verified online payment. Until email is configured, events stay queued; watch Admin → Orders and contact customers by phone or WhatsApp.
 
 ## 6. Transactional email with Resend (owner + developer)
 
-Nothing is sent until these steps are complete. Do not invent a sender domain or identity: the owner supplies them.
+The full arrangement, its limits and the owner steps are in **EMAIL_SETUP.md**. In short:
 
-1. **(owner)** Create a Resend account. Add and **verify the sending domain** by adding the SPF and DKIM DNS records Resend shows, at the domain's DNS host. A Gmail address cannot be a verified sender, but it can be the reply-to address.
-2. **(owner)** Choose the sender name and address, e.g. `Agoyin Sauce Special <orders@yourdomain>`.
-3. **(owner)** Create an API key, with "sending access" only.
-4. **(owner or developer)** Set the secrets (never commit them):
+- **Development:** a free Resend account owned by `agoyinsaucespecial@gmail.com`, using the test sender `onboarding@resend.dev` (it only delivers to that inbox).
+- **Launch:** a domain verified in Resend. Nothing is sent until the secrets are set.
+
+1. **(owner)** Create a free Resend account with `agoyinsaucespecial@gmail.com` and an API key with **Sending access**. At launch, add and verify the domain (SPF and DKIM records) and choose the sender, e.g. `Agoyin Sauce Special <orders@<domain>>`.
+2. **(owner)** Set the secrets in your own terminal or the dashboard; never in chat, and never commit them. In development, `EMAIL_FROM` is `Agoyin Sauce Special <onboarding@resend.dev>`:
    ```bash
-   npx supabase secrets set RESEND_API_KEY=re_... EMAIL_FROM="Agoyin Sauce Special <orders@yourdomain>" \
+   npx supabase secrets set RESEND_API_KEY=re_... EMAIL_FROM="Agoyin Sauce Special <onboarding@resend.dev>" \
      EMAIL_REPLY_TO=agoyinsaucespecial@gmail.com SUPPORT_PHONE="+234 907 951 7387" \
-     NOTIFICATIONS_CRON_SECRET=<long random string>
+     APP_BASE_URL=http://localhost:5173 NOTIFICATIONS_CRON_SECRET=<long random string>
    ```
-5. **(developer)** Schedule the sender every minute with `pg_cron` + `pg_net` (enable both extensions). Keep the secret in Supabase Vault rather than in the SQL text:
+3. **(developer)** Schedule the sender every minute with `pg_cron` + `pg_net`. Keep the secret in Supabase Vault rather than in the SQL text. Done on the development project, 2026-11-29.
    ```sql
+   create extension if not exists pg_cron;
+   create extension if not exists pg_net with schema extensions;
    select vault.create_secret('<same long random string>', 'notifications_cron_secret');
    select cron.schedule('send-notifications', '* * * * *', $$
      select net.http_post(
@@ -165,8 +173,10 @@ Nothing is sent until these steps are complete. Do not invent a sender domain or
      );
    $$);
    ```
-6. **(developer)** **Sign-in emails** (magic links) come from Supabase Auth, not this function. In Authentication → Emails → SMTP, enter Resend's SMTP details: host `smtp.resend.com`, port 465, user `resend`, password = an API key, with the same sender.
-7. Place a test order and confirm the email arrives. Failed sends are visible in `notification_events` (`status`, `last_error`).
+4. **Sign-in emails** (magic links) come from Supabase Auth, not this function.
+   - **Development:** the built-in service, which only reaches members of the Supabase organisation. The first admin is the owner's existing Supabase account, already a member. The business Gmail is **not** added to the organisation.
+   - **Launch:** Authentication → Emails → SMTP with Resend: host `smtp.resend.com`, port 465, user `resend`, password = an API key, and the verified domain as sender.
+5. In development, place a test order **using `agoyinsaucespecial@gmail.com` as the customer email** and confirm both the customer and business emails arrive. Failed sends are visible in `notification_events` (`status`, `last_error`).
 
 Marketing email is not sent by this function, even if an event is queued. It needs separate approval and must include the `/unsubscribe?token=…` link.
 

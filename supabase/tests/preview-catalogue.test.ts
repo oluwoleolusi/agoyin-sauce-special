@@ -119,6 +119,6 @@ describe('preview catalogue', () => {
     for (const image of previewImages) {
       expect(existsSync(join(process.cwd(), 'public', image.storage_path))).toBe(true)
     }
-    expect(existsSync(join(process.cwd(), 'public', 'brand', 'logo.jpeg'))).toBe(true)
+    expect(existsSync(join(process.cwd(), 'public', 'brand', 'logo.png'))).toBe(true)
   })
 })
