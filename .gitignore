@@ -33,3 +33,6 @@ npm-debug.log*
 Thumbs.db
 *.suo
 *.sw?
+
+# Original image and video masters (kept locally and backed up elsewhere; web-ready copies live in public/)
+image-masters/

@@ -14,6 +14,13 @@ The current photographs are used for now so development is not delayed. **Before
 - [ ] **Bundle photographs:** show Drum Beans, but customers can choose either bean type.
 - [ ] **Standalone beans:** the photograph says Honey Beans, but both types are available.
 
+**Pre-deployment task (recorded 2026-12-04):**
+
+- [ ] The owner supplies **updated product photographs**.
+- [ ] They are integrated (product cards, product pages and any secondary gallery images) **before production deployment**.
+
+Until then the current product photos and their implementation stay as they are. This does not block Phase 1b development, and the product-gallery images were taken out of the Phase 1b generation scope (`docs/IMAGE_ASSET_MANIFEST.md`).
+
 This reminder is also tracked as item R12 in OWNER_DECISIONS_REQUIRED.md. **Do not remove it until every box above is ticked.**
 
 ---
@@ -83,6 +90,19 @@ The current storefront is functional but not visually final. Retail launch waits
   - image and performance optimisation.
 - [ ] Checkout, payment, Pay on Delivery and pricing unchanged: all tests pass and the section 4 end-to-end checks are re-run.
 - [ ] Real-device and Lighthouse checks meet the Phase 1b acceptance criteria.
+  - **2026-12-05, local production build, Lighthouse mobile:**
+
+    | Page       | Performance | Accessibility | Best practices |
+    | ---------- | ----------: | ------------: | -------------: |
+    | Home       |       82–91 |           100 |            100 |
+    | 800g sauce |          81 |           100 |            100 |
+    | About      |       91–92 |           100 |            100 |
+    | Wholesale  |       86–93 |           100 |            100 |
+
+  - **Remaining performance gaps:**
+    - The current product PNGs (1.0–1.3 MB each) on Home are fixed by the updated product photos (pre-deployment task above).
+    - On product pages, the main image waits for the catalogue data.
+    - The Google Fonts stylesheet blocks rendering.
 - [ ] Owner sign-off on every customer page.
 
 ## 6. Go-live (owner approval required)

@@ -1,11 +1,32 @@
 /// <reference types="vitest/config" />
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
+
+/**
+ * Link previews (WhatsApp, Facebook, X) need an absolute og:image URL. Fill it
+ * from VITE_APP_BASE_URL; without that variable, drop those tags rather than
+ * ship a broken URL.
+ */
+function socialImageUrl(siteUrl: string | undefined): Plugin {
+  return {
+    name: 'social-image-url',
+    transformIndexHtml(html) {
+      const base = siteUrl?.replace(/\/+$/, '')
+      return base
+        ? html.replaceAll('__SITE_URL__', base)
+        : html.replace(/^.*__SITE_URL__.*\r?\n/gm, '')
+    },
+  }
+}
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    socialImageUrl(loadEnv(mode, process.cwd(), 'VITE_').VITE_APP_BASE_URL),
+  ],
   test: {
     environment: 'jsdom',
     // Database tests boot an in-memory Postgres (PGlite) per file.
@@ -15,4 +36,4 @@ export default defineConfig({
     // Tests always run in preview mode, never against the project in .env.local.
     env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
   },
-})
+}))

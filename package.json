@@ -19,7 +19,9 @@
     "test:watch": "vitest",
     "check": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run build",
     "check:functions": "npx -y deno@2.9.6 check supabase/functions/checkout/index.ts supabase/functions/paystack-webhook/index.ts supabase/functions/send-notifications/index.ts",
-    "test:db": "vitest run supabase"
+    "test:db": "vitest run supabase",
+    "media:images": "node scripts/media/optimise-images.js",
+    "media:videos": "node scripts/media/prepare-videos.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
@@ -44,6 +46,7 @@
     "jsdom": "^31.0.1",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "sharp": "^0.34.5",
     "supabase": "^3.4.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",

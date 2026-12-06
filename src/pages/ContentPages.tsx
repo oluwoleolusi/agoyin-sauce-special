@@ -2,20 +2,42 @@ import { Link } from 'react-router'
 import { ButtonLink } from '../components/Button'
 import { Notice } from '../components/Notice'
 import { PageHeader } from '../components/PageHeader'
+import { SiteImg } from '../components/SiteImg'
 import { Spinner } from '../components/Spinner'
 import { business, whatsappLink, deliveryPolicy } from '../config/business'
+import { imageSrcSet, imageUrl, siteImages } from '../config/siteImages'
 import { stateLabel } from '../features/checkout/nigerian-states'
 import { useAsync } from '../hooks/useAsync'
 import { formatNaira } from '../lib/money'
 import { callRpc, supabase } from '../lib/supabase'
 
 export function AboutPage() {
+  const lead = siteImages.aboutLeadDesktop
   return (
     <>
       <PageHeader eyebrow="About" title="Agoyin Sauce Special">
         A premium African food brand celebrating authentic African cuisine and culinary heritage.
       </PageHeader>
-      <section className="container-page max-w-3xl space-y-6 py-12 text-lg text-ink-soft">
+      <div className="container-page pt-8 sm:pt-10">
+        <picture>
+          <source
+            media="(min-width: 640px)"
+            srcSet={imageSrcSet(lead)}
+            sizes="(min-width: 1152px) 1088px, 100vw"
+          />
+          <img
+            src={imageUrl(siteImages.aboutLeadMobile)}
+            srcSet={imageSrcSet(siteImages.aboutLeadMobile)}
+            sizes="100vw"
+            width={siteImages.aboutLeadMobile.width}
+            height={siteImages.aboutLeadMobile.height}
+            alt={lead.alt}
+            decoding="async"
+            className="aspect-[4/3] w-full rounded-[2rem] object-cover sm:aspect-[2/1]"
+          />
+        </picture>
+      </div>
+      <section className="container-page max-w-3xl space-y-6 pt-12 text-lg text-ink-soft">
         <p>
           Our mission is to bring authentic African cuisine to your table, and to help preserve the
           foods and culinary traditions behind it.
@@ -24,9 +46,40 @@ export function AboutPage() {
           It starts with Ewa Agoyin sauce, made with chilli peppers, palm oil, onions, salt and
           seasoning, alongside the beans and spicy oil that complete the dish.
         </p>
-        <ButtonLink to="/shop" size="lg">
-          Shop the range
-        </ButtonLink>
+      </section>
+      <section className="container-page grid max-w-5xl items-center gap-8 pt-14 md:grid-cols-2 md:gap-12">
+        <SiteImg
+          image={siteImages.aboutCraft}
+          sizes="(min-width: 768px) 460px, 100vw"
+          className="aspect-[4/5] w-full rounded-[2rem] object-cover"
+        />
+        <div className="space-y-4 text-lg text-ink-soft">
+          <h2 className="text-3xl font-semibold">Deep, dark and slow-fried</h2>
+          <p>
+            Agoyin sauce takes its colour and flavour from peppers and onions fried down in palm oil
+            until the sauce turns dark and rich. It is meant to be spooned generously over soft
+            beans, never stirred in.
+          </p>
+          <p>Our ready-to-eat sauce brings that taste home in about a minute.</p>
+        </div>
+      </section>
+      <section className="container-page grid max-w-5xl items-center gap-8 pt-14 pb-12 md:grid-cols-2 md:gap-12">
+        <SiteImg
+          image={siteImages.aboutCulture}
+          sizes="(min-width: 768px) 460px, 100vw"
+          className="aspect-[3/2] w-full rounded-[2rem] object-cover md:order-2"
+        />
+        <div className="space-y-4 text-lg text-ink-soft">
+          <h2 className="text-3xl font-semibold">A Lagos street-food classic</h2>
+          <p>
+            Ewa Agoyin is one of Lagos’s best-loved street foods: soft, mashed beans with a spicy
+            pepper sauce, often eaten early in the day with fresh bread or fried plantain.
+          </p>
+          <p>We want it to be easy to enjoy wherever you are.</p>
+          <ButtonLink to="/shop" size="lg">
+            Shop the range
+          </ButtonLink>
+        </div>
       </section>
     </>
   )
@@ -40,7 +93,12 @@ export function WholesalePage() {
         Restaurants, stores, caterers and event organisers can buy in larger quantities with a
         business account.
       </PageHeader>
-      <section className="container-page grid max-w-5xl gap-8 py-12 md:grid-cols-2">
+      <section className="container-page grid max-w-5xl items-center gap-8 py-12 md:grid-cols-2 md:gap-12">
+        <SiteImg
+          image={siteImages.cateringWide}
+          sizes="(min-width: 1024px) 460px, (min-width: 768px) 45vw, 100vw"
+          className="aspect-[3/2] w-full rounded-[2rem] object-cover"
+        />
         <div className="space-y-4 text-ink-soft">
           <h2 className="text-2xl font-semibold">How it will work</h2>
           <ul className="list-disc space-y-2 pl-5">
@@ -50,7 +108,9 @@ export function WholesalePage() {
             <li>Delivery is charged separately.</li>
           </ul>
         </div>
-        <div className="rounded-[var(--radius-card)] bg-cream p-6">
+      </section>
+      <section className="container-page max-w-5xl pb-12">
+        <div className="rounded-[var(--radius-card)] bg-cream p-6 sm:p-8">
           <h2 className="text-xl font-semibold">Business applications are opening soon</h2>
           <p className="mt-2 text-sm text-ink-muted">
             In the meantime, get in touch to discuss your requirements.

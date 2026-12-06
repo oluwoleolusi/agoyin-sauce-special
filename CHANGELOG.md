@@ -4,6 +4,37 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Phase 1b checkpoint: asset preparation and initial asset integration — 2026-12-05/06
+
+**Intermediate checkpoint. Phase 1b is not complete:** the frontend redesign is still ahead. This records the approved assets and their first placement in the existing pages.
+
+- **Palette:**
+  - final tokens in `src/index.css`;
+  - `ink` changes from `#000000` to Deep Charcoal `#1A1714`;
+  - new `gold` (`#E9B22A`) and `cocoa` (`#6B4532`) tokens from the logo.
+- **Homepage:**
+  - **Hero:** a photo-led split with a tomato-red fact bar. It fills the first screen from 1024 px, and on phones the photo comes first. Its image is preloaded on `/` only.
+  - **"Shop by need":** a photo on each card.
+  - **"How to serve":** a click-to-play preparation video and a "From pot to plate" strip of three photos.
+- **Product page:**
+  - the demo video in "How to prepare" (800g sauce);
+  - the ingredients image in "Ingredients" (sauce products and bundles);
+  - a second gallery image with thumbnails (Kitchen Power).
+  - Product photos and their implementation are unchanged.
+- **About:** a lead image and two illustrated sections (the slow-fried sauce, Lagos street-food heritage). **Wholesale:** a catering image beside "How it will work".
+- **New components:** `VideoPlayer`, a click-to-play player with native controls, no preloading and a fallback link; `SiteImg`, a responsive image. Media are listed in `src/config/siteImages.ts` and `src/features/catalogue/productMedia.ts`.
+- **Logo and sharing:**
+  - the header logo uses 96/144 px copies (7–12 KB) instead of the 949 KB master;
+  - favicon set and Apple touch icon added;
+  - link-preview tags added (`og:image` filled from `VITE_APP_BASE_URL` at build, left out without it).
+- **Performance fix:** the product page's loading state is now full height. That removes a layout shift (Lighthouse CLS 0.8 → 0) when the catalogue arrives.
+- **Media tooling:**
+  - `npm run media:images` and `npm run media:videos` (`scripts/media/`);
+  - `sharp` added as a dev dependency;
+  - `image-masters/` is Git-ignored.
+  - The product-demo poster is now a caption-free frame. Details are in `docs/IMAGE_ASSET_MANIFEST.md`.
+- **Tests:** VideoPlayer behaviour, page media, and media files present on disk (224 tests).
+
 ### Roadmap — 2026-11-30 (documentation only)
 
 - **Phase 1b, storefront refinement,** was added to MASTER_PLAN §16 (v1.1), after Phase 1 integration and before the first retail launch (D56).

@@ -1,21 +1,25 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens. Brand colours are the WORKING palette from the master plan
- * (2.1: tomato red, white, black, natural stone neutrals) and are not yet
- * final. Components use these semantic tokens, never raw hex values.
+ * Design tokens: the final Phase 1b palette (docs/PHASE_1B_IMAGE_ASSET_BRIEF.md §3).
+ * Tomato red for action and emphasis, warm ivory and white surfaces, deep
+ * charcoal for text and dark bands; gold and cocoa come from the logo.
+ * Components use these semantic tokens, never raw hex values.
  */
 @theme {
-  --color-brand: #d32f2f; /* tomato red (working value; darkened from #e53935 for WCAG AA contrast with white text) */
+  --color-brand: #d32f2f; /* tomato red (darkened from #e53935 for WCAG AA contrast with white text) */
   --color-brand-deep: #b3261e;
   --color-brand-tint: #fdecea;
-  --color-ink: #000000;
+  --color-ink: #1a1714; /* deep charcoal */
   --color-ink-soft: #2b2724;
   --color-ink-muted: #615a53;
   --color-surface: #ffffff;
   --color-cream: #faf6f0;
   --color-stone: #ede5da;
   --color-sand: #d8ccbc;
+  /* From the logo. Gold is decoration only: it fails contrast as text on light backgrounds. */
+  --color-gold: #e9b22a;
+  --color-cocoa: #6b4532;
   --color-success: #2e7d32;
   --color-warning: #8a5a00;
 

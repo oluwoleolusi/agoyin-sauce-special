@@ -194,6 +194,53 @@ describe('storefront (preview mode, no backend configured)', () => {
     expect(screen.queryByRole('link', { name: 'TikTok' })).toBeNull()
   })
 
+  it('shows the Phase 1b homepage media without loading any video', async () => {
+    renderAt('/')
+    await screen.findByRole('heading', { level: 1 })
+    const hero = document.querySelector('img[fetchpriority="high"]')
+    expect(hero?.getAttribute('src')).toBe('/images/home-hero-ewa-agoyin-mobile-800.webp')
+    expect(document.querySelector('picture source[media="(min-width: 1024px)"]')).not.toBeNull()
+    expect(screen.getByText('Ready in about a minute')).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Play video: making Ewa Agoyin/ })).toBeDefined()
+    expect(document.querySelector('video')).toBeNull()
+    expect(
+      document.querySelectorAll('img[src^="/images/need-"], img[src*="catering"]'),
+    ).toHaveLength(2)
+  })
+
+  it('adds the demo video and ingredients image to the 800g sauce page only', async () => {
+    renderAt('/products/ewa-agoyin-sauce-800g')
+    expect(await screen.findByRole('heading', { name: 'How to prepare' })).toBeDefined()
+    expect(
+      screen.getByRole('button', { name: /^Play video: Ewa Agoyin Sauce in use/ }),
+    ).toBeDefined()
+    expect(document.querySelector('img[src^="/images/ingredients-flatlay"]')).not.toBeNull()
+    cleanup()
+    renderAt('/products/clean-handpicked-beans-3kg')
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('button', { name: /^Play video/ })).toBeNull()
+  })
+
+  it('lets Kitchen Power switch to its catering gallery image', async () => {
+    renderAt('/products/kitchen-power-sauce-by-the-litre')
+    fireEvent.click(await screen.findByRole('button', { name: 'Show image 2 of 2' }))
+    expect(
+      screen.getByRole('button', { name: 'Show image 2 of 2' }).getAttribute('aria-pressed'),
+    ).toBe('true')
+    expect(screen.getByAltText(/served from a catering tray/)).toBeDefined()
+  })
+
+  it('illustrates the About and Wholesale pages', async () => {
+    renderAt('/about')
+    expect(
+      await screen.findByRole('heading', { name: 'A Lagos street-food classic' }),
+    ).toBeDefined()
+    expect(document.querySelectorAll('img[src^="/images/about-"]')).toHaveLength(3)
+    cleanup()
+    renderAt('/wholesale')
+    expect(await screen.findByAltText(/catering counter/)).toBeDefined()
+  })
+
   it('renders the not-found page for unknown routes', async () => {
     renderAt('/does-not-exist')
     expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeDefined()

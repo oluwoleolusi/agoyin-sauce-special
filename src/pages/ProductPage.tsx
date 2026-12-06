@@ -2,7 +2,10 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { Button, ButtonLink } from '../components/Button'
 import { Notice } from '../components/Notice'
+import { SiteImg } from '../components/SiteImg'
 import { Spinner } from '../components/Spinner'
+import { VideoPlayer } from '../components/VideoPlayer'
+import { imageUrl } from '../config/siteImages'
 import { deliveryPolicy, whatsappLink } from '../config/business'
 import { useCart } from '../features/cart/cart-context'
 import type { LineOptions } from '../features/cart/pricing'
@@ -10,17 +13,78 @@ import { AvailabilityBadge } from '../features/catalogue/AvailabilityBadge'
 import { leadTimeLabel, minimumLabel } from '../features/catalogue/format'
 import { Price } from '../features/catalogue/Price'
 import { ProductImage } from '../features/catalogue/ProductImage'
+import { productMedia } from '../features/catalogue/productMedia'
 import { QuantityStepper } from '../features/catalogue/QuantityStepper'
 import type { BundleItem, Product, ProductOption } from '../features/catalogue/types'
 import { useCatalogue } from '../features/catalogue/useCatalogue'
 import { formatNaira } from '../lib/money'
 import { NotFoundPage } from './NotFoundPage'
 
-function Detail({ title, children }: { title: string; children: React.ReactNode }) {
+function Detail({
+  title,
+  children,
+  media,
+}: {
+  title: string
+  children: React.ReactNode
+  media?: React.ReactNode
+}) {
   return (
     <div className="border-t border-stone py-6">
       <h2 className="text-xl font-semibold">{title}</h2>
       <div className="mt-2 whitespace-pre-line text-ink-soft">{children}</div>
+      {media && <div className="mt-5">{media}</div>}
+    </div>
+  )
+}
+
+/** The product's own photo, then any storefront gallery images, with thumbnails. */
+function Gallery({ product }: { product: Product }) {
+  const extra = productMedia[product.sku]?.gallery ?? []
+  const [index, setIndex] = useState(0)
+  const current = index === 0 ? undefined : extra[index - 1]
+  const frame = 'aspect-square overflow-hidden rounded-[2rem] border border-stone bg-cream'
+  return (
+    <div className="lg:sticky lg:top-24">
+      <div className={frame}>
+        {current ? (
+          <SiteImg
+            image={current}
+            sizes="(min-width: 1024px) 524px, 100vw"
+            className="size-full object-cover"
+          />
+        ) : (
+          <ProductImage product={product} eager fit="contain" />
+        )}
+      </div>
+      {extra.length > 0 && (
+        <div className="mt-3 flex gap-3">
+          {[undefined, ...extra].map((image, i) => (
+            <button
+              key={image?.base ?? 'product'}
+              type="button"
+              aria-label={`Show image ${String(i + 1)} of ${String(extra.length + 1)}`}
+              aria-pressed={index === i}
+              onClick={() => {
+                setIndex(i)
+              }}
+              className={`size-16 overflow-hidden rounded-xl border-2 bg-cream sm:size-20 ${index === i ? 'border-ink' : 'border-transparent hover:border-sand'}`}
+            >
+              {image ? (
+                <img
+                  src={imageUrl(image)}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  className="size-full object-cover"
+                />
+              ) : (
+                <ProductImage product={product} fit="contain" className="pointer-events-none" />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -52,6 +116,7 @@ function ProductFacts({ product }: { product: Product }) {
         ]
   const withIngredients = items.filter((i) => i.ingredients)
   const withStorage = items.filter((i) => shelfLifeText(i))
+  const media = productMedia[product.sku]
   const list = (rows: typeof items, text: (i: (typeof items)[number]) => string) =>
     rows.length === 1 && rows[0]?.label === null ? (
       <p>{text(rows[0])}</p>
@@ -67,9 +132,39 @@ function ProductFacts({ product }: { product: Product }) {
   return (
     <>
       {withIngredients.length > 0 && (
-        <Detail title="Ingredients">{list(withIngredients, (i) => i.ingredients ?? '')}</Detail>
+        <Detail
+          title="Ingredients"
+          media={
+            media?.ingredientsImage && (
+              <SiteImg
+                image={media.ingredientsImage}
+                sizes="(min-width: 1024px) 524px, 100vw"
+                className="aspect-[3/2] w-full rounded-2xl object-cover"
+              />
+            )
+          }
+        >
+          {list(withIngredients, (i) => i.ingredients ?? '')}
+        </Detail>
       )}
-      {product.preparation && <Detail title="How to prepare">{product.preparation}</Detail>}
+      {product.preparation && (
+        <Detail
+          title="How to prepare"
+          media={
+            media?.video && (
+              <figure className="grid items-center gap-5 sm:grid-cols-[minmax(0,15rem)_1fr]">
+                <VideoPlayer video={media.video} className="w-full max-w-60" />
+                <figcaption className="text-sm text-ink-muted">
+                  <span className="block font-semibold text-ink">See it in use</span>
+                  {media.videoText}
+                </figcaption>
+              </figure>
+            )
+          }
+        >
+          {product.preparation}
+        </Detail>
+      )}
       {withStorage.length > 0 && (
         <Detail title="Shelf life and storage">{list(withStorage, shelfLifeText)}</Detail>
       )}
@@ -244,7 +339,9 @@ export function ProductPage() {
 
   if (status === 'loading') {
     return (
-      <div className="container-page">
+      // Full-height placeholder: keeps the footer below the fold while the
+      // catalogue loads, so the page doesn't jump (layout shift) when it arrives.
+      <div className="container-page min-h-[100svh]">
         <Spinner label="Loading product" />
       </div>
     )
@@ -279,9 +376,7 @@ export function ProductPage() {
       </nav>
 
       <div className="mt-6 grid gap-10 lg:grid-cols-2">
-        <div className="aspect-square overflow-hidden rounded-[2rem] border border-stone bg-cream lg:sticky lg:top-24">
-          <ProductImage product={product} eager fit="contain" />
-        </div>
+        <Gallery key={product.id} product={product} />
 
         <div className="space-y-6">
           <AvailabilityBadge product={product} />
