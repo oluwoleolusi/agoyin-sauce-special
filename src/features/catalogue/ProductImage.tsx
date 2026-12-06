@@ -1,3 +1,4 @@
+import { Spark } from '../../components/Brand'
 import type { Product } from './types'
 
 /**
@@ -31,14 +32,10 @@ export function ProductImage({
   return (
     <div
       aria-hidden="true"
-      className={`flex size-full flex-col justify-between bg-gradient-to-br from-cream via-stone to-sand p-5 ${className}`}
+      className={`flex size-full flex-col justify-between bg-cocoa p-5 text-cream ${className}`}
     >
-      <span className="text-[0.65rem] font-semibold tracking-[0.2em] text-ink-muted uppercase">
-        {product.category?.name ?? 'Agoyin Sauce Special'}
-      </span>
-      <span className="font-display text-2xl leading-tight font-semibold text-ink/80">
-        {product.name}
-      </span>
+      <Spark className="size-5 text-gold" />
+      <span className="text-2xl leading-tight font-bold">{product.name}</span>
     </div>
   )
 }

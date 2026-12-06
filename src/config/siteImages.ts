@@ -56,6 +56,13 @@ export const siteImages = {
     height: 600,
     alt: 'A plate of Ewa Agoyin with fried plantain, seen from above',
   },
+  servingSquare: {
+    base: 'ewa-agoyin-serving-topdown',
+    widths: [600, 1100],
+    width: 1100,
+    height: 1100,
+    alt: 'A plate of Ewa Agoyin with fried plantain, seen from above',
+  },
   needBusiness: {
     base: 'catering-bulk-service-card',
     widths: [480, 800],

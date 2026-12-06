@@ -27,6 +27,23 @@ export default defineConfig(({ mode }) => ({
     tailwindcss(),
     socialImageUrl(loadEnv(mode, process.cwd(), 'VITE_').VITE_APP_BASE_URL),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Libraries change less often than the app: separate chunks cache
+        // across releases and download in parallel.
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react',
+              test: /node_modules[\\/](react|react-dom|scheduler|react-router)[\\/]/,
+            },
+            { name: 'supabase', test: /node_modules[\\/]@supabase[\\/]/ },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     // Database tests boot an in-memory Postgres (PGlite) per file.

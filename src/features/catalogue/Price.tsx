@@ -11,12 +11,18 @@ export function Price({ product, size = 'md' }: { product: Product; size?: 'md' 
   const big = size === 'lg'
   return (
     <div>
-      <p className="flex flex-wrap items-baseline gap-x-3">
-        <span className={big ? 'text-2xl font-bold text-ink' : 'text-lg font-bold text-ink'}>
+      <p className="flex flex-wrap items-baseline gap-x-3 tabular-nums">
+        <span
+          className={
+            big
+              ? 'text-4xl font-extrabold tracking-tight text-ink'
+              : 'text-lg font-extrabold tracking-tight text-ink'
+          }
+        >
           {priceLabel(product)}
         </span>
         {compareAt !== null && (
-          <s className={big ? 'text-lg text-ink-muted' : 'text-sm text-ink-muted'}>
+          <s className={big ? 'text-xl text-ink-muted' : 'text-sm text-ink-muted'}>
             <span className="sr-only">Was </span>
             {formatNaira(compareAt)}
           </s>
@@ -24,9 +30,7 @@ export function Price({ product, size = 'md' }: { product: Product; size?: 'md' 
       </p>
       {compareAt !== null && (
         <p
-          className={
-            big ? 'text-sm font-semibold text-success' : 'text-xs font-semibold text-success'
-          }
+          className={`mt-1 inline-block rounded-full bg-success px-2.5 py-0.5 font-bold text-white ${big ? 'text-sm' : 'text-xs'}`}
         >
           Save {formatNaira(compareAt - product.unitPriceKobo)}
           {big && ' compared with buying the items separately'}

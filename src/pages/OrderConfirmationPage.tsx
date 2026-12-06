@@ -4,6 +4,7 @@ import { Button, ButtonLink } from '../components/Button'
 import { Notice } from '../components/Notice'
 import { PageHeader } from '../components/PageHeader'
 import { Spinner } from '../components/Spinner'
+import { Sticker } from '../components/Brand'
 import { whatsappLink } from '../config/business'
 import { leadTimeLabel } from '../features/catalogue/format'
 import { retryPayment } from '../features/checkout/checkout-api'
@@ -90,7 +91,12 @@ export function OrderConfirmationPage() {
     }
   }, [awaitingPayment, polls])
 
-  if (order.status === 'loading' && polls === 0) return <Spinner label="Loading your order" />
+  if (order.status === 'loading' && polls === 0)
+    return (
+      <div className="container-page min-h-[60svh]">
+        <Spinner label="Loading your order" />
+      </div>
+    )
   if (order.status === 'error') {
     return (
       <div className="container-page py-10">
@@ -153,11 +159,19 @@ export function OrderConfirmationPage() {
       <PageHeader
         eyebrow={`Order ${summary.order_number}`}
         title={awaitingPayment ? 'Almost done' : 'Thank you for your order'}
+        tone={awaitingPayment ? 'stone' : 'gold'}
+        aside={
+          awaitingPayment ? undefined : (
+            <Sticker className="mx-auto hidden w-44 rotate-[8deg] bg-ink text-lg text-cream lg:flex">
+              {summary.order_number}
+            </Sticker>
+          )
+        }
       >
         Placed {formatLagosDateTime(summary.created_at)} · Status:{' '}
         <strong>{ORDER_STATUS_LABELS[summary.status]}</strong>
       </PageHeader>
-      <div className="container-page grid gap-10 py-10 lg:grid-cols-[1fr_22rem]">
+      <div className="container-page grid gap-10 py-12 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-14">
         <div className="space-y-6">
           {awaitingPayment && (
             <Notice tone="warning" title="Waiting for payment confirmation">
@@ -186,9 +200,9 @@ export function OrderConfirmationPage() {
           )}
           {lead && <Notice>{leadTimeLabel(lead)}</Notice>}
 
-          <section>
-            <h2 className="text-xl font-semibold">Delivery to</h2>
-            <p className="mt-2 text-ink-soft">
+          <section className="rounded-[2rem] bg-surface p-6 ring-1 ring-ink/10 sm:p-8">
+            <h2 className="text-title">Delivery to</h2>
+            <p className="mt-3 text-lg text-ink-soft">
               {summary.contact_name}
               <br />
               {summary.address_line1}
@@ -222,10 +236,13 @@ export function OrderConfirmationPage() {
           </section>
 
           <div className="flex flex-wrap gap-3">
-            <ButtonLink to="/shop" variant="secondary">
+            <ButtonLink to="/shop" variant="primary">
               Continue shopping
             </ButtonLink>
-            <ButtonLink to={`/account?email=${encodeURIComponent(summary.email)}`} variant="ghost">
+            <ButtonLink
+              to={`/account?email=${encodeURIComponent(summary.email)}`}
+              variant="secondary"
+            >
               Create an account to track orders
             </ButtonLink>
             {support && (
@@ -241,8 +258,8 @@ export function OrderConfirmationPage() {
           </div>
         </div>
 
-        <aside className="h-fit space-y-3 rounded-[var(--radius-card)] bg-cream p-6">
-          <h2 className="text-xl font-semibold">Summary</h2>
+        <aside className="h-fit space-y-4 rounded-[2rem] bg-stone p-6 sm:p-7">
+          <h2 className="text-title">Summary</h2>
           <ul className="space-y-2 text-sm">
             {summary.items.map((i, index) => (
               <li key={`${i.name}-${String(index)}`} className="flex justify-between gap-4">
@@ -263,7 +280,7 @@ export function OrderConfirmationPage() {
               </li>
             ))}
           </ul>
-          <dl className="space-y-2 border-t border-sand pt-3 text-sm">
+          <dl className="space-y-2.5 border-t-2 border-ink pt-4 text-[0.95rem]">
             <div className="flex justify-between">
               <dt>Products</dt>
               <dd>{formatNaira(summary.subtotal_kobo)}</dd>
@@ -278,7 +295,7 @@ export function OrderConfirmationPage() {
               <dt>Delivery</dt>
               <dd>{formatNaira(summary.delivery_fee_kobo)}</dd>
             </div>
-            <div className="flex justify-between border-t border-sand pt-2 text-base font-bold text-ink">
+            <div className="flex items-baseline justify-between border-t border-ink/15 pt-3 text-2xl font-extrabold text-ink tabular-nums">
               <dt>Total</dt>
               <dd>{formatNaira(summary.total_kobo)}</dd>
             </div>

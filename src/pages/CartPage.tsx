@@ -9,6 +9,8 @@ import { leadTimeLabel } from '../features/catalogue/format'
 import { ProductImage } from '../features/catalogue/ProductImage'
 import { QuantityStepper } from '../features/catalogue/QuantityStepper'
 import { useCatalogue } from '../features/catalogue/useCatalogue'
+import { SiteImg } from '../components/SiteImg'
+import { siteImages } from '../config/siteImages'
 import { formatNaira } from '../lib/money'
 
 export function CartPage() {
@@ -18,18 +20,35 @@ export function CartPage() {
   if (cart.lines.length === 0) {
     return (
       <>
-        <PageHeader title="Your cart" />
-        <div className="container-page py-14">
-          <p className="text-ink-muted">Your cart is empty.</p>
-          <ButtonLink to="/shop" className="mt-6">
-            Start shopping
-          </ButtonLink>
+        <PageHeader eyebrow="Cart" title="Your cart" tone="stone" size="md" />
+        <div className="container-page grid items-center gap-10 py-16 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div>
+            <p className="text-title font-bold text-ink">
+              Your cart is empty. <span className="accent text-brand">Let’s fix that.</span>
+            </p>
+            <p className="mt-4 text-lg text-ink-muted">
+              Start with the 800g jar, or a bundle with beans and spicy oil.
+            </p>
+            <ButtonLink to="/shop" size="lg" className="mt-8">
+              Start shopping
+            </ButtonLink>
+          </div>
+          <SiteImg
+            image={siteImages.servingSquare}
+            sizes="(min-width: 640px) 40vw, 100vw"
+            className="mx-auto aspect-square w-full max-w-sm rounded-full object-cover"
+          />
         </div>
       </>
     )
   }
 
-  if (status === 'loading') return <Spinner label="Loading your cart" />
+  if (status === 'loading')
+    return (
+      <div className="container-page min-h-[60svh]">
+        <Spinner label="Loading your cart" />
+      </div>
+    )
   if (status === 'error') {
     return (
       <div className="container-page py-10">
@@ -44,8 +63,8 @@ export function CartPage() {
 
   return (
     <>
-      <PageHeader title="Your cart" />
-      <div className="container-page grid gap-10 py-10 lg:grid-cols-[1fr_22rem]">
+      <PageHeader eyebrow="Cart" title="Your cart" tone="stone" size="md" />
+      <div className="container-page grid gap-10 py-12 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-14">
         <section aria-label="Cart items" className="space-y-4">
           {priced.unknownLineKeys.length > 0 && (
             <Notice tone="warning" title="Some items are no longer available">
@@ -62,12 +81,12 @@ export function CartPage() {
               </button>
             </Notice>
           )}
-          <ul className="divide-y divide-stone rounded-[var(--radius-card)] border border-stone">
+          <ul className="divide-y-2 divide-ink/10 border-y-2 border-ink">
             {priced.lines.map((line) => (
-              <li key={line.key} className="flex gap-4 p-4 sm:p-5">
+              <li key={line.key} className="flex gap-4 py-6 sm:gap-6">
                 <Link
                   to={`/products/${line.product.slug}`}
-                  className="size-20 shrink-0 overflow-hidden rounded-xl sm:size-24"
+                  className="size-24 shrink-0 overflow-hidden rounded-2xl bg-stone sm:size-32"
                   tabIndex={-1}
                   aria-hidden="true"
                 >
@@ -78,7 +97,7 @@ export function CartPage() {
                     <div>
                       <Link
                         to={`/products/${line.product.slug}`}
-                        className="font-semibold text-ink hover:text-brand-deep"
+                        className="text-lg leading-tight font-bold text-ink hover:text-brand-deep"
                       >
                         {line.product.name}
                       </Link>
@@ -92,7 +111,9 @@ export function CartPage() {
                         {line.product.unitLabel === 'litre' ? ' per litre' : ' each'}
                       </p>
                     </div>
-                    <p className="font-bold text-ink">{formatNaira(line.lineTotalKobo)}</p>
+                    <p className="text-lg font-extrabold text-ink tabular-nums">
+                      {formatNaira(line.lineTotalKobo)}
+                    </p>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <QuantityStepper
@@ -106,7 +127,7 @@ export function CartPage() {
                     />
                     <button
                       type="button"
-                      className="text-sm font-semibold text-ink-muted underline hover:text-brand-deep"
+                      className="min-h-11 px-2 text-sm font-bold text-ink-muted underline underline-offset-4 hover:text-brand-deep"
                       onClick={() => {
                         cart.remove(line.key)
                       }}
@@ -126,22 +147,24 @@ export function CartPage() {
           </Button>
         </section>
 
-        <aside className="h-fit space-y-4 rounded-[var(--radius-card)] bg-cream p-6">
-          <h2 className="text-xl font-semibold">Summary</h2>
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between">
+        <aside className="on-dark h-fit space-y-5 rounded-[2rem] bg-ink p-7 text-cream lg:sticky lg:top-28">
+          <h2 className="text-title text-cream">Summary</h2>
+          <dl className="space-y-3 border-t border-cream/15 pt-5 text-[0.95rem]">
+            <div className="flex items-baseline justify-between">
               <dt>Products</dt>
-              <dd className="font-semibold text-ink">{formatNaira(priced.subtotalKobo)}</dd>
+              <dd className="text-xl font-extrabold text-cream tabular-nums">
+                {formatNaira(priced.subtotalKobo)}
+              </dd>
             </div>
-            <div className="flex justify-between text-ink-muted">
+            <div className="flex justify-between text-cream/75">
               <dt>Delivery</dt>
               <dd>Calculated at checkout</dd>
             </div>
           </dl>
           {priced.production && (
-            <p className="text-sm text-ink-muted">{leadTimeLabel(priced.production)}</p>
+            <p className="text-sm text-cream/80">{leadTimeLabel(priced.production)}</p>
           )}
-          <p className="text-xs text-ink-muted">
+          <p className="text-sm text-cream/75">
             Final prices are confirmed at checkout before you pay.
           </p>
           {priced.canCheckout ? (

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
+import { Spark } from '../components/Brand'
 import { Button, ButtonLink } from '../components/Button'
 import { Notice } from '../components/Notice'
 import { SiteImg } from '../components/SiteImg'
@@ -10,8 +11,9 @@ import { deliveryPolicy, whatsappLink } from '../config/business'
 import { useCart } from '../features/cart/cart-context'
 import type { LineOptions } from '../features/cart/pricing'
 import { AvailabilityBadge } from '../features/catalogue/AvailabilityBadge'
-import { leadTimeLabel, minimumLabel } from '../features/catalogue/format'
+import { leadTimeLabel, minimumLabel, priceLabel } from '../features/catalogue/format'
 import { Price } from '../features/catalogue/Price'
+import { ProductCard } from '../features/catalogue/ProductCard'
 import { ProductImage } from '../features/catalogue/ProductImage'
 import { productMedia } from '../features/catalogue/productMedia'
 import { QuantityStepper } from '../features/catalogue/QuantityStepper'
@@ -20,20 +22,23 @@ import { useCatalogue } from '../features/catalogue/useCatalogue'
 import { formatNaira } from '../lib/money'
 import { NotFoundPage } from './NotFoundPage'
 
+/** A product information section: heading on the left, content on the right (wide screens). */
 function Detail({
   title,
   children,
   media,
 }: {
   title: string
-  children: React.ReactNode
-  media?: React.ReactNode
+  children: ReactNode
+  media?: ReactNode
 }) {
   return (
-    <div className="border-t border-stone py-6">
-      <h2 className="text-xl font-semibold">{title}</h2>
-      <div className="mt-2 whitespace-pre-line text-ink-soft">{children}</div>
-      {media && <div className="mt-5">{media}</div>}
+    <div className="grid gap-4 border-t-2 border-ink py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-12">
+      <h2 className="text-title">{title}</h2>
+      <div className="min-w-0">
+        <div className="max-w-2xl text-lg whitespace-pre-line text-ink-soft">{children}</div>
+        {media && <div className="mt-8">{media}</div>}
+      </div>
     </div>
   )
 }
@@ -43,14 +48,13 @@ function Gallery({ product }: { product: Product }) {
   const extra = productMedia[product.sku]?.gallery ?? []
   const [index, setIndex] = useState(0)
   const current = index === 0 ? undefined : extra[index - 1]
-  const frame = 'aspect-square overflow-hidden rounded-[2rem] border border-stone bg-cream'
   return (
-    <div className="lg:sticky lg:top-24">
-      <div className={frame}>
+    <div className="lg:sticky lg:top-28">
+      <div className="relative aspect-square overflow-hidden rounded-[2rem] bg-stone">
         {current ? (
           <SiteImg
             image={current}
-            sizes="(min-width: 1024px) 524px, 100vw"
+            sizes="(min-width: 1344px) 680px, (min-width: 1024px) 52vw, 100vw"
             className="size-full object-cover"
           />
         ) : (
@@ -58,7 +62,7 @@ function Gallery({ product }: { product: Product }) {
         )}
       </div>
       {extra.length > 0 && (
-        <div className="mt-3 flex gap-3">
+        <div className="mt-4 flex gap-3">
           {[undefined, ...extra].map((image, i) => (
             <button
               key={image?.base ?? 'product'}
@@ -68,7 +72,7 @@ function Gallery({ product }: { product: Product }) {
               onClick={() => {
                 setIndex(i)
               }}
-              className={`size-16 overflow-hidden rounded-xl border-2 bg-cream sm:size-20 ${index === i ? 'border-ink' : 'border-transparent hover:border-sand'}`}
+              className={`size-18 overflow-hidden rounded-2xl border-[3px] bg-stone transition-colors sm:size-22 ${index === i ? 'border-brand' : 'border-transparent hover:border-sand'}`}
             >
               {image ? (
                 <img
@@ -121,10 +125,10 @@ function ProductFacts({ product }: { product: Product }) {
     rows.length === 1 && rows[0]?.label === null ? (
       <p>{text(rows[0])}</p>
     ) : (
-      <ul className="space-y-2">
+      <ul className="space-y-3">
         {rows.map((i) => (
           <li key={i.name}>
-            <span className="font-semibold text-ink">{i.label}:</span> {text(i)}
+            <span className="font-bold text-ink">{i.label}:</span> {text(i)}
           </li>
         ))}
       </ul>
@@ -138,8 +142,8 @@ function ProductFacts({ product }: { product: Product }) {
             media?.ingredientsImage && (
               <SiteImg
                 image={media.ingredientsImage}
-                sizes="(min-width: 1024px) 524px, 100vw"
-                className="aspect-[3/2] w-full rounded-2xl object-cover"
+                sizes="(min-width: 1344px) 860px, (min-width: 1024px) 62vw, 100vw"
+                className="aspect-[3/2] w-full rounded-tl-[6rem] rounded-tr-[1.5rem] rounded-br-[6rem] rounded-bl-[1.5rem] object-cover"
               />
             )
           }
@@ -152,10 +156,10 @@ function ProductFacts({ product }: { product: Product }) {
           title="How to prepare"
           media={
             media?.video && (
-              <figure className="grid items-center gap-5 sm:grid-cols-[minmax(0,15rem)_1fr]">
-                <VideoPlayer video={media.video} className="w-full max-w-60" />
-                <figcaption className="text-sm text-ink-muted">
-                  <span className="block font-semibold text-ink">See it in use</span>
+              <figure className="on-dark grid items-center gap-6 rounded-[2rem] bg-ink p-5 text-cream sm:grid-cols-[minmax(0,15rem)_1fr] sm:p-7">
+                <VideoPlayer video={media.video} className="w-full max-w-60 rounded-[1.25rem]" />
+                <figcaption className="text-cream/85">
+                  <span className="mb-2 block text-xl font-bold text-cream">See it in use</span>
                   {media.videoText}
                 </figcaption>
               </figure>
@@ -185,16 +189,16 @@ function OptionPicker({
 }) {
   const errorId = `option-${option.code}-error`
   return (
-    <fieldset aria-describedby={error ? errorId : undefined}>
-      <legend className="text-sm font-semibold text-ink">
+    <fieldset id={`option-${option.code}`} aria-describedby={error ? errorId : undefined}>
+      <legend className="text-sm font-bold text-ink">
         {option.label}
-        {option.required && <span className="text-ink-muted"> (required)</span>}
+        {option.required && <span className="font-semibold text-ink-muted"> (required)</span>}
       </legend>
       <div className="mt-2 flex flex-wrap gap-2">
         {option.values.map((v) => (
           <label
             key={v.code}
-            className="cursor-pointer rounded-full border border-ink/15 px-4 py-2 text-sm font-semibold text-ink has-checked:border-ink has-checked:bg-ink has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+            className="flex min-h-11 cursor-pointer items-center rounded-full border-2 border-ink/20 bg-cream px-5 text-[0.95rem] font-bold text-ink transition-colors hover:border-ink has-checked:border-ink has-checked:bg-ink has-checked:text-cream has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
           >
             <input
               type="radio"
@@ -212,7 +216,7 @@ function OptionPicker({
         ))}
       </div>
       {error && (
-        <p id={errorId} role="alert" className="mt-2 text-sm font-semibold text-brand-deep">
+        <p id={errorId} role="alert" className="mt-2 text-sm font-bold text-brand-deep">
           Choose a {option.label.toLowerCase()} to continue.
         </p>
       )}
@@ -226,110 +230,214 @@ function Purchase({ product }: { product: Product }) {
   const [options, setOptions] = useState<LineOptions>({})
   const [showOptionErrors, setShowOptionErrors] = useState(false)
   const [added, setAdded] = useState(false)
+  const [barVisible, setBarVisible] = useState(false)
+  const actionsRef = useRef<HTMLDivElement>(null)
   const litre = product.unitLabel === 'litre'
   const urgent = whatsappLink(
     `Hello, I would like to ask about an urgent order of ${product.name}.`,
   )
   const missing = product.options.filter((o) => o.required && options[o.code] === undefined)
 
+  // Phones: once the main Add to cart button scrolls above the screen, a slim
+  // bar keeps it in reach. Browsers without IntersectionObserver never show it.
+  useEffect(() => {
+    const el = actionsRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) setBarVisible(!entry.isIntersecting && entry.boundingClientRect.top < 0)
+    })
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+    }
+  }, [])
+
+  const addToCart = (fromBar = false) => {
+    const firstMissing = missing[0]
+    if (firstMissing) {
+      setShowOptionErrors(true)
+      if (!fromBar) return
+      // From the sticky bar the choice is off screen: bring it into view.
+      const fieldset = document.getElementById(`option-${firstMissing.code}`)
+      fieldset?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      fieldset?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true })
+      return
+    }
+    cart.add(product.id, quantity, options)
+    setAdded(true)
+  }
+
   return (
-    <div className="space-y-5">
-      {product.options.map((option) => (
-        <OptionPicker
-          key={option.code}
-          option={option}
-          value={options[option.code]}
-          error={showOptionErrors && missing.includes(option)}
-          onChange={(value) => {
-            setOptions((current) => ({ ...current, [option.code]: value }))
-            setAdded(false)
-          }}
-        />
-      ))}
-      <div className="flex flex-wrap items-end gap-6">
-        <QuantityStepper
-          product={product}
-          value={quantity}
-          onChange={(q) => {
-            setQuantity(q)
-            setAdded(false)
-          }}
-          label={litre ? 'Litres' : 'Quantity'}
-        />
-        {litre && (
-          <div>
-            <p className="text-sm text-ink-muted">Estimated product price</p>
-            <p className="text-2xl font-bold text-ink">
-              {formatNaira(product.unitPriceKobo * quantity)}
-            </p>
-          </div>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-3">
-        <Button
-          size="lg"
-          disabled={!product.isAvailable}
-          onClick={() => {
-            if (missing.length > 0) {
-              setShowOptionErrors(true)
-              return
-            }
-            cart.add(product.id, quantity, options)
-            setAdded(true)
-          }}
-        >
-          {product.isAvailable ? 'Add to cart' : 'Currently unavailable'}
-        </Button>
+    <div className="space-y-6">
+      <div className="space-y-6 rounded-[2rem] bg-stone p-5 sm:p-7">
+        {product.options.map((option) => (
+          <OptionPicker
+            key={option.code}
+            option={option}
+            value={options[option.code]}
+            error={showOptionErrors && missing.includes(option)}
+            onChange={(value) => {
+              setOptions((current) => ({ ...current, [option.code]: value }))
+              setAdded(false)
+            }}
+          />
+        ))}
+        <div className="flex flex-wrap items-end gap-6">
+          <QuantityStepper
+            product={product}
+            value={quantity}
+            onChange={(q) => {
+              setQuantity(q)
+              setAdded(false)
+            }}
+            label={litre ? 'Litres' : 'Quantity'}
+          />
+          {litre && (
+            <div>
+              <p className="text-sm font-semibold text-ink-muted">Estimated product price</p>
+              <p className="text-3xl font-extrabold tracking-tight text-ink tabular-nums">
+                {formatNaira(product.unitPriceKobo * quantity)}
+              </p>
+            </div>
+          )}
+        </div>
+        <div ref={actionsRef} className="flex flex-wrap gap-3">
+          <Button
+            size="lg"
+            className="flex-1 sm:flex-none"
+            disabled={!product.isAvailable}
+            onClick={() => {
+              addToCart()
+            }}
+          >
+            {product.isAvailable ? 'Add to cart' : 'Currently unavailable'}
+          </Button>
+          {added && (
+            <ButtonLink to="/cart" variant="dark" size="lg">
+              View cart
+            </ButtonLink>
+          )}
+        </div>
         {added && (
-          <ButtonLink to="/cart" variant="secondary" size="lg">
-            View cart
-          </ButtonLink>
+          <p role="status" className="text-sm font-bold text-success">
+            Added to your cart.
+          </p>
         )}
       </div>
-      {added && (
-        <p role="status" className="text-sm font-semibold text-success">
-          Added to your cart.
-        </p>
-      )}
-      <ul className="space-y-2 text-sm text-ink-muted">
-        {product.leadTime && <li>{leadTimeLabel(product.leadTime)}</li>}
+      <ul className="space-y-3 text-[0.95rem] text-ink-muted">
+        {product.leadTime && <InfoLine>{leadTimeLabel(product.leadTime)}</InfoLine>}
         {!product.podAllowed && (
-          <li className="font-semibold text-ink">
+          <InfoLine strong>
             Online payment only: Pay on Delivery is not available for orders that include this
             product.
-          </li>
+          </InfoLine>
         )}
         {litre && (
-          <li>
+          <InfoLine>
             Minimum order {product.minQuantity} litres, in whole litres. Price is the number of
             litres × the current price per litre.
-          </li>
+          </InfoLine>
         )}
         {deliveryPolicy.map((line) => (
-          <li key={line}>{line}</li>
+          <InfoLine key={line}>{line}</InfoLine>
         ))}
-        <li>
+        <InfoLine>
           Delivery is charged separately. You will see the fee at checkout before paying, or we will
           quote it for you first where it cannot be priced online.
-        </li>
+        </InfoLine>
         {litre && (
-          <li>
+          <InfoLine>
             Need it sooner? Urgent orders need management approval, immediate payment and available
             production capacity, so please{' '}
             {urgent ? (
-              <a href={urgent} target="_blank" rel="noreferrer" className="font-semibold underline">
+              <a
+                href={urgent}
+                target="_blank"
+                rel="noreferrer"
+                className="font-bold text-ink underline"
+              >
                 contact us on WhatsApp
               </a>
             ) : (
-              <Link to="/contact" className="font-semibold underline">
+              <Link to="/contact" className="font-bold text-ink underline">
                 contact us
               </Link>
             )}{' '}
             before ordering.
-          </li>
+          </InfoLine>
         )}
+        <InfoLine>
+          Questions about ordering, delivery or storage?{' '}
+          <Link to="/faq" className="font-bold text-ink underline">
+            Read the FAQ
+          </Link>
+        </InfoLine>
       </ul>
+
+      {barVisible && product.isAvailable && (
+        <div className="on-dark fixed inset-x-0 bottom-0 z-30 border-t border-cream/10 bg-ink/95 px-4 py-3 text-cream backdrop-blur lg:hidden">
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-cream/80">{product.name}</p>
+              <p className="font-extrabold text-cream tabular-nums">{priceLabel(product)}</p>
+            </div>
+            {added ? (
+              <ButtonLink to="/cart" variant="light" size="md">
+                View cart
+              </ButtonLink>
+            ) : (
+              <Button
+                size="md"
+                onClick={() => {
+                  addToCart(true)
+                }}
+                aria-label={`Add ${product.name} to cart`}
+              >
+                Add to cart
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
+  )
+}
+
+function InfoLine({ children, strong = false }: { children: ReactNode; strong?: boolean }) {
+  return (
+    <li className={`flex gap-3 ${strong ? 'font-bold text-ink' : ''}`}>
+      <Spark className="mt-1.5 size-3 shrink-0 text-brand" />
+      <span>{children}</span>
+    </li>
+  )
+}
+
+function Related({ product, all }: { product: Product; all: Product[] }) {
+  const others = all.filter((p) => p.id !== product.id)
+  const sameCategory = others.filter((p) => p.category?.id === product.category?.id)
+  const picks = [...sameCategory, ...others.filter((p) => !sameCategory.includes(p))].slice(0, 4)
+  if (picks.length === 0) return null
+  return (
+    <section className="bg-stone">
+      <div className="container-page py-20 sm:py-24">
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <h2 className="text-headline">
+            More from <span className="accent text-brand">the kitchen</span>
+          </h2>
+          <Link
+            to="/shop"
+            className="font-bold text-ink underline decoration-brand decoration-2 underline-offset-[6px]"
+          >
+            View all products
+          </Link>
+        </div>
+        <div className="mt-12 grid grid-cols-2 gap-x-4 gap-y-12 sm:gap-x-6 lg:grid-cols-4">
+          {picks.map((p) => (
+            <ProductCard key={p.id} product={p} />
+          ))}
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -360,71 +468,76 @@ export function ProductPage() {
   const minimum = minimumLabel(product)
 
   return (
-    <div className="container-page py-8 sm:py-12">
-      <nav aria-label="Breadcrumb" className="text-sm text-ink-muted">
-        <Link to="/shop" className="hover:text-ink">
-          Shop
-        </Link>
-        {product.category && (
-          <>
-            {' / '}
-            <Link to={`/shop?category=${product.category.slug}`} className="hover:text-ink">
-              {product.category.name}
-            </Link>
-          </>
-        )}
-      </nav>
-
-      <div className="mt-6 grid gap-10 lg:grid-cols-2">
-        <Gallery key={product.id} product={product} />
-
-        <div className="space-y-6">
-          <AvailabilityBadge product={product} />
-          <h1 className="text-3xl leading-tight font-semibold sm:text-5xl">{product.name}</h1>
-          <div>
-            <Price product={product} size="lg" />
-            {minimum && <p className="text-sm text-ink-muted">{minimum}</p>}
-          </div>
-          {product.shortDescription && (
-            <p className="text-lg text-ink-soft">{product.shortDescription}</p>
+    <>
+      <div className="container-page pt-6 pb-16 sm:pt-8">
+        <nav aria-label="Breadcrumb" className="text-sm font-semibold text-ink-muted">
+          <Link to="/shop" className="hover:text-ink">
+            Shop
+          </Link>
+          {product.category && (
+            <>
+              <span aria-hidden="true" className="mx-2 text-sand">
+                /
+              </span>
+              <Link to={`/shop?category=${product.category.slug}`} className="hover:text-ink">
+                {product.category.name}
+              </Link>
+            </>
           )}
-          <Purchase key={product.id} product={product} />
+        </nav>
 
-          <div>
-            {product.description && (
-              <Detail title="About this product">{product.description}</Detail>
+        <div className="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16">
+          <Gallery key={product.id} product={product} />
+
+          <div className="space-y-7">
+            <AvailabilityBadge product={product} />
+            <h1 className="text-headline">{product.name}</h1>
+            <div>
+              <Price product={product} size="lg" />
+              {minimum && <p className="mt-1 text-sm font-semibold text-ink-muted">{minimum}</p>}
+            </div>
+            {product.shortDescription && (
+              <p className="text-xl leading-relaxed text-ink-soft">{product.shortDescription}</p>
             )}
-            {product.kind === 'bundle' && (
-              <div className="border-t border-stone py-6">
-                <h2 className="text-xl font-semibold">What’s in the bundle</h2>
-                {product.bundleContents ? (
-                  <>
-                    <ul className="mt-3 space-y-1">
-                      {product.bundleContents.map((item) => (
-                        <li key={item.name} className="flex justify-between gap-4">
-                          <span>{item.name}</span>
-                          <span className="font-semibold">× {item.quantity}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    {product.options.length > 0 && (
-                      <p className="mt-3 text-sm text-ink-muted">
-                        The beans come in the type you choose above.
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p className="mt-2 text-ink-muted">
-                    The full list of items in this bundle is being confirmed. Please contact us if
-                    you need the contents before ordering.
-                  </p>
-                )}
-              </div>
-            )}
-            <ProductFacts product={product} />
+            <Purchase key={product.id} product={product} />
           </div>
         </div>
+
+        <div className="mt-20">
+          {product.description && <Detail title="About this product">{product.description}</Detail>}
+          {product.kind === 'bundle' && (
+            <div className="grid gap-4 border-t-2 border-ink py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-12">
+              <h2 className="text-title">What’s in the bundle</h2>
+              {product.bundleContents ? (
+                <div className="max-w-2xl">
+                  <ul className="divide-y divide-ink/10 rounded-[var(--radius-card)] bg-stone px-6">
+                    {product.bundleContents.map((item) => (
+                      <li key={item.name} className="flex justify-between gap-4 py-4 text-lg">
+                        <span className="text-ink">{item.name}</span>
+                        <span className="shrink-0 font-extrabold whitespace-nowrap text-ink">
+                          × {item.quantity}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {product.options.length > 0 && (
+                    <p className="mt-3 text-ink-muted">
+                      The beans come in the type you choose above.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="max-w-2xl text-lg text-ink-muted">
+                  The full list of items in this bundle is being confirmed. Please contact us if you
+                  need the contents before ordering.
+                </p>
+              )}
+            </div>
+          )}
+          <ProductFacts product={product} />
+        </div>
       </div>
-    </div>
+      <Related product={product} all={catalogue.products} />
+    </>
   )
 }

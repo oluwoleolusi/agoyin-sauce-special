@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, NavLink, useSearchParams } from 'react-router'
 import { Button } from '../components/Button'
 import { Notice } from '../components/Notice'
 import { PageHeader } from '../components/PageHeader'
@@ -27,8 +27,8 @@ function DraftBanner() {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-3">
-      <h2 className="text-2xl font-semibold text-ink">{title}</h2>
+    <section className="space-y-3 border-t-2 border-ink pt-8">
+      <h2 className="text-title">{title}</h2>
       {children}
     </section>
   )
@@ -50,15 +50,49 @@ function ContactLines() {
   )
 }
 
-const prose = 'container-page max-w-3xl space-y-10 py-12 text-ink-soft [&_li]:leading-relaxed'
+const policyLinks = [
+  { to: '/delivery', label: 'Delivery & payment' },
+  { to: '/returns', label: 'Returns & refunds' },
+  { to: '/privacy', label: 'Privacy Policy' },
+  { to: '/terms', label: 'Terms & Conditions' },
+  { to: '/faq', label: 'FAQ' },
+]
+
+/** Policy text beside a short list of the other customer policies. */
+function PolicyBody({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="container-page grid gap-12 py-14 sm:py-20 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-20">
+      <nav aria-label="Policies" className="lg:sticky lg:top-28 lg:self-start">
+        <p className="eyebrow text-brand-deep">Customer information</p>
+        <ul className="mt-4 flex flex-wrap gap-2 lg:flex-col lg:gap-1">
+          {policyLinks.map((l) => (
+            <li key={l.to}>
+              <NavLink
+                to={l.to}
+                className={({ isActive }) =>
+                  `block rounded-full px-4 py-2 text-[0.95rem] font-bold transition-colors lg:rounded-xl ${isActive ? 'bg-ink text-cream' : 'text-ink hover:bg-stone'}`
+                }
+              >
+                {l.label}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="prose-brand max-w-3xl space-y-10 text-lg [&_li]:leading-relaxed">
+        {children}
+      </div>
+    </div>
+  )
+}
 
 export function PrivacyPage() {
   return (
     <>
-      <PageHeader eyebrow="Policies" title="Privacy Policy">
+      <PageHeader eyebrow="Policies" title="Privacy Policy" tone="stone" size="md">
         How {business.name} collects, uses and protects your personal information.
       </PageHeader>
-      <div className={prose}>
+      <PolicyBody>
         <DraftBanner />
 
         <Section title="Who we are">
@@ -171,7 +205,7 @@ export function PrivacyPage() {
             us using the details above.
           </p>
         </Section>
-      </div>
+      </PolicyBody>
     </>
   )
 }
@@ -234,15 +268,15 @@ function ReturnsContent() {
 export function ReturnsPage() {
   return (
     <>
-      <PageHeader eyebrow="Policies" title="Returns & refunds">
+      <PageHeader eyebrow="Policies" title="Returns & refunds" tone="stone" size="md">
         What happens if you change your mind, something arrives damaged or we make a mistake.
       </PageHeader>
-      <div className={prose}>
+      <PolicyBody>
         <ReturnsContent />
         <Section title="Contact us">
           <ContactLines />
         </Section>
-      </div>
+      </PolicyBody>
     </>
   )
 }
@@ -250,10 +284,10 @@ export function ReturnsPage() {
 export function TermsPage() {
   return (
     <>
-      <PageHeader eyebrow="Policies" title="Terms & Conditions">
+      <PageHeader eyebrow="Policies" title="Terms & Conditions" tone="stone" size="md">
         The terms that apply when you order from {business.name}.
       </PageHeader>
-      <div className={prose}>
+      <PolicyBody>
         <DraftBanner />
 
         <Section title="Orders and prices">
@@ -312,7 +346,9 @@ export function TermsPage() {
           </ul>
         </Section>
 
-        <h2 className="text-3xl font-semibold text-ink">Returns, refunds and incorrect orders</h2>
+        <h2 className="border-t-2 border-ink pt-8 text-headline">
+          Returns, refunds and incorrect orders
+        </h2>
         <ReturnsContent />
 
         <Section title="Product information">
@@ -336,7 +372,7 @@ export function TermsPage() {
         <Section title="Contact us">
           <ContactLines />
         </Section>
-      </div>
+      </PolicyBody>
     </>
   )
 }
@@ -349,8 +385,13 @@ export function UnsubscribePage() {
 
   return (
     <>
-      <PageHeader eyebrow="Email preferences" title="Unsubscribe from marketing emails" />
-      <section className="container-page max-w-2xl space-y-5 py-12 text-ink-soft">
+      <PageHeader
+        eyebrow="Email preferences"
+        title="Unsubscribe from marketing emails"
+        tone="stone"
+        size="md"
+      />
+      <section className="container-page max-w-2xl space-y-5 py-16 text-lg text-ink-soft">
         {state === 'done' ? (
           <Notice tone="success" title="You are unsubscribed">
             You will not receive marketing emails from us. You will still receive emails about any

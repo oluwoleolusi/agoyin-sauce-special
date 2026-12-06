@@ -25,7 +25,7 @@ export function SignInForm({
 
   return (
     <form
-      className="max-w-md space-y-4"
+      className="max-w-md space-y-5 rounded-[2rem] bg-surface p-6 ring-1 ring-ink/10 sm:p-8"
       onSubmit={(e) => {
         e.preventDefault()
         setState('sending')
@@ -40,8 +40,12 @@ export function SignInForm({
           })
       }}
     >
+      <div>
+        <p className="text-title font-bold text-ink">Sign in</p>
+        <p className="mt-2 text-ink-muted">We’ll email you a link. No password needed.</p>
+      </div>
       <label className="block">
-        <span className="mb-1.5 block text-sm font-semibold text-ink">Email</span>
+        <span className="mb-2 block text-sm font-bold text-ink">Email</span>
         <input
           type="email"
           required
@@ -50,10 +54,10 @@ export function SignInForm({
           onChange={(e) => {
             setEmail(e.target.value)
           }}
-          className="w-full rounded-xl border border-ink/15 px-4 py-3"
+          className="w-full rounded-2xl border-2 border-ink/15 bg-cream px-4 py-3.5 text-base text-ink hover:border-ink/35 focus:border-ink focus:ring-4 focus:ring-gold/40 focus:outline-none"
         />
       </label>
-      <Button type="submit" disabled={state === 'sending'}>
+      <Button type="submit" size="lg" className="w-full" disabled={state === 'sending'}>
         {state === 'sending' ? 'Sending…' : 'Email me a sign-in link'}
       </Button>
       {state === 'sent' && <Notice tone="success">Check your email for a sign-in link.</Notice>}
@@ -84,11 +88,14 @@ function MyOrders() {
   if (orders.data.length === 0)
     return <p className="text-ink-muted">You have no orders on this account yet.</p>
   return (
-    <ul className="divide-y divide-stone rounded-[var(--radius-card)] border border-stone">
+    <ul className="divide-y-2 divide-ink/10 border-y-2 border-ink">
       {orders.data.map((o) => (
-        <li key={o.order_number} className="flex flex-wrap justify-between gap-2 p-4 text-sm">
+        <li
+          key={o.order_number}
+          className="flex flex-wrap justify-between gap-2 py-4 text-[0.95rem]"
+        >
           <span>
-            <span className="font-semibold text-ink">{o.order_number}</span>
+            <span className="text-lg font-bold text-ink">{o.order_number}</span>
             <span className="block text-ink-muted">{formatLagosDateTime(o.created_at)}</span>
           </span>
           <span className="text-right">
@@ -114,8 +121,8 @@ function MarketingPreference() {
   if (status.status !== 'ready') return null
   const subscribed = status.data === true
   return (
-    <div className="space-y-2">
-      <h2 className="text-2xl font-semibold">Email preferences</h2>
+    <div className="space-y-3 rounded-[2rem] bg-stone p-6 sm:p-8">
+      <h2 className="text-title">Email preferences</h2>
       <p className="text-sm text-ink-soft">
         {subscribed
           ? 'You receive occasional news and offers by email.'
@@ -153,10 +160,10 @@ export function AccountPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Account" title="Your account">
+      <PageHeader eyebrow="Account" title="Your account" tone="cocoa" size="md">
         You can always check out as a guest. An account lets you see your orders in one place.
       </PageHeader>
-      <section className="container-page space-y-8 py-12">
+      <section className="container-page space-y-10 py-12 sm:py-16">
         {!auth.available && (
           <Notice tone="warning" title="Accounts are not available in preview mode">
             The store backend is not connected yet.
@@ -182,7 +189,7 @@ export function AccountPage() {
               )}
             </div>
             <div>
-              <h2 className="mb-4 text-2xl font-semibold">Your orders</h2>
+              <h2 className="mb-5 text-title">Your orders</h2>
               <MyOrders />
               <p className="mt-3 text-xs text-ink-muted">
                 Orders placed as a guest with this email are not linked automatically.{' '}

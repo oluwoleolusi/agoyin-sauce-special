@@ -8,7 +8,7 @@ import { SiteHeader } from './SiteHeader'
 function PreviewBanner() {
   if (supabase) return null
   return (
-    <div className="bg-ink-soft px-4 py-2 text-center text-xs font-medium text-white">
+    <div className="bg-gold px-4 py-2 text-center text-xs font-semibold text-ink">
       Preview mode: the store backend is not connected. Prices shown are the initial catalogue;
       checkout is disabled.
     </div>
@@ -25,10 +25,10 @@ function ScrollToTop() {
 
 export function RootLayout() {
   return (
-    <div className="flex min-h-dvh flex-col bg-surface">
+    <div className="flex min-h-dvh flex-col bg-cream">
       <a
         href="#main"
-        className="sr-only z-50 rounded bg-white px-4 py-2 focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        className="sr-only z-50 rounded-full bg-ink px-5 py-3 font-semibold text-cream focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
       >
         Skip to content
       </a>

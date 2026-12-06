@@ -1,32 +1,95 @@
 @import 'tailwindcss';
 
 /*
- * Design tokens: the final Phase 1b palette (docs/PHASE_1B_IMAGE_ASSET_BRIEF.md §3).
- * Tomato red for action and emphasis, warm ivory and white surfaces, deep
- * charcoal for text and dark bands; gold and cocoa come from the logo.
- * Components use these semantic tokens, never raw hex values.
+ * Agoyin Sauce Special design system (Phase 1b redesign, docs/PHASE_1B_REDESIGN_PLAN.md).
+ * "Contemporary Nigerian food culture meets premium editorial design."
+ *
+ * Palette: the approved Phase 1b colours (PHASE_1B_IMAGE_ASSET_BRIEF.md §3),
+ * used as full colour fields: tomato red, deep charcoal, cocoa and Agoyin gold
+ * alternate with warm ivory, stone and sand. Components use these semantic
+ * tokens, never raw hex values.
+ *
+ * Type: Bricolage Grotesque (display and text, through its optical-size axis;
+ * it also draws the naira sign) with Instrument Serif italic for editorial
+ * accents. Both SIL Open Font License, self-hosted in public/fonts.
  */
+
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/bricolage-grotesque-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  /* Includes the naira sign (U+20A6). */
+  src: url('/fonts/bricolage-grotesque-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F,
+    U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/instrument-serif-italic-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/instrument-serif-latin.woff2') format('woff2');
+}
+
 @theme {
-  --color-brand: #d32f2f; /* tomato red (darkened from #e53935 for WCAG AA contrast with white text) */
-  --color-brand-deep: #b3261e;
+  --color-brand: #d32f2f; /* tomato red */
+  --color-brand-deep: #b3261e; /* red hover */
   --color-brand-tint: #fdecea;
   --color-ink: #1a1714; /* deep charcoal */
-  --color-ink-soft: #2b2724;
-  --color-ink-muted: #615a53;
+  --color-ink-soft: #2b2724; /* body text */
+  --color-ink-muted: #615a53; /* secondary text */
   --color-surface: #ffffff;
-  --color-cream: #faf6f0;
+  --color-cream: #faf6f0; /* warm ivory */
   --color-stone: #ede5da;
   --color-sand: #d8ccbc;
-  /* From the logo. Gold is decoration only: it fails contrast as text on light backgrounds. */
+  /* From the logo. Gold is a field colour (with charcoal text) or decoration on
+     dark grounds; it fails contrast as text on light backgrounds. */
   --color-gold: #e9b22a;
   --color-cocoa: #6b4532;
   --color-success: #2e7d32;
   --color-warning: #8a5a00;
 
-  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Arial Nova', Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Bricolage Grotesque', 'Arial Nova', Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
 
-  --radius-card: 1.25rem;
+  /* Editorial type scale (fluid). */
+  --text-mega: clamp(3.75rem, 12vw, 11rem);
+  --text-mega--line-height: 0.86;
+  --text-display: clamp(2.75rem, 7vw, 6rem);
+  --text-display--line-height: 0.94;
+  --text-headline: clamp(2.125rem, 4.6vw, 3.75rem);
+  --text-headline--line-height: 1;
+  --text-title: clamp(1.5rem, 2.4vw, 2.125rem);
+  --text-title--line-height: 1.08;
+
+  --radius-card: 1.5rem;
+
+  --animate-ticker: ticker 38s linear infinite;
+  @keyframes ticker {
+    to {
+      transform: translateX(-50%);
+    }
+  }
 }
 
 @layer base {
@@ -34,19 +97,73 @@
     -webkit-text-size-adjust: 100%;
   }
   body {
-    @apply bg-surface font-sans text-ink-soft antialiased;
+    @apply bg-cream font-sans text-ink-soft antialiased;
+    font-size: 1.0625rem;
+    line-height: 1.6;
   }
   h1,
   h2,
-  h3 {
-    @apply font-display text-ink;
-    letter-spacing: -0.015em;
+  h3,
+  h4 {
+    @apply font-display font-bold text-ink;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    @apply bg-gold text-ink;
   }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-brand;
   }
+  /* Dark and red grounds: a light focus ring stays visible. */
+  .on-dark :focus-visible {
+    @apply outline-gold;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }
 
 @utility container-page {
-  @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+  @apply mx-auto w-full max-w-[84rem] px-5 sm:px-8 lg:px-10;
+}
+
+/* Small uppercase label above headings. */
+@utility eyebrow {
+  @apply text-xs font-bold tracking-[0.2em] uppercase;
+}
+
+/* Instrument Serif italic accent inside a Bricolage heading. */
+@utility accent {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+
+/* Long-form text (policies, FAQ answers). */
+@utility prose-brand {
+  @apply text-ink-soft;
+  & p + p {
+    @apply mt-4;
+  }
+  & a {
+    @apply font-semibold text-ink underline decoration-brand decoration-2 underline-offset-4 hover:text-brand-deep;
+  }
+  & li {
+    @apply leading-relaxed;
+  }
+  & li::marker {
+    @apply text-brand;
+  }
 }

@@ -79,7 +79,7 @@ The current storefront is functional but not visually final. Retail launch waits
   - About page story;
   - taste descriptions;
   - FAQ answers.
-- [ ] Phase 1b deliverables implemented:
+- [ ] Phase 1b deliverables implemented (redesign done 2026-12-06 and awaiting owner review; delivery estimator and taste descriptions still open):
   - visual identity;
   - homepage;
   - product presentation and gallery;
@@ -99,10 +99,23 @@ The current storefront is functional but not visually final. Retail launch waits
     | About      |       91–92 |           100 |            100 |
     | Wholesale  |       86–93 |           100 |            100 |
 
+  - **2026-12-06, after the redesign, same method (local `vite preview` build, headless Edge, Lighthouse 12.8.2 mobile, development store), repeated runs:**
+
+    | Page       | Performance | Accessibility | Best practices | SEO |
+    | ---------- | ----------: | ------------: | -------------: | --: |
+    | Home       |       77–86 |           100 |            100 |  92 |
+    | 800g sauce |       72–79 |           100 |            100 |  92 |
+    | Shop       |          83 |           100 |            100 |  92 |
+    | About      |          88 |           100 |            100 |  92 |
+    | Wholesale  |          88 |           100 |            100 |  92 |
+
+    CLS is 0 on every page. Home LCP is 3.8–4.3 s; the product page LCP is 5.0 s.
+
   - **Remaining performance gaps:**
-    - The current product PNGs (1.0–1.3 MB each) on Home are fixed by the updated product photos (pre-deployment task above).
-    - On product pages, the main image waits for the catalogue data.
-    - The Google Fonts stylesheet blocks rendering.
+    - On product pages, the main image waits for the catalogue data (Lighthouse: about 7 s of resource-load delay under mobile throttling). This holds the product page below the earlier 81. Fix options: server-side rendering or prerendering, or a static image map per slug.
+    - The current product PNGs (1.0–1.3 MB each) are fixed by the updated product photos (pre-deployment task above).
+    - SEO 92: there is no `robots.txt` (the app shell is served in its place). Add one at deployment, with the final domain.
+    - Done: fonts self-hosted (no Google Fonts stylesheet), and the routes and vendor libraries split into separate chunks (the largest is React, 315 kB, 99 kB gzipped).
 - [ ] Owner sign-off on every customer page.
 
 ## 6. Go-live (owner approval required)

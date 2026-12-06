@@ -33,8 +33,8 @@ Dated record of technical decisions and their rationale.
 
 **Accepted.** CSS-first `@theme` tokens in `src/index.css` and no component library.
 
-- Fonts are Fraunces (display) and Manrope (text) from Google Fonts. This is an engineering/design choice the owner may change.
-- Colours are the master plan's _working_ palette and are not final.
+- Fonts (updated 2026-12-06, Phase 1b redesign): Bricolage Grotesque for display and text, Instrument Serif for editorial accents, both self-hosted under the SIL Open Font License. They replace Fraunces and Manrope from Google Fonts. Bricolage has the naira sign (₦); self-hosting removes the render-blocking Google Fonts stylesheet. A design choice the owner may still change.
+- Colours: the owner-supplied Phase 1b palette (PHASE_1B_REDESIGN_PLAN.md).
 
 ### D6. Routing: React Router 8 data router
 

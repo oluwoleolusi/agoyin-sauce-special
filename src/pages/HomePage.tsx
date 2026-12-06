@@ -1,4 +1,6 @@
 import { Link } from 'react-router'
+import { SectionHeading, Spark, Sticker, Ticker } from '../components/Brand'
+import { brandFacts } from '../config/brand'
 import { ButtonLink } from '../components/Button'
 import { SiteImg } from '../components/SiteImg'
 import { Spinner } from '../components/Spinner'
@@ -31,8 +33,6 @@ const needs = [
   },
 ]
 
-const heroFacts = ['Ready in about a minute', 'Lagos doorstep delivery', 'Waybill to other states']
-
 const potToPlate = [
   { image: siteImages.stepMash, text: 'Cook your beans until soft, then mash them.' },
   { image: siteImages.stepHeat, text: 'Warm the sauce gently in a pan with a little oil.' },
@@ -42,16 +42,33 @@ const potToPlate = [
   },
 ]
 
-export function HomePage() {
-  const { status, catalogue, error, retry } = useCatalogue()
-  const featured = catalogue?.products.slice(0, 6) ?? []
-  const sauce = catalogue?.products.find((p) => p.sku === 'SAUCE-800G')
+const steps = [
+  'Heat a pan and add palm oil or our Spicy Ewa Agoyin Oil.',
+  'Reduce the heat to low and add the sauce.',
+  'Stir and heat for about one minute, then serve.',
+]
 
+const promises = [
+  {
+    title: 'Clear delivery fees',
+    body: 'Your delivery fee is shown at checkout before you pay. Delivery is charged separately from products.',
+  },
+  {
+    title: 'Secure payment',
+    body: 'Pay online through Paystack, or pay on delivery in Lagos. No account needed.',
+  },
+  {
+    title: 'Here to help',
+    body: 'Questions about an order or a large quantity? Get in touch and we will help.',
+  },
+]
+
+function Hero() {
   return (
-    <>
-      {/* Hero: photo first on phones; from lg a split that fills the first screen. */}
-      <section className="bg-cream lg:grid lg:h-[clamp(500px,calc(100svh-81px),720px)] lg:grid-cols-2">
-        <div className="relative lg:order-2 lg:overflow-hidden lg:rounded-l-[2rem]">
+    <section className="on-dark relative overflow-hidden bg-ink text-cream">
+      <div className="lg:container-page lg:grid lg:min-h-[clamp(560px,calc(100svh-116px),780px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-center lg:gap-14 lg:py-14">
+        {/* Photo first on phones; on the right from lg. */}
+        <div className="relative lg:order-2">
           <picture>
             <source
               media="(min-width: 1024px)"
@@ -68,199 +85,305 @@ export function HomePage() {
               loading="eager"
               fetchPriority="high"
               decoding="async"
-              className="aspect-[3/2] w-full object-cover lg:aspect-auto lg:h-full"
+              className="aspect-[3/2] w-full object-cover lg:aspect-[5/4] lg:rounded-[2.5rem]"
             />
           </picture>
-          <ul className="absolute inset-x-0 bottom-0 flex h-8 items-center justify-center gap-3 bg-brand px-4 text-xs font-semibold text-white sm:h-10 sm:text-sm lg:h-14 lg:justify-start lg:px-8">
-            {heroFacts.map((fact, i) => (
-              <li
-                key={fact}
-                className={
-                  i === 0 ? 'flex items-center gap-3' : 'hidden items-center gap-3 sm:flex'
-                }
-              >
-                {i > 0 && (
-                  <span aria-hidden="true" className="text-white/60">
-                    ·
-                  </span>
-                )}
-                {fact}
-              </li>
-            ))}
-          </ul>
+          <Sticker className="absolute right-5 -bottom-10 w-28 -rotate-[10deg] text-[0.8rem] sm:w-32 sm:text-sm lg:right-auto lg:-bottom-8 lg:-left-10 lg:w-40 lg:text-base">
+            Ready in about a minute
+          </Sticker>
         </div>
-        <div className="flex flex-col justify-center px-4 pt-6 pb-10 sm:px-6 sm:pt-10 lg:py-10 lg:pr-12 lg:pl-[max(2rem,calc((100vw-72rem)/2+2rem))]">
-          <p className="text-xs font-semibold tracking-[0.22em] text-brand uppercase">
-            Authentic African cuisine
+        <div className="container-page pt-16 pb-14 sm:pt-14 lg:w-auto lg:px-0 lg:py-0">
+          <p className="flex items-center gap-3 eyebrow text-gold">
+            <Spark className="size-3.5" /> A Lagos street-food classic
           </p>
-          <h1 className="mt-3 text-[2.25rem] leading-[1.05] font-semibold sm:text-5xl lg:mt-4 lg:text-[clamp(2.5rem,4.2vw,3.5rem)] lg:leading-[1.02]">
-            The taste of Ewa Agoyin, <span className="text-brand italic">ready when you are.</span>
+          <h1 className="mt-5 max-w-[12ch] text-display text-cream">
+            The taste of Ewa Agoyin, <span className="accent text-gold">ready when you are.</span>
           </h1>
-          <p className="mt-4 max-w-xl text-ink-muted sm:text-lg lg:mt-5">
+          <p className="mt-6 max-w-lg text-lg leading-relaxed text-cream/80">
             Bringing authentic African cuisine to your table, and helping preserve the foods and
             culinary traditions behind it.
           </p>
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap lg:mt-7">
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <ButtonLink to="/shop" size="lg">
               Shop now
             </ButtonLink>
             <ButtonLink
               to="/products/kitchen-power-sauce-by-the-litre"
-              variant="secondary"
+              variant="outline-light"
               size="lg"
             >
               Order sauce by the litre
             </ButtonLink>
           </div>
-          <p className="mt-4 text-sm text-ink-muted">Pay online, or pay on delivery in Lagos.</p>
+          <p className="mt-5 text-sm text-cream/70">Pay online, or pay on delivery in Lagos.</p>
         </div>
-      </section>
+      </div>
+    </section>
+  )
+}
 
-      {/* Range */}
-      <section className="container-page py-16 sm:py-20">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-brand uppercase">
-              Our range
-            </p>
-            <h2 className="mt-2 text-3xl font-semibold sm:text-4xl">Shop the kitchen</h2>
-          </div>
-          <Link to="/shop" className="text-sm font-semibold text-ink underline underline-offset-4">
+function Range() {
+  const { status, catalogue, error, retry } = useCatalogue()
+  // Staff control the order through each product's sort order (admin).
+  const featured = catalogue?.products.slice(0, 4) ?? []
+  return (
+    <section className="container-page py-20 sm:py-28">
+      <div className="flex flex-wrap items-end justify-between gap-6">
+        <SectionHeading
+          eyebrow="Our range"
+          title={
+            <>
+              Shop the <span className="accent text-brand">kitchen</span>
+            </>
+          }
+        >
+          Sauce, beans and spicy oil for the classic plate, in the jar or by the litre.
+        </SectionHeading>
+        <Link
+          to="/shop"
+          className="group inline-flex items-center gap-2 text-base font-bold text-ink"
+        >
+          <span className="underline decoration-brand decoration-2 underline-offset-[6px]">
             View all products
-          </Link>
-        </div>
-        <div className="mt-8">
-          {status === 'loading' && <Spinner label="Loading products" />}
-          {status === 'error' && (
-            <p className="text-sm text-brand-deep">
-              {error}{' '}
-              <button type="button" className="underline" onClick={retry}>
-                Try again
-              </button>
-            </p>
-          )}
-          {status === 'ready' && (
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-              {featured.map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-
-      {/* Shop by need */}
-      <section className="bg-ink text-white">
-        <div className="container-page py-16 sm:py-20">
-          <h2 className="text-3xl font-semibold text-white sm:text-4xl">Shop by need</h2>
-          <div className="mt-10 grid gap-5 md:grid-cols-3">
-            {needs.map((need) => (
-              <Link
-                key={need.title}
-                to={need.to}
-                className="group flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-white/15 transition-colors hover:border-brand hover:bg-white/5"
-              >
-                <SiteImg
-                  image={need.image}
-                  sizes="(min-width: 1152px) 350px, (min-width: 768px) 31vw, 100vw"
-                  className="aspect-[4/3] w-full object-cover"
-                />
-                <div className="flex flex-1 flex-col p-6">
-                  <h3 className="text-xl font-semibold text-white">{need.title}</h3>
-                  <p className="mt-3 text-sm text-white/70">{need.body}</p>
-                  <span className="mt-auto pt-6 text-sm font-semibold text-brand-tint group-hover:underline">
-                    {need.cta} →
-                  </span>
-                </div>
-              </Link>
+          </span>
+          <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">
+            →
+          </span>
+        </Link>
+      </div>
+      <div className="mt-12 min-h-[24rem]">
+        {status === 'loading' && <Spinner label="Loading products" />}
+        {status === 'error' && (
+          <p className="text-sm text-brand-deep">
+            {error}{' '}
+            <button type="button" className="underline" onClick={retry}>
+              Try again
+            </button>
+          </p>
+        )}
+        {status === 'ready' && (
+          <div className="grid grid-cols-2 gap-x-4 gap-y-12 sm:gap-x-6 lg:grid-cols-4">
+            {featured.map((product) => (
+              <ProductCard key={product.id} product={product} />
             ))}
           </div>
-        </div>
-      </section>
+        )}
+      </div>
+    </section>
+  )
+}
 
-      {/* Serving */}
-      <section className="container-page py-16 sm:py-20">
-        <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.18em] text-brand uppercase">
-              How to serve
-            </p>
-            <h2 className="mt-2 text-3xl font-semibold sm:text-4xl">Hot and ready in minutes</h2>
-            <p className="mt-4 text-ink-muted">
-              Warm the sauce gently and serve it with beans, the classic Ewa Agoyin way.
-            </p>
-            {sauce?.preparation && (
-              <ol className="mt-8 space-y-4">
-                {[
-                  'Heat a pan and add palm oil or our Spicy Ewa Agoyin Oil.',
-                  'Reduce the heat to low and add the sauce.',
-                  'Stir and heat for about one minute, then serve.',
-                ].map((step, i) => (
-                  <li key={step} className="flex gap-4 rounded-2xl bg-cream p-5">
-                    <span className="font-display text-2xl font-semibold text-brand">{i + 1}</span>
-                    <span className="pt-1 text-ink-soft">{step}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </div>
-          <figure className="mx-auto w-full max-w-sm lg:mx-0 lg:justify-self-end">
-            <VideoPlayer video={siteVideos.preparationGuide} className="max-h-[80svh]" />
-            <figcaption className="mt-4 text-sm text-ink-muted">
-              <span className="font-semibold text-ink">Watch it made at home.</span> A food creator
-              cooks and mashes her beans, warms our ready-to-eat sauce in a pan with her choice of
-              protein, then serves it over the beans. One minute, with captions.{' '}
-              <Link to="/products/ewa-agoyin-sauce-800g" className="font-semibold underline">
-                Get the 800g jar
-              </Link>
-            </figcaption>
-          </figure>
+function Needs() {
+  const [first, ...rest] = needs
+  return (
+    <section className="bg-gold text-ink">
+      <div className="container-page py-20 sm:py-28">
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <h2 className="max-w-[14ch] text-headline">
+            Shop by <span className="accent">need</span>
+          </h2>
+          <p className="max-w-sm text-lg">
+            For the family table, a full store cupboard, or a whole event.
+          </p>
         </div>
+        <div className="mt-12 grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:grid-rows-2">
+          {first && (
+            <Link
+              to={first.to}
+              className="group relative flex min-h-[26rem] flex-col justify-end overflow-hidden rounded-[var(--radius-card)] bg-ink text-cream lg:row-span-2"
+            >
+              <SiteImg
+                image={first.image}
+                sizes="(min-width: 1344px) 700px, (min-width: 1024px) 54vw, 100vw"
+                className="absolute inset-0 size-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+              />
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-t from-ink via-ink/40 to-transparent"
+              />
+              <span className="relative p-7 sm:p-9">
+                <span className="block text-title font-bold text-cream">{first.title}</span>
+                <span className="mt-3 block max-w-md text-cream/85">{first.body}</span>
+                <span className="mt-6 inline-flex items-center gap-2 font-bold text-gold">
+                  {first.cta} <span aria-hidden="true">→</span>
+                </span>
+              </span>
+            </Link>
+          )}
+          {rest.map((need) => (
+            <Link
+              key={need.title}
+              to={need.to}
+              className="group grid overflow-hidden rounded-[var(--radius-card)] bg-cream sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]"
+            >
+              <SiteImg
+                image={need.image}
+                sizes="(min-width: 1024px) 280px, (min-width: 640px) 48vw, 100vw"
+                className="aspect-[4/3] size-full object-cover transition-transform duration-700 group-hover:scale-[1.04] sm:aspect-auto"
+              />
+              <span className="flex flex-col p-6 sm:p-7">
+                <span className="text-xl font-bold tracking-tight text-ink">{need.title}</span>
+                <span className="mt-2 text-[0.95rem] text-ink-muted">{need.body}</span>
+                <span className="mt-auto inline-flex items-center gap-2 pt-5 font-bold text-brand-deep">
+                  {need.cta} <span aria-hidden="true">→</span>
+                </span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
 
-        <div className="mt-16">
-          <h3 className="text-2xl font-semibold">From pot to plate</h3>
-          <ol className="mt-6 grid gap-6 sm:grid-cols-3">
-            {potToPlate.map((step, i) => (
-              <li key={step.image.base}>
-                <SiteImg
-                  image={step.image}
-                  sizes="(min-width: 1152px) 347px, (min-width: 640px) 31vw, 100vw"
-                  className="aspect-[4/3] w-full rounded-[var(--radius-card)] object-cover"
-                />
-                <p className="mt-3 flex gap-3 text-ink-soft">
-                  <span className="font-display text-xl font-semibold text-brand">{i + 1}</span>
-                  <span className="pt-0.5">{step.text}</span>
-                </p>
+function Story() {
+  return (
+    <section className="on-dark bg-cocoa text-cream">
+      <div className="container-page grid items-center gap-14 py-20 sm:py-28 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-20">
+        <div>
+          <p className="flex items-center gap-3 eyebrow text-cream">
+            <span aria-hidden="true" className="h-0.5 w-8 bg-current" />
+            Our story
+          </p>
+          <h2 className="mt-5 text-headline text-cream">A Lagos street-food classic</h2>
+          <blockquote className="mt-8 border-l-4 border-gold pl-6">
+            <p className="accent text-[clamp(1.6rem,3vw,2.5rem)] leading-[1.15] text-cream">
+              Soft, mashed beans with a spicy pepper sauce, often eaten early in the day with fresh
+              bread or fried plantain.
+            </p>
+          </blockquote>
+          <p className="mt-8 max-w-xl text-lg text-cream/85">
+            Our mission is to bring authentic African cuisine to your table, and to help preserve
+            the foods and culinary traditions behind it.
+          </p>
+          <ButtonLink to="/about" variant="light" size="lg" className="mt-9">
+            Read our story
+          </ButtonLink>
+        </div>
+        <div className="relative mx-auto w-full max-w-md lg:max-w-none">
+          <SiteImg
+            image={siteImages.aboutCraft}
+            sizes="(min-width: 1024px) 520px, 90vw"
+            className="aspect-[4/5] w-[82%] rounded-t-full rounded-b-[2rem] object-cover"
+          />
+          <SiteImg
+            image={siteImages.aboutCulture}
+            sizes="(min-width: 1024px) 300px, 50vw"
+            className="absolute right-0 -bottom-8 aspect-[3/2] w-[55%] rounded-[1.5rem] border-[6px] border-cocoa object-cover"
+          />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function Serving() {
+  return (
+    <section className="py-20 sm:py-28">
+      <div className="container-page grid items-center gap-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] lg:gap-20">
+        <div>
+          <SectionHeading
+            eyebrow="How to serve"
+            title={
+              <>
+                Hot and ready <span className="accent text-brand">in minutes</span>
+              </>
+            }
+          >
+            Warm the sauce gently and serve it with beans, the classic Ewa Agoyin way.
+          </SectionHeading>
+          <ol className="mt-10 space-y-3">
+            {steps.map((step, i) => (
+              <li
+                key={step}
+                className="flex items-center gap-5 rounded-[var(--radius-card)] bg-stone p-5 sm:p-6"
+              >
+                <span className="grid size-12 shrink-0 place-items-center rounded-full bg-brand text-xl font-extrabold text-cream">
+                  {i + 1}
+                </span>
+                <span className="text-lg text-ink">{step}</span>
               </li>
             ))}
           </ol>
         </div>
-      </section>
+        <figure className="on-dark relative mx-auto w-full max-w-[26rem] rounded-[2.5rem] bg-brand p-5 sm:p-7 lg:mx-0 lg:justify-self-end">
+          <VideoPlayer
+            video={siteVideos.preparationGuide}
+            className="max-h-[78svh] rounded-[1.75rem]"
+          />
+          <figcaption className="mt-5 text-[0.95rem] text-cream">
+            <span className="block text-lg font-bold">Watch it made at home.</span>A food creator
+            cooks and mashes her beans, warms our ready-to-eat sauce in a pan with her choice of
+            protein, then serves it over the beans. One minute, with captions.{' '}
+            <Link
+              to="/products/ewa-agoyin-sauce-800g"
+              className="font-bold underline underline-offset-4"
+            >
+              Get the 800g jar
+            </Link>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+  )
+}
 
-      {/* Reassurance */}
-      <section className="border-t border-stone bg-cream">
-        <div className="container-page grid gap-8 py-14 sm:grid-cols-3">
-          {[
-            {
-              title: 'Clear delivery fees',
-              body: 'Your delivery fee is shown at checkout before you pay. Delivery is charged separately from products.',
-            },
-            {
-              title: 'Secure payment',
-              body: 'Pay online through Paystack, or pay on delivery in Lagos. No account needed.',
-            },
-            {
-              title: 'Here to help',
-              body: 'Questions about an order or a large quantity? Get in touch and we will help.',
-            },
-          ].map((item) => (
-            <div key={item.title}>
-              <h3 className="text-lg font-semibold">{item.title}</h3>
-              <p className="mt-2 text-sm text-ink-muted">{item.body}</p>
-            </div>
+function PotToPlate() {
+  return (
+    <section className="bg-stone py-20 sm:py-28">
+      <div className="container-page">
+        <h2 className="text-headline">
+          From pot <span className="accent text-brand">to plate</span>
+        </h2>
+        <ol className="mt-14 grid gap-10 sm:grid-cols-3 sm:gap-6 lg:gap-10">
+          {potToPlate.map((step, i) => (
+            <li key={step.image.base} className={i === 1 ? 'sm:mt-16' : i === 2 ? 'sm:mt-8' : ''}>
+              <SiteImg
+                image={step.image}
+                sizes="(min-width: 1344px) 400px, (min-width: 640px) 31vw, 100vw"
+                className="aspect-[4/5] w-full rounded-[var(--radius-card)] object-cover"
+              />
+              <p className="mt-5 flex items-start gap-4">
+                <span className="text-5xl leading-none font-extrabold tracking-tighter text-brand">
+                  0{i + 1}
+                </span>
+                <span className="pt-1 text-lg text-ink">{step.text}</span>
+              </p>
+            </li>
           ))}
-        </div>
-      </section>
+        </ol>
+      </div>
+    </section>
+  )
+}
+
+function Promises() {
+  return (
+    <section className="on-dark bg-brand text-cream">
+      <div className="container-page grid gap-10 py-16 sm:grid-cols-3 sm:py-20">
+        {promises.map((item) => (
+          <div key={item.title}>
+            <Spark className="size-6 text-gold" />
+            <h3 className="mt-4 text-2xl text-cream">{item.title}</h3>
+            <p className="mt-2 text-cream">{item.body}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+export function HomePage() {
+  return (
+    <>
+      <Hero />
+      <Ticker items={brandFacts} />
+      <Range />
+      <Needs />
+      <Story />
+      <Serving />
+      <PotToPlate />
+      <Promises />
     </>
   )
 }

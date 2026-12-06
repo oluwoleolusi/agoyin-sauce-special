@@ -95,13 +95,13 @@ function Field({
 }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-sm font-semibold text-ink">
+      <label htmlFor={id} className="mb-2 block text-sm font-bold text-ink">
         {label}
       </label>
       {children}
-      {hint && !error && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
+      {hint && !error && <p className="mt-1.5 text-sm text-ink-muted">{hint}</p>}
       {error && (
-        <p id={`${id}-error`} className="mt-1 text-sm text-brand-deep">
+        <p id={`${id}-error`} className="mt-1.5 text-sm font-bold text-brand-deep">
           {error}
         </p>
       )}
@@ -110,7 +110,22 @@ function Field({
 }
 
 const inputClass =
-  'w-full rounded-xl border border-ink/15 bg-white px-4 py-3 text-base text-ink placeholder:text-ink-muted/60 focus:border-ink focus:ring-2 focus:ring-ink/25 focus:outline-none aria-[invalid=true]:border-brand'
+  'w-full rounded-2xl border-2 border-ink/15 bg-cream px-4 py-3.5 text-base text-ink transition-colors placeholder:text-ink-muted/70 hover:border-ink/35 focus:border-ink focus:ring-4 focus:ring-gold/40 focus:outline-none aria-[invalid=true]:border-brand'
+
+/** A numbered checkout section: white card, step number beside the legend. */
+const sectionClass = 'space-y-4 rounded-[2rem] bg-surface p-6 ring-1 ring-ink/10 sm:p-8'
+const legendClass =
+  'float-left mb-6 flex w-full items-center gap-3 text-title font-bold text-ink [&+*]:clear-both'
+function StepNumber({ n }: { n: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-lg font-extrabold text-cream"
+    >
+      {n}
+    </span>
+  )
+}
 
 export function CheckoutPage() {
   const cart = useCart()
@@ -212,8 +227,8 @@ export function CheckoutPage() {
   if (cart.lines.length === 0) {
     return (
       <>
-        <PageHeader title="Checkout" />
-        <div className="container-page py-14">
+        <PageHeader eyebrow="Checkout" title="Checkout" tone="stone" size="md" />
+        <div className="container-page py-16">
           <p className="text-ink-muted">Your cart is empty.</p>
           <ButtonLink to="/shop" className="mt-6">
             Shop products
@@ -222,7 +237,12 @@ export function CheckoutPage() {
       </>
     )
   }
-  if (status !== 'ready') return <Spinner label="Preparing checkout" />
+  if (status !== 'ready')
+    return (
+      <div className="container-page min-h-[60svh]">
+        <Spinner label="Preparing checkout" />
+      </div>
+    )
 
   const estimate = priceCart(cart.lines, catalogue.products)
   const areas = (deliveryOptions.data?.areas ?? []).filter((a) => a.state === form.state)
@@ -269,23 +289,26 @@ export function CheckoutPage() {
 
   return (
     <>
-      <PageHeader title="Checkout">
+      <PageHeader eyebrow="Secure checkout" title="Checkout" tone="stone" size="md">
         No account needed. We only ask for what we need to deliver your order.
       </PageHeader>
       <form
         noValidate
         onSubmit={(e) => void onSubmit(e)}
-        className="container-page grid gap-10 py-10 lg:grid-cols-[1fr_24rem]"
+        className="container-page grid gap-8 py-12 lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-12"
       >
-        <div className="space-y-10">
+        <div className="space-y-6">
           {!supabase && (
             <Notice tone="warning" title="Checkout is disabled in preview mode">
               The store backend is not connected yet, so orders cannot be placed.
             </Notice>
           )}
 
-          <fieldset className="space-y-4">
-            <legend className="font-display text-2xl font-semibold text-ink">Your details</legend>
+          <fieldset className={sectionClass}>
+            <legend className={legendClass}>
+              <StepNumber n={1} />
+              Your details
+            </legend>
             <Field id={id('name')} label="Full name" error={fieldErrors.name}>
               <input
                 id={id('name')}
@@ -338,8 +361,9 @@ export function CheckoutPage() {
             </Field>
           </fieldset>
 
-          <fieldset className="space-y-4">
-            <legend className="font-display text-2xl font-semibold text-ink">
+          <fieldset className={sectionClass}>
+            <legend className={legendClass}>
+              <StepNumber n={2} />
               Delivery address
             </legend>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -428,16 +452,16 @@ export function CheckoutPage() {
             )}
             {offeredMethods.length > 1 && (
               <fieldset className="space-y-2">
-                <legend className="text-sm font-semibold text-ink">Delivery method</legend>
+                <legend className="text-sm font-bold text-ink">Delivery method</legend>
                 {offeredMethods.map((m) => (
                   <label
                     key={m.method}
-                    className="flex cursor-pointer items-start gap-3 rounded-2xl border border-ink/15 p-4 has-[:checked]:border-ink"
+                    className="flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-ink/15 bg-cream p-4 transition-colors hover:border-ink/40 has-[:checked]:border-brand has-[:checked]:bg-brand-tint/60"
                   >
                     <input
                       type="radio"
                       name="delivery-method"
-                      className="mt-1 accent-brand"
+                      className="mt-1 size-5 accent-brand"
                       checked={form.deliveryMethod === m.method}
                       onChange={() => {
                         set('deliveryMethod', m.method)
@@ -502,13 +526,16 @@ export function CheckoutPage() {
             )}
           </fieldset>
 
-          <fieldset className="space-y-3">
-            <legend className="font-display text-2xl font-semibold text-ink">Payment</legend>
-            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-ink/15 p-4 has-[:checked]:border-ink">
+          <fieldset className={sectionClass}>
+            <legend className={legendClass}>
+              <StepNumber n={3} />
+              Payment
+            </legend>
+            <label className="flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-ink/15 bg-cream p-4 transition-colors hover:border-ink/40 has-[:checked]:border-brand has-[:checked]:bg-brand-tint/60">
               <input
                 type="radio"
                 name="payment"
-                className="mt-1 accent-brand"
+                className="mt-1 size-5 accent-brand"
                 checked={form.paymentMethod === 'paystack'}
                 onChange={() => {
                   set('paymentMethod', 'paystack')
@@ -522,12 +549,12 @@ export function CheckoutPage() {
               </span>
             </label>
             <label
-              className={`flex items-start gap-3 rounded-2xl border border-ink/15 p-4 has-[:checked]:border-ink ${podAvailable ? 'cursor-pointer' : 'opacity-60'}`}
+              className={`flex items-start gap-3 rounded-2xl border-2 border-ink/15 bg-cream p-4 transition-colors has-[:checked]:border-brand has-[:checked]:bg-brand-tint/60 ${podAvailable ? 'cursor-pointer' : 'opacity-60'}`}
             >
               <input
                 type="radio"
                 name="payment"
-                className="mt-1 accent-brand"
+                className="mt-1 size-5 accent-brand"
                 disabled={!podAvailable}
                 checked={form.paymentMethod === 'pay_on_delivery'}
                 onChange={() => {
@@ -546,10 +573,10 @@ export function CheckoutPage() {
             </label>
           </fieldset>
 
-          <label className="flex items-start gap-3 text-sm text-ink-soft">
+          <label className="flex items-start gap-3 px-2 text-[0.95rem] text-ink-soft">
             <input
               type="checkbox"
-              className="mt-0.5 accent-brand"
+              className="mt-1 size-5 shrink-0 accent-brand"
               checked={form.marketingOptIn}
               onChange={(e) => {
                 set('marketingOptIn', e.target.checked)
@@ -566,9 +593,9 @@ export function CheckoutPage() {
           </label>
         </div>
 
-        <aside className="h-fit space-y-4 rounded-[var(--radius-card)] bg-cream p-6 lg:sticky lg:top-28">
-          <h2 className="text-xl font-semibold">Order summary</h2>
-          <ul className="space-y-2 text-sm">
+        <aside className="h-fit space-y-5 rounded-[2rem] bg-stone p-6 sm:p-7 lg:sticky lg:top-28">
+          <h2 className="text-title">Order summary</h2>
+          <ul className="space-y-3 text-[0.95rem]">
             {(quote?.lines.length
               ? quote.lines.map((l) => ({
                   key: `${l.product_id}|${l.option_key}`,
@@ -603,7 +630,7 @@ export function CheckoutPage() {
               </li>
             ))}
           </ul>
-          <dl className="space-y-2 border-t border-sand pt-4 text-sm">
+          <dl className="space-y-2.5 border-t-2 border-ink pt-5 text-[0.95rem]">
             <div className="flex justify-between">
               <dt>Products</dt>
               <dd className="font-semibold text-ink">
@@ -631,15 +658,15 @@ export function CheckoutPage() {
                       : 'Enter your address'}
               </dd>
             </div>
-            <div className="flex justify-between border-t border-sand pt-3 text-base">
-              <dt className="font-semibold text-ink">Total</dt>
-              <dd className="font-bold text-ink">
+            <div className="flex items-baseline justify-between border-t border-ink/15 pt-4">
+              <dt className="text-lg font-bold text-ink">Total</dt>
+              <dd className="text-3xl font-extrabold tracking-tight text-ink tabular-nums">
                 {quote?.total_kobo != null ? formatNaira(quote.total_kobo) : '—'}
               </dd>
             </div>
           </dl>
           {(quote?.production ?? estimate.production) && (
-            <p className="text-xs text-ink-muted">
+            <p className="text-sm text-ink-muted">
               {leadTimeLabel(
                 quote?.production
                   ? {
@@ -650,7 +677,7 @@ export function CheckoutPage() {
               )}
             </p>
           )}
-          <p className="text-xs text-ink-muted">
+          <p className="text-sm text-ink-muted">
             We will confirm dispatch timing with you. Delivery dates are not guaranteed until
             confirmed. By placing an order you agree to our{' '}
             <Link to="/terms" className="underline">
@@ -682,7 +709,7 @@ export function CheckoutPage() {
                 : 'Place order'}
           </Button>
           {support && (
-            <p className="text-center text-xs text-ink-muted">
+            <p className="text-center text-sm text-ink-muted">
               Need help?{' '}
               <a
                 href={support}

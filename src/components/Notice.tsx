@@ -3,10 +3,17 @@ import type { ReactNode } from 'react'
 type Tone = 'info' | 'warning' | 'error' | 'success'
 
 const tones: Record<Tone, string> = {
-  info: 'border-sand bg-cream text-ink-soft',
-  warning: 'border-amber-300 bg-amber-50 text-warning',
-  error: 'border-brand/40 bg-brand-tint text-brand-deep',
-  success: 'border-green-300 bg-green-50 text-success',
+  info: 'border-ink/15 bg-stone/60 text-ink-soft',
+  warning: 'border-gold bg-gold/15 text-ink',
+  error: 'border-brand bg-brand-tint text-brand-deep',
+  success: 'border-success bg-green-50 text-success',
+}
+
+const marks: Record<Tone, string> = {
+  info: 'bg-ink-muted',
+  warning: 'bg-gold',
+  error: 'bg-brand',
+  success: 'bg-success',
 }
 
 export function Notice({
@@ -21,10 +28,13 @@ export function Notice({
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`rounded-2xl border px-4 py-3 text-sm ${tones[tone]}`}
+      className={`flex gap-3 rounded-2xl border-l-4 px-4 py-3.5 text-[0.95rem] ${tones[tone]}`}
     >
-      {title && <p className="font-semibold">{title}</p>}
-      {children && <div className={title ? 'mt-1' : ''}>{children}</div>}
+      <span aria-hidden="true" className={`mt-2 size-2 shrink-0 rounded-full ${marks[tone]}`} />
+      <div className="min-w-0 flex-1">
+        {title && <p className="font-bold">{title}</p>}
+        {children && <div className={title ? 'mt-1' : ''}>{children}</div>}
+      </div>
     </div>
   )
 }

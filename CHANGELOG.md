@@ -4,6 +4,29 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Phase 1b frontend redesign — 2026-12-06
+
+**The complete customer-facing redesign, delivered as one project. It awaits owner review; Phase 1b is not complete** (open inputs in PHASE_1B_REDESIGN_PLAN.md).
+
+- **Direction:** contemporary Nigerian food culture meets premium editorial design. Colour-field sections, photography-led layouts, a fact ticker, a gold sticker, leaf and arch image frames, a giant footer wordmark.
+- **Fonts:** Bricolage Grotesque and Instrument Serif, self-hosted (SIL OFL), replacing Fraunces and Manrope from Google Fonts (DECISIONS D5).
+- **Every customer page redesigned:**
+  - header, mobile menu and footer;
+  - Home, Shop, product pages;
+  - Cart, Checkout and Confirmation (presentation only);
+  - Account, About, Wholesale, Contact, Delivery, Returns, Privacy, Terms, 404.
+- **New:** the `/faq` page, restating published policy wording with links to the source. Serving shots are added as extra gallery images for the 800g sauce and the 3-jar bundle (after the product photo, never replacing it).
+- **Accessibility:**
+  - axe clean on 17 routes at 390 and 1440 px;
+  - keyboard-tested mobile menu;
+  - gold focus rings on dark grounds;
+  - reduced motion stops the ticker.
+- **Performance:**
+  - the routes beyond the shopping path load on demand;
+  - React and Supabase are in their own chunks;
+  - long cache headers for fonts, images and videos.
+- **Unchanged:** data, pricing, cart calculations, checkout, Paystack, Pay on Delivery, delivery pricing and eligibility, orders, auth, admin and Edge Functions.
+
 ### Phase 1b checkpoint: asset preparation and initial asset integration — 2026-12-05/06
 
 **Intermediate checkpoint. Phase 1b is not complete:** the frontend redesign is still ahead. This records the approved assets and their first placement in the existing pages.

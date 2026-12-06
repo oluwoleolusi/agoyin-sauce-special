@@ -21,7 +21,7 @@ export function QuantityStepper({
   const unit = product.unitLabel === 'litre' ? 'litres' : ''
   const atMin = value <= product.minQuantity
   const atMax = product.maxQuantity !== null && value >= product.maxQuantity
-  const size = compact ? 'size-8' : 'size-11'
+  const size = compact ? 'size-9' : 'size-12'
 
   const commit = (raw: string) => {
     setDraft(null)
@@ -31,17 +31,14 @@ export function QuantityStepper({
 
   return (
     <div>
-      <label
-        htmlFor={id}
-        className={compact ? 'sr-only' : 'mb-1.5 block text-sm font-semibold text-ink'}
-      >
+      <label htmlFor={id} className={compact ? 'sr-only' : 'mb-2 block text-sm font-bold text-ink'}>
         {label}
         {unit ? ` (${unit})` : ''}
       </label>
-      <div className="inline-flex items-center rounded-full border border-ink/15 bg-white">
+      <div className="inline-flex items-center rounded-full border-2 border-ink/80 bg-cream">
         <button
           type="button"
-          className={`${size} rounded-full text-lg font-semibold text-ink hover:bg-stone disabled:opacity-30`}
+          className={`${size} rounded-full text-xl font-bold text-ink transition-colors hover:bg-ink hover:text-cream disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-ink`}
           onClick={() => {
             onChange(normaliseQuantity(product, value - product.quantityStep))
           }}
@@ -67,11 +64,11 @@ export function QuantityStepper({
           onKeyDown={(e) => {
             if (e.key === 'Enter') commit(e.currentTarget.value)
           }}
-          className={`${compact ? 'w-10 text-sm' : 'w-14 text-base'} [appearance:textfield] border-0 bg-transparent text-center font-semibold text-ink focus:rounded-md focus:ring-2 focus:ring-ink/40 focus:outline-none [&::-webkit-inner-spin-button]:appearance-none`}
+          className={`${compact ? 'w-10 text-base' : 'w-14 text-lg'} [appearance:textfield] border-0 bg-transparent text-center font-extrabold text-ink tabular-nums focus:rounded-md focus:ring-2 focus:ring-brand focus:outline-none [&::-webkit-inner-spin-button]:appearance-none`}
         />
         <button
           type="button"
-          className={`${size} rounded-full text-lg font-semibold text-ink hover:bg-stone disabled:opacity-30`}
+          className={`${size} rounded-full text-xl font-bold text-ink transition-colors hover:bg-ink hover:text-cream disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-ink`}
           onClick={() => {
             onChange(normaliseQuantity(product, value + product.quantityStep))
           }}

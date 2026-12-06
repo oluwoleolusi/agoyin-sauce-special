@@ -200,7 +200,8 @@ describe('storefront (preview mode, no backend configured)', () => {
     const hero = document.querySelector('img[fetchpriority="high"]')
     expect(hero?.getAttribute('src')).toBe('/images/home-hero-ewa-agoyin-mobile-800.webp')
     expect(document.querySelector('picture source[media="(min-width: 1024px)"]')).not.toBeNull()
-    expect(screen.getByText('Ready in about a minute')).toBeDefined()
+    // The approved fact appears on the hero sticker and in the facts ticker.
+    expect(screen.getAllByText('Ready in about a minute').length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: /^Play video: making Ewa Agoyin/ })).toBeDefined()
     expect(document.querySelector('video')).toBeNull()
     expect(
@@ -239,6 +240,40 @@ describe('storefront (preview mode, no backend configured)', () => {
     cleanup()
     renderAt('/wholesale')
     expect(await screen.findByAltText(/catering counter/)).toBeDefined()
+  })
+
+  it('opens and closes the mobile menu from the keyboard', async () => {
+    renderAt('/')
+    const toggle = await screen.findByRole('button', { name: 'Open menu' })
+    fireEvent.click(toggle)
+    const panel = document.getElementById('mobile-nav')
+    expect(panel).not.toBeNull()
+    // Focus moves into the menu, and the page behind it does not scroll.
+    expect(panel?.contains(document.activeElement)).toBe(true)
+    expect(document.body.style.overflow).toBe('hidden')
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(document.getElementById('mobile-nav')).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open menu' }))
+    expect(document.body.style.overflow).toBe('')
+  })
+
+  it('publishes the FAQ from approved policy wording, linked from the footer', async () => {
+    renderAt('/faq')
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveProperty(
+      'textContent',
+      'Questions, answered',
+    )
+    for (const topic of [
+      'Ordering',
+      'Delivery',
+      'Payment',
+      'Cancellations & returns',
+      'Products',
+    ]) {
+      expect(screen.getByRole('heading', { level: 2, name: topic })).toBeDefined()
+    }
+    expect(screen.getByText(/Pay on Delivery is not available for any order/)).toBeDefined()
+    expect(screen.getAllByRole('link', { name: 'FAQ' }).length).toBeGreaterThan(0)
   })
 
   it('renders the not-found page for unknown routes', async () => {
