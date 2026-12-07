@@ -4,6 +4,14 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Offline sales and stock thresholds — 2026-12-12
+
+- **Offline sales:** new Admin → Sales → Offline sales. Record a sale made outside the website with several products, actual selling prices, channel, payment method and status, optional customer and note, and the real sale date (past dates allowed). Stock is deducted through the same ledger, lock and availability rule as online orders, in one transaction; bundles take their items and Kitchen Power takes none. Each sale has an `OFS-` reference, who recorded it and when. Returns (restocked or written off, with refund), detail corrections and voids are recorded with reasons; nothing is deleted.
+- **Stock thresholds:** "Low at" and "Restock up to" per product and place on the Inventory page, with a status column (healthy, low, out of stock). The Dashboard shows a short **Stock alerts** list with available stock, threshold and suggested restock. Physical (on hand) and available (minus held for orders) stock are shown separately; thresholds use available.
+- **Fix:** typing in a confirmation dialog's note field (e.g. Orders → Start preparing) no longer moves focus to Cancel.
+- **Database:** migration `20261212140000_offline_sales_stock_thresholds` (**not applied** to any hosted project).
+- **Tests:** offline sales, returns, voids, corrections, thresholds and access (26); offline sale form (4); confirm dialog (5).
+
 ### Phase 2 closure — 2026-12-11
 
 - **Affiliate levels:** qualifying sales (completed, fully paid product sales credited to the affiliate; no delivery, self-purchases, cancelled or refunded orders) and automatic promotion at ₦120,000 and ₦360,000, built and **switched off**. Refunds never demote. Super admins can change a level with a reason; changes are recorded in the level history and audit log. Affiliates see their level and progress on their dashboard; admins see sales and history on the Affiliates page. Two new locked settings.

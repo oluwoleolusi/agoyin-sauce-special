@@ -9,6 +9,7 @@ import { buttonClasses } from '../../components/buttonClasses'
 import { formatLagosDateTime } from '../../lib/dates'
 import { callRpc, requireSupabase, rowsOf } from '../../lib/supabase'
 import { AdminField, AdminTitle, DataTable, Select, TextInput } from './admin-ui'
+import { STOCK_STATE_LABELS, loadStockStatus, needsRestock } from './stock-status'
 
 interface Level {
   product_id: string
@@ -76,6 +77,8 @@ const REASON_LABELS: Record<string, string> = {
   manual_adjustment: 'Other adjustment',
   order_commit: 'Sent out with an order',
   order_cancel_return: 'Returned from a cancelled order',
+  offline_sale: 'Offline sale',
+  offline_sale_return: 'Returned or voided offline sale',
 }
 const ADD_REASONS = ['restock', 'opening_balance', 'correction', 'manual_adjustment'] as const
 const REMOVE_REASONS = ['damage', 'correction', 'manual_adjustment'] as const
@@ -94,15 +97,52 @@ interface Movement {
 export function AdminInventory() {
   const data = useAsync(async () => {
     const c = requireSupabase()
-    const [levels, locations, movements] = await Promise.all([
+    const [levels, locations, movements, statuses] = await Promise.all([
       rowsOf<Level>(c.from('inventory_levels').select('*').order('sku')),
       rowsOf<{ id: string; name: string }>(c.from('inventory_locations').select('id, name')),
       rowsOf<Movement>(
         c.from('inventory_movements').select('*').order('id', { ascending: false }).limit(15),
       ),
+      loadStockStatus(),
     ])
-    return { levels, locations, movements }
+    return { levels, locations, movements, statuses }
   }, [])
+  const [thTarget, setThTarget] = useState('')
+  const [thLow, setThLow] = useState('')
+  const [thTo, setThTo] = useState('')
+  const [thMessage, setThMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const statusOf = (productId: string, locationId: string) =>
+    data.data?.statuses.find((s) => s.product_id === productId && s.location_id === locationId)
+
+  async function saveThreshold(clear: boolean) {
+    const [productId = '', locationId = ''] = thTarget.split('|')
+    const whole = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN)
+    const low = whole(thLow)
+    const to = whole(thTo)
+    if (!productId) {
+      setThMessage({ ok: false, text: 'Choose the product and place.' })
+      return
+    }
+    if (!clear && !(low >= 0 && to > low)) {
+      setThMessage({
+        ok: false,
+        text: 'Enter whole numbers, with “restock up to” higher than “low at”.',
+      })
+      return
+    }
+    const { error } = await requireSupabase().rpc('admin_set_stock_threshold', {
+      p_product_id: productId,
+      p_location_id: locationId,
+      p_low_stock_level: clear ? null : low,
+      p_restock_to_level: clear ? null : to,
+    })
+    if (error) {
+      setThMessage({ ok: false, text: `Not saved: ${error.message}` })
+      return
+    }
+    setThMessage({ ok: true, text: clear ? 'Threshold removed.' : 'Threshold saved.' })
+    data.reload()
+  }
   const [target, setTarget] = useState('')
   const [direction, setDirection] = useState<'add' | 'remove'>('add')
   const [qty, setQty] = useState('')
@@ -226,6 +266,26 @@ export function AdminInventory() {
                 },
               },
               {
+                header: 'Status',
+                cell: (l) => {
+                  const s = statusOf(l.product_id, l.location_id)
+                  if (!s) return '—'
+                  return (
+                    <>
+                      <span className={needsRestock(s) ? 'font-semibold text-brand-deep' : ''}>
+                        {STOCK_STATE_LABELS[s.stock_state]}
+                      </span>
+                      {s.low_stock_level !== null && (
+                        <span className="block text-xs text-ink-muted">
+                          Low at {s.low_stock_level} · restock to {s.restock_to_level}
+                          {s.recommended_restock ? ` · order ${String(s.recommended_restock)}` : ''}
+                        </span>
+                      )}
+                    </>
+                  )
+                },
+              },
+              {
                 header: 'Change',
                 align: 'right',
                 cell: (l) => (
@@ -257,8 +317,9 @@ export function AdminInventory() {
                 Record stock adjustment
               </h2>
               <p className="text-sm text-ink-muted">
-                Use this when stock arrives, is counted, or is damaged. Orders adjust stock on their
-                own. Every adjustment is kept; to fix a mistake, record another one.
+                Use this when stock arrives, is counted, or is damaged. Online orders and offline
+                sales adjust stock on their own. Every adjustment is kept; to fix a mistake, record
+                another one.
               </p>
             </div>
             <form
@@ -368,6 +429,97 @@ export function AdminInventory() {
                     className={`text-sm font-semibold ${message.ok ? 'text-success' : 'text-brand-deep'}`}
                   >
                     {message.text}
+                  </span>
+                )}
+              </div>
+            </form>
+          </section>
+
+          <section
+            id="thresholds"
+            aria-labelledby="thresholds-title"
+            className="scroll-mt-20 space-y-4 rounded-2xl bg-surface p-5 ring-1 ring-ink/10 sm:p-6"
+          >
+            <div>
+              <h2 id="thresholds-title" className="text-lg font-bold text-ink">
+                Low-stock thresholds
+              </h2>
+              <p className="text-sm text-ink-muted">
+                A product is low when its <em>available</em> stock (on hand minus held for orders)
+                falls to the “low at” number. The suggested order brings it back up to “restock up
+                to”. Set per place. Bundles and made-to-order products such as Kitchen Power have no
+                stock threshold.
+              </p>
+            </div>
+            <form
+              className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_8rem_8rem]"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void saveThreshold(false)
+              }}
+            >
+              <AdminField label="Product and place">
+                <Select
+                  value={thTarget}
+                  onChange={(e) => {
+                    const [p, l] = e.target.value.split('|')
+                    const s = statusOf(p ?? '', l ?? '')
+                    setThTarget(e.target.value)
+                    setThLow(s?.low_stock_level?.toString() ?? '')
+                    setThTo(s?.restock_to_level?.toString() ?? '')
+                    setThMessage(null)
+                  }}
+                >
+                  <option value="">Choose…</option>
+                  {data.data.statuses.map((s) => (
+                    <option
+                      key={`${s.product_id}${s.location_id}`}
+                      value={`${s.product_id}|${s.location_id}`}
+                    >
+                      {s.product_name} — {s.location_name}
+                    </option>
+                  ))}
+                </Select>
+              </AdminField>
+              <AdminField label="Low at">
+                <TextInput
+                  inputMode="numeric"
+                  value={thLow}
+                  onChange={(e) => {
+                    setThLow(e.target.value)
+                    setThMessage(null)
+                  }}
+                />
+              </AdminField>
+              <AdminField label="Restock up to">
+                <TextInput
+                  inputMode="numeric"
+                  value={thTo}
+                  onChange={(e) => {
+                    setThTo(e.target.value)
+                    setThMessage(null)
+                  }}
+                />
+              </AdminField>
+              <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+                <Button type="submit">Save threshold</Button>
+                {statusOf(thTarget.split('|')[0] ?? '', thTarget.split('|')[1] ?? '')
+                  ?.low_stock_level != null && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      void saveThreshold(true)
+                    }}
+                  >
+                    Remove threshold
+                  </Button>
+                )}
+                {thMessage && (
+                  <span
+                    role={thMessage.ok ? 'status' : 'alert'}
+                    className={`text-sm font-semibold ${thMessage.ok ? 'text-success' : 'text-brand-deep'}`}
+                  >
+                    {thMessage.text}
                   </span>
                 )}
               </div>

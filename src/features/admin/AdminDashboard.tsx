@@ -5,7 +5,8 @@ import { formatNaira } from '../../lib/money'
 import { callRpc, requireSupabase } from '../../lib/supabase'
 import { useAuth } from '../auth/auth-context'
 import type { OrderStatus } from '../orders/status'
-import { AdminSection, AdminTitle } from './admin-ui'
+import { AdminSection, AdminTitle, DataTable } from './admin-ui'
+import { STOCK_STATE_LABELS, loadStockStatus, needsRestock } from './stock-status'
 import { describeEvent, type AuditEvent } from './audit-format'
 
 async function countOrders(statuses: OrderStatus[] | null, attention = false): Promise<number> {
@@ -84,6 +85,77 @@ function CatalogueTiles() {
           hint="Listed in the shop but cannot be bought"
         />
       </div>
+    </AdminSection>
+  )
+}
+
+/** Only what needs restocking: out of stock first, then low. */
+function StockAlerts({ canManage }: { canManage: boolean }) {
+  const status = useAsync(loadStockStatus, [])
+  const alerts = status.data?.filter(needsRestock) ?? []
+  const unset = status.data?.filter((s) => s.stock_state === 'no_threshold').length ?? 0
+  return (
+    <AdminSection
+      title="Stock alerts"
+      description="Available stock (on hand minus held for orders) against each product’s threshold."
+      action={
+        canManage && (
+          <Link
+            to="/admin/inventory"
+            className="text-sm font-semibold underline underline-offset-4"
+          >
+            Manage stock and thresholds
+          </Link>
+        )
+      }
+    >
+      {status.status === 'loading' && <p className="text-sm text-ink-muted">Loading…</p>}
+      {status.status === 'error' && (
+        <p className="text-sm text-brand-deep">Stock alerts are unavailable right now.</p>
+      )}
+      {status.status === 'ready' && alerts.length === 0 && (
+        <p className="rounded-xl bg-surface p-4 text-sm text-ink-muted ring-1 ring-ink/10">
+          Nothing is low or out of stock.
+          {unset > 0 &&
+            ` ${String(unset)} product ${unset === 1 ? 'place has' : 'places have'} no threshold yet.`}
+        </p>
+      )}
+      {alerts.length > 0 && (
+        <DataTable
+          label="Stock alerts"
+          rows={alerts}
+          rowKey={(s) => s.product_id + s.location_id}
+          columns={[
+            {
+              header: 'Product',
+              primary: true,
+              cell: (s) => (
+                <>
+                  {s.product_name}
+                  <span className="block text-xs font-normal text-ink-muted">
+                    {s.location_name}
+                  </span>
+                </>
+              ),
+            },
+            {
+              header: 'Status',
+              cell: (s) => (
+                <span className="font-semibold text-brand-deep">
+                  {STOCK_STATE_LABELS[s.stock_state]}
+                </span>
+              ),
+            },
+            { header: 'Available', align: 'right', cell: (s) => s.available },
+            { header: 'Low at', align: 'right', cell: (s) => s.low_stock_level ?? '—' },
+            {
+              header: 'Suggested restock',
+              align: 'right',
+              cell: (s) => s.recommended_restock ?? 'Set a threshold',
+            },
+          ]}
+        />
+      )}
     </AdminSection>
   )
 }
@@ -188,6 +260,9 @@ export function AdminDashboard() {
         Dashboard
       </AdminTitle>
       {auth.hasRole('order_operator') && <OrderTiles />}
+      {(auth.hasRole('catalogue_manager') || auth.hasRole('order_operator')) && (
+        <StockAlerts canManage={auth.hasRole('catalogue_manager')} />
+      )}
       {auth.hasRole('catalogue_manager') && <CatalogueTiles />}
       {auth.hasRole('finance_operator') && <GrowthTiles superAdmin={auth.hasRole('super_admin')} />}
       {auth.hasRole('finance_operator') && <RecentActivity />}

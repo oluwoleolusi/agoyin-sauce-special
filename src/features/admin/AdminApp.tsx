@@ -9,6 +9,7 @@ import { AdminDashboard } from './AdminDashboard'
 import { AdminDelivery } from './AdminDelivery'
 import { AdminInventory } from './AdminInventory'
 import { AdminLayout } from './AdminLayout'
+import { AdminOfflineSaleDetail, AdminOfflineSaleNew, AdminOfflineSales } from './AdminOfflineSales'
 import { AdminOrderDetail, AdminOrders } from './AdminOrders'
 import { AdminPod } from './AdminPod'
 import { AdminProductEdit } from './AdminProductEdit'
@@ -45,6 +46,15 @@ export default function AdminApp() {
         <Route index element={<AdminDashboard />} />
         <Route path="orders" element={guarded('order_operator', <AdminOrders />)} />
         <Route path="orders/:orderId" element={guarded('order_operator', <AdminOrderDetail />)} />
+        <Route path="offline-sales" element={guarded('order_operator', <AdminOfflineSales />)} />
+        <Route
+          path="offline-sales/new"
+          element={guarded('order_operator', <AdminOfflineSaleNew />)}
+        />
+        <Route
+          path="offline-sales/:saleId"
+          element={guarded('order_operator', <AdminOfflineSaleDetail />)}
+        />
         <Route path="products" element={guarded('catalogue_manager', <AdminProducts />)} />
         <Route
           path="products/:productId"

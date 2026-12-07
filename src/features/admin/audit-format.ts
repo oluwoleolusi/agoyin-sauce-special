@@ -25,6 +25,8 @@ const ENTITY_LABELS: Record<string, string> = {
   product_categories: 'Product category',
   bundle_components: 'Bundle contents',
   inventory_movements: 'Stock',
+  inventory_thresholds: 'Stock threshold',
+  offline_sales: 'Offline sale',
   delivery_zones: 'Delivery zone',
   delivery_services: 'Delivery service',
   delivery_destinations: 'Delivery destination',
@@ -42,7 +44,7 @@ const ENTITY_LABELS: Record<string, string> = {
 
 /** Filter categories → the entity types they cover. */
 export const AUDIT_CATEGORIES: { value: string; label: string; types: string[] }[] = [
-  { value: 'orders', label: 'Orders and payments', types: ['orders'] },
+  { value: 'orders', label: 'Orders and payments', types: ['orders', 'offline_sales'] },
   {
     value: 'catalogue',
     label: 'Catalogue and stock',
@@ -54,6 +56,7 @@ export const AUDIT_CATEGORIES: { value: string; label: string; types: string[] }
       'product_categories',
       'bundle_components',
       'inventory_movements',
+      'inventory_thresholds',
     ],
   },
   {
@@ -87,9 +90,14 @@ const ACTION_TEXT: Record<string, string> = {
   affiliate_rejected: 'Affiliate application rejected',
   affiliate_status_change: 'Affiliate status changed',
   commission_adjustment: 'Commission adjustment recorded',
+  offline_sale_corrected: 'Offline sale corrected',
+  offline_sale_recorded: 'Offline sale recorded',
+  offline_sale_return: 'Offline sale return recorded',
+  offline_sale_voided: 'Offline sale voided',
   order_status_change: 'Order status changed',
   pod_collection: 'Pay on Delivery collection recorded',
   stock_adjustment: 'Stock adjusted',
+  stock_threshold_set: 'Stock threshold changed',
   withdrawal_paid: 'Withdrawal payout recorded',
 }
 
@@ -103,6 +111,7 @@ export function humanise(key: string): string {
 function subject(e: AuditEvent): string | null {
   const d = e.after ?? e.before
   if (!d) return null
+  if (e.entity_type === 'offline_sales' && typeof d.reference === 'string') return d.reference
   const pick = ['name', 'order_number', 'code', 'label', 'state_name', 'area', 'role', 'key']
   for (const k of pick) {
     const v = d[k]
