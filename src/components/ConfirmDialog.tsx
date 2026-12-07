@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, type ReactNode } from 'react'
 import { Button } from './Button'
 
 /**
  * Modal confirmation for consequential changes. Escape or the backdrop
- * cancels; focus starts on Cancel and returns to the page afterwards.
+ * cancels; focus starts on the first field (or Cancel when there is none),
+ * Tab stays inside, and focus returns to the opener afterwards.
  */
 export function ConfirmDialog({
   open,
@@ -22,24 +23,42 @@ export function ConfirmDialog({
 }) {
   const id = useId()
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  // Callers pass inline handlers; reading the latest one here keeps the effect
+  // below tied to `open` only, so re-renders (e.g. typing a note) never re-run it.
+  const cancel = useEffectEvent(() => {
+    onCancel()
+  })
   useEffect(() => {
     if (!open) return
     const previous = document.activeElement as HTMLElement | null
-    cancelRef.current?.focus()
+    const dialog = dialogRef.current
+    ;(dialog?.querySelector<HTMLElement>('input, textarea, select') ?? cancelRef.current)?.focus()
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel()
+      if (e.key === 'Escape') cancel()
+      if (e.key !== 'Tab' || !dialog) return
+      const items = dialog.querySelectorAll<HTMLElement>(
+        'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      )
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (e.shiftKey ? document.activeElement === first : document.activeElement === last) {
+        e.preventDefault()
+        ;(e.shiftKey ? last : first)?.focus()
+      }
     }
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('keydown', onKey)
       previous?.focus()
     }
-  }, [open, onCancel])
+  }, [open])
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center">
       <div aria-hidden="true" className="absolute inset-0 bg-ink/50" onClick={onCancel} />
       <div
+        ref={dialogRef}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={`${id}-t`}
