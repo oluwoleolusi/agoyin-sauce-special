@@ -28,7 +28,7 @@ export const business = {
 } as const
 
 /**
- * Owner-confirmed delivery policy, shown as general guidance on product pages.
+ * Owner-confirmed delivery policy, shown as general guidance on the FAQ and Delivery pages.
  * Checkout shows the fee and timing for the customer's actual destination,
  * from the delivery zones in the database.
  */

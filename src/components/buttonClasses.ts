@@ -1,9 +1,19 @@
 /**
  * primary: tomato red, the main action. dark: charcoal. secondary: outlined on
- * light grounds. light / outline-light: for charcoal, red and cocoa grounds.
+ * light grounds. outline-brand: a quieter tomato outline for navigation actions
+ * ("View all products"). light / outline-light / outline-gold: for charcoal, red
+ * and cocoa grounds.
  */
 export type Variant =
-  'primary' | 'dark' | 'secondary' | 'light' | 'outline-light' | 'ghost' | 'danger'
+  | 'primary'
+  | 'dark'
+  | 'secondary'
+  | 'outline-brand'
+  | 'light'
+  | 'outline-light'
+  | 'outline-gold'
+  | 'ghost'
+  | 'danger'
 export type Size = 'md' | 'lg' | 'sm'
 
 const base =
@@ -13,7 +23,11 @@ const variants: Record<Variant, string> = {
   primary: 'bg-brand text-white hover:bg-brand-deep',
   dark: 'bg-ink text-cream hover:bg-brand',
   secondary: 'border-2 border-ink/80 text-ink hover:border-ink hover:bg-ink hover:text-cream',
+  'outline-brand':
+    'border-2 border-brand/70 text-brand-deep hover:border-brand hover:bg-brand hover:text-white',
   light: 'bg-cream text-ink hover:bg-gold',
+  'outline-gold':
+    'border-2 border-gold/80 text-cream hover:border-gold hover:bg-gold hover:text-ink',
   'outline-light':
     'border-2 border-cream/70 text-cream hover:border-cream hover:bg-cream hover:text-ink',
   ghost: 'text-ink hover:bg-stone',

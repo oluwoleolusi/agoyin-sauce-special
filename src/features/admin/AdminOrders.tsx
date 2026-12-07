@@ -1,19 +1,18 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { Button } from '../../components/Button'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Notice } from '../../components/Notice'
 import { Spinner } from '../../components/Spinner'
 import { useAsync } from '../../hooks/useAsync'
 import { formatLagosDateTime } from '../../lib/dates'
 import { formatNaira } from '../../lib/money'
 import { requireSupabase } from '../../lib/supabase'
-import {
-  ORDER_STATUS_LABELS,
-  ORDER_STATUSES,
-  STAFF_TRANSITIONS,
-  type OrderStatus,
-} from '../orders/status'
-import { AdminField, AdminTitle, Select, TextInput } from './admin-ui'
+import { ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus } from '../orders/status'
+import { NEEDS_REASON, orderActions, type Action } from './order-actions'
+import { stateLabel } from '../checkout/nigerian-states'
+import { StatusBadge, type BadgeTone } from '../../components/StatusBadge'
+import { AdminField, AdminTitle, DataTable, Select, TextInput } from './admin-ui'
 
 interface OrderRow {
   id: string
@@ -44,9 +43,18 @@ interface OrderRow {
   created_at: string
 }
 
+function statusTone(status: OrderStatus): BadgeTone {
+  if (status === 'cancelled' || status === 'refunded') return 'danger'
+  if (status === 'completed') return 'success'
+  if (status === 'pending_payment') return 'warning'
+  return 'info'
+}
+
 export function AdminOrders() {
   const [status, setStatus] = useState<OrderStatus | ''>('')
   const [attentionOnly, setAttentionOnly] = useState(false)
+  const [search, setSearch] = useState('')
+  const [term, setTerm] = useState('')
   const orders = useAsync(async () => {
     let query = requireSupabase()
       .from('orders')
@@ -57,15 +65,47 @@ export function AdminOrders() {
       .limit(100)
     if (status) query = query.eq('status', status)
     if (attentionOnly) query = query.not('needs_attention', 'is', null)
+    // Characters with meaning in PostgREST filters are dropped from the search.
+    const t = term.replace(/[^\p{L}\p{N}@+ -]/gu, '').trim()
+    if (t)
+      query = query.or(
+        `order_number.ilike.*${t}*,contact_name.ilike.*${t}*,phone_e164.ilike.*${t}*,email.ilike.*${t}*`,
+      )
     const { data, error } = await query
     if (error) throw error
     return data as OrderRow[]
-  }, [status, attentionOnly])
+  }, [status, attentionOnly, term])
 
   return (
     <div>
-      <AdminTitle>Orders</AdminTitle>
+      <AdminTitle description="Find an order, open it to see everything about it and take the next step. Newest first.">
+        Orders
+      </AdminTitle>
       <div className="mb-4 flex flex-wrap items-end gap-4">
+        <form
+          role="search"
+          className="flex w-full items-end gap-2 sm:w-auto"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setTerm(search)
+          }}
+        >
+          <AdminField label="Find an order">
+            <TextInput
+              type="search"
+              placeholder="Order number, name, phone or email"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                if (!e.target.value) setTerm('')
+              }}
+              className="sm:w-72"
+            />
+          </AdminField>
+          <Button type="submit" size="sm" variant="secondary">
+            Search
+          </Button>
+        </form>
         <AdminField label="Status">
           <Select
             value={status}
@@ -96,52 +136,64 @@ export function AdminOrders() {
       {orders.status === 'loading' && <Spinner />}
       {orders.status === 'error' && <Notice tone="error">{orders.error}</Notice>}
       {orders.data && (
-        <div className="overflow-x-auto rounded-xl border border-stone bg-white">
-          <table className="w-full text-sm">
-            <thead className="bg-cream text-left text-xs text-ink-muted uppercase">
-              <tr>
-                <th className="p-3">Order</th>
-                <th className="p-3">Customer</th>
-                <th className="p-3">Status</th>
-                <th className="p-3">Payment</th>
-                <th className="p-3 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone">
-              {orders.data.map((o) => (
-                <tr key={o.id} className="hover:bg-cream/60">
-                  <td className="p-3">
-                    <Link to={`/admin/orders/${o.id}`} className="font-semibold text-ink underline">
-                      {o.order_number}
-                    </Link>
-                    <span className="block text-xs text-ink-muted">
-                      {formatLagosDateTime(o.created_at)}
-                    </span>
-                  </td>
-                  <td className="p-3">
-                    {o.contact_name}
-                    <span className="block text-xs text-ink-muted">
-                      {o.phone_e164} · {o.state}
-                    </span>
-                  </td>
-                  <td className="p-3">
+        <DataTable
+          label="Orders"
+          rows={orders.data}
+          rowKey={(o) => o.id}
+          empty="No orders match these filters."
+          columns={[
+            {
+              header: 'Order',
+              primary: true,
+              cell: (o) => (
+                <>
+                  <Link to={`/admin/orders/${o.id}`} className="font-semibold text-ink underline">
+                    {o.order_number}
+                  </Link>
+                  <span className="block text-xs font-normal text-ink-muted">
+                    {formatLagosDateTime(o.created_at)}
+                  </span>
+                </>
+              ),
+            },
+            {
+              header: 'Customer',
+              cell: (o) => (
+                <>
+                  {o.contact_name}
+                  <span className="block text-xs text-ink-muted">
+                    {o.phone_e164} · {stateLabel(o.state)}
+                  </span>
+                </>
+              ),
+            },
+            {
+              header: 'Status',
+              cell: (o) => (
+                <>
+                  <StatusBadge tone={statusTone(o.status)}>
                     {ORDER_STATUS_LABELS[o.status]}
-                    {o.needs_attention && (
-                      <span className="mt-1 block rounded bg-brand-tint px-1.5 text-xs text-brand-deep">
-                        {o.needs_attention}
-                      </span>
-                    )}
-                  </td>
-                  <td className="p-3">
-                    {o.payment_method === 'paystack' ? 'Paystack' : 'POD'} · {o.payment_status}
-                  </td>
-                  <td className="p-3 text-right font-semibold">{formatNaira(o.total_kobo)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {orders.data.length === 0 && <p className="p-4 text-ink-muted">No orders found.</p>}
-        </div>
+                  </StatusBadge>
+                  {o.needs_attention && (
+                    <span className="mt-1 block text-xs font-semibold text-brand-deep">
+                      Needs attention: {o.needs_attention}
+                    </span>
+                  )}
+                </>
+              ),
+            },
+            {
+              header: 'Payment',
+              cell: (o) =>
+                `${o.payment_method === 'paystack' ? 'Online' : 'Pay on Delivery'} · ${PAYMENT_LABELS[o.payment_status] ?? o.payment_status}`,
+            },
+            {
+              header: 'Total',
+              align: 'right',
+              cell: (o) => <span className="font-semibold">{formatNaira(o.total_kobo)}</span>,
+            },
+          ]}
+        />
       )}
     </div>
   )
@@ -184,10 +236,60 @@ interface Detail {
   } | null
 }
 
+const PAYMENT_LABELS: Record<string, string> = {
+  unpaid: 'Not paid',
+  paid: 'Paid',
+  refunded: 'Refunded',
+}
+const COLLECTION_LABELS: Record<string, string> = {
+  not_applicable: '',
+  pending: 'Cash not yet collected',
+  collected: 'Cash collected',
+  failed: 'Collection failed',
+}
+const ATTEMPT_LABELS: Record<string, string> = {
+  initialized: 'Started, not completed',
+  success: 'Successful',
+  failed: 'Failed',
+  abandoned: 'Abandoned by customer',
+  reversed: 'Reversed',
+}
+const ACTOR_LABELS: Record<string, string> = {
+  system: 'System',
+  customer: 'Customer',
+  staff: 'Staff',
+  payment_provider: 'Paystack',
+}
+const OUTCOME_LABELS: Record<string, string> = {
+  attributed: 'Earns commission',
+  rejected_self_referral: 'No commission: the affiliate referred themselves',
+  rejected_affiliate_inactive: 'No commission: the affiliate was not active',
+  rejected_expired: 'No commission: the referral had expired',
+}
+const SOURCE_LABELS: Record<string, string> = {
+  customer_record: 'customer was referred earlier',
+  visitor_record: 'came through a referral link',
+  checkout_code: 'code entered at checkout',
+}
+const METHOD_LABELS: Record<string, string> = {
+  doorstep: 'Doorstep delivery',
+  waybill: 'Waybill: customer collects at a terminal',
+}
+
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3 rounded-2xl bg-surface p-5 text-sm ring-1 ring-ink/10">
+      <h2 className="text-base font-bold text-ink">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
 export function AdminOrderDetail() {
   const { orderId = '' } = useParams()
-  const [to, setTo] = useState<OrderStatus | ''>('')
-  const [reason, setReason] = useState('')
+  const [action, setAction] = useState<Action | 'collected' | 'failed' | null>(null)
+  const [note, setNote] = useState('')
+  const [noteError, setNoteError] = useState<string | null>(null)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   const detail = useAsync(async (): Promise<Detail> => {
@@ -213,247 +315,380 @@ export function AdminOrderDetail() {
     }
   }, [orderId])
 
-  async function changeStatus() {
-    if (!to) return
-    const { error } = await requireSupabase().rpc('admin_update_order_status', {
-      p_order_id: orderId,
-      p_to: to,
-      p_reason: reason,
-    })
-    setMessage(error ? { ok: false, text: error.message } : { ok: true, text: 'Status updated.' })
-    if (!error) {
-      setTo('')
-      setReason('')
-      detail.reload()
-    }
+  function open(a: Action | 'collected' | 'failed') {
+    setAction(a)
+    setNote('')
+    setNoteError(null)
+    setMessage(null)
   }
 
-  async function recordCollection(status: 'collected' | 'failed') {
-    const { error } = await requireSupabase().rpc('admin_record_pod_collection', {
-      p_order_id: orderId,
-      p_status: status,
-      p_note: reason,
-    })
+  async function confirm() {
+    if (!action) return
+    const needsNote = typeof action === 'object' && NEEDS_REASON.includes(action.to)
+    if (needsNote && note.trim().length < 3) {
+      setNoteError('Please add a short note (at least 3 characters).')
+      return
+    }
+    const client = requireSupabase()
+    const { error } =
+      typeof action === 'object'
+        ? await client.rpc('admin_update_order_status', {
+            p_order_id: orderId,
+            p_to: action.to,
+            p_reason: note,
+          })
+        : await client.rpc('admin_record_pod_collection', {
+            p_order_id: orderId,
+            p_status: action,
+            p_note: note,
+          })
+    const done =
+      typeof action === 'object'
+        ? `Order moved to “${ORDER_STATUS_LABELS[action.to]}”.`
+        : action === 'collected'
+          ? 'Cash collection recorded.'
+          : 'Failed collection recorded.'
+    setAction(null)
     setMessage(
-      error ? { ok: false, text: error.message } : { ok: true, text: 'Collection recorded.' },
+      error
+        ? { ok: false, text: `Nothing was changed: ${error.message}` }
+        : { ok: true, text: done },
     )
     if (!error) detail.reload()
   }
 
-  if (detail.status === 'loading') return <Spinner />
-  if (detail.status === 'error') return <Notice tone="error">{detail.error}</Notice>
+  if (detail.status === 'loading') return <Spinner label="Loading order" />
+  if (detail.status === 'error')
+    return (
+      <div className="space-y-4">
+        <Link to="/admin/orders" className="text-sm font-semibold text-ink-muted hover:text-ink">
+          <span aria-hidden="true">←</span> Orders
+        </Link>
+        <Notice tone="error">{detail.error}</Notice>
+      </div>
+    )
   const { order, items, history, payments, attribution } = detail.data
-  const next = STAFF_TRANSITIONS[order.status]
+  const paid = order.payment_status === 'paid'
+  const actions = orderActions(order.status, paid)
+  const pod = order.payment_method === 'pay_on_delivery'
+  const canCollect =
+    pod &&
+    ['dispatched', 'delivered'].includes(order.status) &&
+    order.pod_collection_status !== 'collected'
+  const needsNote =
+    typeof action === 'object' && action !== null && NEEDS_REASON.includes(action.to)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <Link
+        to="/admin/orders"
+        className="inline-flex items-center gap-1 text-sm font-semibold text-ink-muted hover:text-ink"
+      >
+        <span aria-hidden="true">←</span> Orders
+      </Link>
       <AdminTitle
+        description={`Placed ${formatLagosDateTime(order.created_at)} · ${pod ? 'Pay on Delivery' : 'Paid online (Paystack)'}`}
         action={
-          <Link to="/admin/orders" className="text-sm underline">
-            All orders
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <StatusBadge tone={statusTone(order.status)}>
+              {ORDER_STATUS_LABELS[order.status]}
+            </StatusBadge>
+            <StatusBadge tone={paid ? 'success' : 'warning'}>
+              {PAYMENT_LABELS[order.payment_status] ?? order.payment_status}
+            </StatusBadge>
+          </div>
         }
       >
-        {order.order_number}
+        Order {order.order_number}
       </AdminTitle>
       {order.needs_attention && (
         <Notice tone="error" title="Needs attention">
           {order.needs_attention}
         </Notice>
       )}
-      <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded-xl border border-stone bg-white p-4 text-sm">
-          <h2 className="mb-2 text-lg font-semibold">Customer & delivery</h2>
-          <p>
-            {order.contact_name}
-            <br />
-            {order.email}
-            <br />
-            {order.phone_e164}
-          </p>
-          <p className="mt-2">
-            {order.address_line1}
-            {order.address_line2 ? `, ${order.address_line2}` : ''}
-            <br />
-            {order.area}, {order.state}
-          </p>
-          {order.waybill_terminal && (
-            <p className="mt-2 font-semibold">Waybill terminal: {order.waybill_terminal}</p>
-          )}
-          {order.delivery_notes && (
-            <p className="mt-2 text-ink-muted">Notes: {order.delivery_notes}</p>
-          )}
-          <p className="mt-2 text-ink-muted">
-            Category: {order.delivery_snapshot.zone_name ?? '—'}
-            {order.delivery_snapshot.method ? ` · ${order.delivery_snapshot.method}` : ''}
-            {order.delivery_snapshot.requires_confirmation ? ' (confirm arrangements)' : ''}
-            {' · estimated weight '}
-            {order.delivery_snapshot.estimated_weight_grams != null
-              ? `${String(order.delivery_snapshot.estimated_weight_grams / 1000)} kg (from product weights, not weighed)`
-              : 'unknown'}
-          </p>
-        </section>
-        <section className="rounded-xl border border-stone bg-white p-4 text-sm">
-          <h2 className="mb-2 text-lg font-semibold">Status</h2>
-          <p>
-            <strong>{ORDER_STATUS_LABELS[order.status]}</strong> ·{' '}
-            {order.payment_method === 'paystack' ? 'Paystack' : 'Pay on Delivery'} · payment{' '}
-            {order.payment_status}
-            {order.payment_method === 'pay_on_delivery'
-              ? ` · collection ${order.pod_collection_status}`
-              : ''}
-          </p>
-          <div className="mt-3 space-y-3">
-            <AdminField label="Move to">
-              <Select
-                value={to}
-                onChange={(e) => {
-                  setTo(e.target.value as OrderStatus)
-                }}
-              >
-                <option value="">Choose…</option>
-                {next.map((s) => (
-                  <option key={s} value={s}>
-                    {ORDER_STATUS_LABELS[s]}
-                  </option>
-                ))}
-              </Select>
-            </AdminField>
-            <AdminField label="Reason / note">
-              <TextInput
-                value={reason}
-                onChange={(e) => {
-                  setReason(e.target.value)
-                }}
-              />
-            </AdminField>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => void changeStatus()} disabled={!to}>
-                Update status
-              </Button>
-              {order.payment_method === 'pay_on_delivery' &&
-                ['dispatched', 'delivered'].includes(order.status) &&
-                order.pod_collection_status !== 'collected' && (
+      {message && (
+        <div role={message.ok ? 'status' : 'alert'}>
+          <Notice tone={message.ok ? 'success' : 'error'}>{message.text}</Notice>
+        </div>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div className="min-w-0 space-y-5">
+          <Panel title="Next step">
+            {actions.length === 0 && !canCollect ? (
+              <p className="text-ink-muted">
+                Nothing more to do: this order is {ORDER_STATUS_LABELS[order.status].toLowerCase()}.
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {actions
+                  .filter((a) => a.kind === 'primary')
+                  .map((a) => (
+                    <Button
+                      key={a.to}
+                      size="sm"
+                      onClick={() => {
+                        open(a)
+                      }}
+                    >
+                      {a.label}
+                    </Button>
+                  ))}
+                {canCollect && (
                   <>
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => void recordCollection('collected')}
+                      onClick={() => {
+                        open('collected')
+                      }}
                     >
-                      Payment collected
+                      Cash collected
                     </Button>
                     <Button
                       size="sm"
-                      variant="danger"
-                      onClick={() => void recordCollection('failed')}
+                      variant="secondary"
+                      onClick={() => {
+                        open('failed')
+                      }}
                     >
                       Collection failed
                     </Button>
                   </>
                 )}
-            </div>
-            {order.status === 'delivered' && order.payment_status !== 'paid' && (
-              <p className="text-xs text-warning">
-                Completion requires confirmed or collected payment.
+              </div>
+            )}
+            {order.status === 'delivered' && !paid && (
+              <p className="text-warning">
+                The order can be completed once payment is received
+                {pod ? ' (record the cash collection first)' : ''}.
               </p>
             )}
-            {message && (
-              <p className={message.ok ? 'text-success' : 'text-brand-deep'}>{message.text}</p>
-            )}
-          </div>
-        </section>
-      </div>
-
-      <section className="overflow-x-auto rounded-xl border border-stone bg-white">
-        <table className="w-full text-sm">
-          <thead className="bg-cream text-left text-xs text-ink-muted uppercase">
-            <tr>
-              <th className="p-3">Item</th>
-              <th className="p-3 text-right">Qty</th>
-              <th className="p-3 text-right">Unit</th>
-              <th className="p-3 text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone">
-            {items.map((i) => (
-              <tr key={i.id}>
-                <td className="p-3">
-                  {i.product_name}
-                  {i.selected_options.map((o) => (
-                    <span key={o.code} className="block font-semibold">
-                      {o.label}: {o.value_label}
-                    </span>
+            {actions.some((a) => a.kind !== 'primary') && (
+              <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-ink/10 pt-3">
+                {actions
+                  .filter((a) => a.kind !== 'primary')
+                  .map((a) => (
+                    <button
+                      key={a.to}
+                      type="button"
+                      onClick={() => {
+                        open(a)
+                      }}
+                      className={`text-sm font-semibold underline underline-offset-4 ${a.kind === 'danger' ? 'text-brand-deep' : 'text-ink'}`}
+                    >
+                      {a.label}
+                    </button>
                   ))}
-                  <span className="block text-xs text-ink-muted">{i.sku}</span>
-                </td>
-                <td className="p-3 text-right">
-                  {i.quantity}
-                  {i.unit_label === 'litre' ? ' L' : ''}
-                </td>
-                <td className="p-3 text-right">{formatNaira(i.unit_price_kobo)}</td>
-                <td className="p-3 text-right">{formatNaira(i.line_total_kobo)}</td>
-              </tr>
-            ))}
-            <tr>
-              <td className="p-3" colSpan={3}>
-                Delivery
-              </td>
-              <td className="p-3 text-right">{formatNaira(order.delivery_fee_kobo)}</td>
-            </tr>
-            <tr className="font-bold">
-              <td className="p-3" colSpan={3}>
-                Total
-              </td>
-              <td className="p-3 text-right">{formatNaira(order.total_kobo)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
+              </div>
+            )}
+          </Panel>
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded-xl border border-stone bg-white p-4 text-sm">
-          <h2 className="mb-2 text-lg font-semibold">Payments</h2>
-          {payments.length === 0 && <p className="text-ink-muted">No payment attempts.</p>}
-          <ul className="space-y-2">
-            {payments.map((p) => (
-              <li key={p.id}>
-                {p.reference} · <strong>{p.status}</strong> · {formatNaira(p.amount_kobo)}
-                {p.channel ? ` · ${p.channel}` : ''}
-                <span className="block text-xs text-ink-muted">
-                  {formatLagosDateTime(p.paid_at ?? p.created_at)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <h2 className="mt-4 mb-2 text-lg font-semibold">Referral</h2>
-          {attribution ? (
+          <Panel title={`Items (${String(items.length)})`}>
+            <ul className="divide-y divide-ink/10">
+              {items.map((i) => (
+                <li key={i.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5">
+                  <span className="min-w-0">
+                    <span className="font-semibold text-ink">{i.product_name}</span>
+                    {i.selected_options.map((o) => (
+                      <span key={o.code} className="block">
+                        {o.label}: {o.value_label}
+                      </span>
+                    ))}
+                    <span className="block text-xs text-ink-muted">
+                      {i.quantity}
+                      {i.unit_label === 'litre' ? ' litres' : ''} × {formatNaira(i.unit_price_kobo)}
+                    </span>
+                  </span>
+                  <span className="font-semibold tabular-nums">
+                    {formatNaira(i.line_total_kobo)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <dl className="space-y-1 border-t border-ink/10 pt-3">
+              <div className="flex justify-between">
+                <dt>Items</dt>
+                <dd className="tabular-nums">{formatNaira(order.subtotal_kobo)}</dd>
+              </div>
+              {order.subtotal_kobo + order.delivery_fee_kobo !== order.total_kobo && (
+                <div className="flex justify-between">
+                  <dt>Discount</dt>
+                  <dd className="tabular-nums">
+                    −{formatNaira(order.subtotal_kobo + order.delivery_fee_kobo - order.total_kobo)}
+                  </dd>
+                </div>
+              )}
+              <div className="flex justify-between">
+                <dt>Delivery</dt>
+                <dd className="tabular-nums">{formatNaira(order.delivery_fee_kobo)}</dd>
+              </div>
+              <div className="flex justify-between text-base font-bold text-ink">
+                <dt>Total</dt>
+                <dd className="tabular-nums">{formatNaira(order.total_kobo)}</dd>
+              </div>
+            </dl>
+          </Panel>
+
+          <Panel title="Payment">
             <p>
-              {attribution.referral_code} · {attribution.outcome.replaceAll('_', ' ')} (
-              {attribution.source.replace('_', ' ')})
-              {attribution.eligible_for_commission ? '' : ' · not eligible'}
+              {pod ? 'Pay on Delivery' : 'Online payment (Paystack)'} ·{' '}
+              <strong>{PAYMENT_LABELS[order.payment_status] ?? order.payment_status}</strong>
+              {pod && COLLECTION_LABELS[order.pod_collection_status]
+                ? ` · ${COLLECTION_LABELS[order.pod_collection_status] ?? ''}`
+                : ''}
             </p>
-          ) : (
-            <p className="text-ink-muted">No referral.</p>
-          )}
-        </section>
-        <section className="rounded-xl border border-stone bg-white p-4 text-sm">
-          <h2 className="mb-2 text-lg font-semibold">History</h2>
-          <ol className="space-y-2">
-            {history.map((h) => (
-              <li key={h.id}>
-                {ORDER_STATUS_LABELS[h.to_status]}{' '}
-                <span className="text-ink-muted">
-                  · {h.actor_type}
-                  {h.reason ? ` · ${h.reason}` : ''}
-                </span>
-                <span className="block text-xs text-ink-muted">
-                  {formatLagosDateTime(h.created_at)}
-                </span>
-              </li>
-            ))}
-          </ol>
-        </section>
+            {!pod &&
+              (payments.length === 0 ? (
+                <p className="text-ink-muted">The customer has not started a payment.</p>
+              ) : (
+                <ul className="space-y-2">
+                  {payments.map((p) => (
+                    <li key={p.id} className="flex flex-wrap justify-between gap-x-4">
+                      <span>
+                        {ATTEMPT_LABELS[p.status] ?? p.status}
+                        {p.channel ? ` · ${p.channel}` : ''}
+                        <span className="block text-xs text-ink-muted">
+                          {formatLagosDateTime(p.paid_at ?? p.created_at)} · reference {p.reference}
+                        </span>
+                      </span>
+                      <span className="tabular-nums">{formatNaira(p.amount_kobo)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ))}
+          </Panel>
+
+          <Panel title="History">
+            <ol className="space-y-3 border-l-2 border-ink/10 pl-4">
+              {[...history].reverse().map((h) => (
+                <li key={h.id}>
+                  <span className="font-semibold text-ink">{ORDER_STATUS_LABELS[h.to_status]}</span>
+                  <span className="block text-xs text-ink-muted">
+                    {formatLagosDateTime(h.created_at)} ·{' '}
+                    {ACTOR_LABELS[h.actor_type] ?? h.actor_type}
+                  </span>
+                  {h.reason && <span className="block">“{h.reason}”</span>}
+                </li>
+              ))}
+            </ol>
+          </Panel>
+        </div>
+
+        <div className="min-w-0 space-y-5">
+          <Panel title="Customer">
+            <p>
+              <strong className="text-ink">{order.contact_name}</strong>
+              <br />
+              <a href={`mailto:${order.email}`} className="underline">
+                {order.email}
+              </a>
+              <br />
+              <a href={`tel:${order.phone_e164}`} className="underline">
+                {order.phone_e164}
+              </a>
+            </p>
+          </Panel>
+          <Panel title="Delivery">
+            <p>
+              {order.address_line1}
+              {order.address_line2 ? `, ${order.address_line2}` : ''}
+              <br />
+              {order.area}, {stateLabel(order.state)}
+            </p>
+            <dl className="space-y-1">
+              {order.delivery_snapshot.method && (
+                <div>
+                  <dt className="inline text-ink-muted">Method: </dt>
+                  <dd className="inline">
+                    {METHOD_LABELS[order.delivery_snapshot.method] ??
+                      order.delivery_snapshot.method}
+                  </dd>
+                </div>
+              )}
+              {order.waybill_terminal && (
+                <div>
+                  <dt className="inline text-ink-muted">Terminal: </dt>
+                  <dd className="inline font-semibold">{order.waybill_terminal}</dd>
+                </div>
+              )}
+              <div>
+                <dt className="inline text-ink-muted">Delivery area: </dt>
+                <dd className="inline">{order.delivery_snapshot.zone_name ?? 'Not recorded'}</dd>
+              </div>
+              <div>
+                <dt className="inline text-ink-muted">Estimated weight: </dt>
+                <dd className="inline">
+                  {order.delivery_snapshot.estimated_weight_grams != null
+                    ? `${String(order.delivery_snapshot.estimated_weight_grams / 1000)} kg (from product weights)`
+                    : 'Unknown'}
+                </dd>
+              </div>
+            </dl>
+            {order.delivery_snapshot.requires_confirmation && (
+              <p className="text-warning">
+                Confirm delivery arrangements and fee with the customer.
+              </p>
+            )}
+            {order.delivery_notes && (
+              <p>
+                <span className="text-ink-muted">Customer note: </span>
+                {order.delivery_notes}
+              </p>
+            )}
+          </Panel>
+          <Panel title="Referral">
+            {attribution ? (
+              <p>
+                Code <strong>{attribution.referral_code}</strong> (
+                {SOURCE_LABELS[attribution.source] ?? attribution.source})
+                <br />
+                {OUTCOME_LABELS[attribution.outcome] ?? attribution.outcome}
+              </p>
+            ) : (
+              <p className="text-ink-muted">No affiliate referral.</p>
+            )}
+          </Panel>
+        </div>
       </div>
+
+      <ConfirmDialog
+        open={action !== null}
+        title={
+          typeof action === 'object' && action
+            ? `${action.label}?`
+            : action === 'collected'
+              ? 'Record cash collected?'
+              : 'Record failed collection?'
+        }
+        confirmLabel={typeof action === 'object' && action ? action.label : 'Record'}
+        onCancel={() => {
+          setAction(null)
+        }}
+        onConfirm={() => void confirm()}
+      >
+        <p>
+          {typeof action === 'object' && action
+            ? action.help
+            : action === 'collected'
+              ? `Confirms that ${formatNaira(order.total_kobo)} was collected from the customer.`
+              : 'Records that the rider could not collect payment.'}
+        </p>
+        <label className="block">
+          <span className="mb-1 block font-semibold text-ink">
+            Note {needsNote ? '(required)' : '(optional)'}
+          </span>
+          <TextInput
+            value={note}
+            aria-invalid={noteError ? true : undefined}
+            onChange={(e) => {
+              setNote(e.target.value)
+              setNoteError(null)
+            }}
+          />
+        </label>
+        {noteError && <p className="font-semibold text-brand-deep">{noteError}</p>}
+      </ConfirmDialog>
     </div>
   )
 }

@@ -63,7 +63,7 @@ describe('catalogue access', () => {
       after: number
     }>(
       `select actor_id, reason, (before_data->>'unit_price_kobo')::int as before, (after_data->>'unit_price_kobo')::int as after
-         from public.admin_audit_log where entity_type = 'products' and action = 'update'`,
+         from public.admin_audit_log where entity_type = 'products' and action = 'update' and actor_id is not null`,
     )
     expect(audit.rows).toEqual([
       { actor_id: manager, reason: 'Owner approved new price', before: 1253000, after: 1300000 },

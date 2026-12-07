@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { Spark, Sticker } from '../components/Brand'
 import { ButtonLink } from '../components/Button'
 import { buttonClasses } from '../components/buttonClasses'
 import { Notice } from '../components/Notice'
@@ -9,6 +8,8 @@ import { SiteImg } from '../components/SiteImg'
 import { Spinner } from '../components/Spinner'
 import { business, whatsappLink, deliveryPolicy } from '../config/business'
 import { imageSrcSet, imageUrl, siteImages } from '../config/siteImages'
+import { ProductImage } from '../features/catalogue/ProductImage'
+import { useCatalogue } from '../features/catalogue/useCatalogue'
 import { stateLabel } from '../features/checkout/nigerian-states'
 import { useAsync } from '../hooks/useAsync'
 import { formatNaira } from '../lib/money'
@@ -16,100 +17,98 @@ import { callRpc, supabase } from '../lib/supabase'
 
 export function AboutPage() {
   const lead = siteImages.aboutLeadDesktop
+  const prose = 'max-w-xl space-y-4 text-lg leading-relaxed text-ink-soft'
   return (
     <>
+      {/* 1. What we make. */}
       <PageHeader
-        eyebrow="Our story"
+        eyebrow="About us"
         title={
           <>
-            Agoyin Sauce <span className="accent text-gold">Special</span>
+            The sauce at the heart of <span className="accent text-brand">Ewa Agoyin</span>
           </>
         }
-        tone="ink"
+        tone="cream"
       >
-        A premium African food brand celebrating authentic African cuisine and culinary heritage.
+        Agoyin Sauce Special makes ready-to-eat Agoyin sauce: the spicy pepper sauce spooned over
+        soft, mashed beans to make Ewa Agoyin.
       </PageHeader>
-      <div className="relative bg-ink">
-        <div className="relative container-page pb-0">
-          <picture>
-            <source
-              media="(min-width: 640px)"
-              srcSet={imageSrcSet(lead)}
-              sizes="(min-width: 1344px) 1264px, 100vw"
-            />
-            <img
-              src={imageUrl(siteImages.aboutLeadMobile)}
-              srcSet={imageSrcSet(siteImages.aboutLeadMobile)}
-              sizes="100vw"
-              width={siteImages.aboutLeadMobile.width}
-              height={siteImages.aboutLeadMobile.height}
-              alt={lead.alt}
-              decoding="async"
-              className="relative z-10 aspect-[4/3] w-full rounded-t-[2.5rem] object-cover sm:aspect-[2/1]"
-            />
-          </picture>
-        </div>
+      <div className="container-page">
+        <picture>
+          <source
+            media="(min-width: 640px)"
+            srcSet={imageSrcSet(lead)}
+            sizes="(min-width: 1344px) 1264px, 100vw"
+          />
+          <img
+            src={imageUrl(siteImages.aboutLeadMobile)}
+            srcSet={imageSrcSet(siteImages.aboutLeadMobile)}
+            sizes="100vw"
+            width={siteImages.aboutLeadMobile.width}
+            height={siteImages.aboutLeadMobile.height}
+            alt={lead.alt}
+            decoding="async"
+            className="aspect-[4/3] w-full rounded-[var(--radius-card)] object-cover sm:aspect-[3/1]"
+          />
+        </picture>
       </div>
 
-      <section className="container-page grid gap-10 py-20 sm:py-28 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-20">
-        <p className="flex items-start gap-3 eyebrow text-brand-deep">
-          <span aria-hidden="true" className="mt-1.5 h-0.5 w-8 bg-current" />
-          Our mission
-        </p>
-        <div>
-          <p className="accent text-[clamp(1.9rem,3.6vw,3rem)] leading-[1.1] text-ink">
-            Our mission is to bring authentic African cuisine to your table, and to help preserve
-            the foods and culinary traditions behind it.
-          </p>
-          <p className="mt-8 max-w-2xl text-lg text-ink-soft">
-            It starts with Ewa Agoyin sauce, made with chilli peppers, palm oil, onions, salt and
-            seasoning, alongside the beans and spicy oil that complete the dish.
+      {/* 2. The dish and the food tradition behind it. */}
+      <section className="container-page grid items-center gap-10 py-14 sm:py-20 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
+        <SiteImg
+          image={siteImages.aboutCulture}
+          sizes="(min-width: 1344px) 600px, (min-width: 768px) 46vw, 100vw"
+          className="aspect-[3/2] w-full rounded-[var(--radius-card)] object-cover"
+        />
+        <div className={prose}>
+          <h2 className="text-headline">Ewa Agoyin</h2>
+          <p>
+            Ewa Agoyin is a Lagos street food: soft, mashed beans with a spicy pepper sauce spooned
+            over the top, often eaten early in the day with fresh bread or fried plantain.
           </p>
         </div>
       </section>
 
-      <section className="on-dark bg-cocoa text-cream">
-        <div className="container-page grid items-center gap-12 py-20 sm:py-28 md:grid-cols-2 lg:gap-20">
-          <SiteImg
-            image={siteImages.aboutCraft}
-            sizes="(min-width: 1344px) 600px, (min-width: 768px) 45vw, 100vw"
-            className="mx-auto aspect-[4/5] w-full max-w-md rounded-t-full rounded-b-[2rem] object-cover md:max-w-none"
-          />
-          <div className="space-y-5 text-lg text-cream/85">
-            <h2 className="text-headline text-cream">
-              Deep, dark and <span className="accent text-gold">slow-fried</span>
-            </h2>
+      {/* 3. The sauce, and what goes with it. */}
+      <section className="bg-stone">
+        <div className="container-page grid gap-10 py-14 sm:py-16 md:grid-cols-2 lg:gap-16">
+          <div className={prose}>
+            <h2 className="text-headline">The sauce</h2>
             <p>
-              Agoyin sauce takes its colour and flavour from peppers and onions fried down in palm
-              oil until the sauce turns dark and rich. It is meant to be spooned generously over
-              soft beans, never stirred in.
+              Ours is made with chilli peppers, palm oil, onions, salt and seasoning. It comes ready
+              to eat: warm it in a pan for about a minute, then spoon it over your beans.
             </p>
-            <p>Our ready-to-eat sauce brings that taste home in about a minute.</p>
+          </div>
+          <div className={prose}>
+            <h2 className="text-headline">Everything for the plate</h2>
+            <p>
+              Alongside the sauce we sell clean, handpicked beans in 3kg packs and Spicy Ewa Agoyin
+              Oil in 1-litre bottles, and bundles that bring them together.
+            </p>
           </div>
         </div>
       </section>
 
-      <section className="container-page grid items-center gap-12 py-20 sm:py-28 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:gap-20">
-        <div className="space-y-5 text-lg text-ink-soft">
-          <h2 className="text-headline">A Lagos street-food classic</h2>
-          <p>
-            Ewa Agoyin is one of Lagos’s best-loved street foods: soft, mashed beans with a spicy
-            pepper sauce, often eaten early in the day with fresh bread or fried plantain.
+      {/* 4. Who it is for. */}
+      <section className="container-page grid gap-8 py-14 sm:py-16 md:grid-cols-2 lg:gap-16">
+        <div>
+          <h2 className="text-title">For the home kitchen</h2>
+          <p className="mt-3 max-w-md text-ink-soft">
+            The 800g jar, and bundles with beans and spicy oil.
           </p>
-          <p>We want it to be easy to enjoy wherever you are.</p>
-          <ButtonLink to="/shop" size="lg" className="mt-3">
+          <ButtonLink to="/shop" size="md" className="mt-5">
             Shop the range
           </ButtonLink>
         </div>
-        <div className="relative">
-          <SiteImg
-            image={siteImages.aboutCulture}
-            sizes="(min-width: 1344px) 680px, (min-width: 768px) 52vw, 100vw"
-            className="aspect-[3/2] w-full rounded-tl-[6rem] rounded-tr-[1.5rem] rounded-br-[6rem] rounded-bl-[1.5rem] object-cover"
-          />
-          <Sticker className="absolute -top-8 -right-2 w-28 rotate-[9deg] sm:w-32">
-            Ready in about a minute
-          </Sticker>
+        <div>
+          <h2 className="text-title">For food businesses</h2>
+          <p className="mt-3 max-w-md text-ink-soft">
+            Kitchen Power, our sauce by the litre, made to order from 4 litres. Business accounts
+            are planned.
+          </p>
+          <ButtonLink to="/wholesale" variant="secondary" size="md" className="mt-5">
+            Wholesale
+          </ButtonLink>
         </div>
       </section>
     </>
@@ -118,9 +117,13 @@ export function AboutPage() {
 
 export function WholesalePage() {
   const whatsapp = whatsappLink('Hello, I would like to ask about wholesale supply.')
+  const { catalogue } = useCatalogue()
+  const kitchenPower = catalogue?.products.find(
+    (p) => p.slug === 'kitchen-power-sauce-by-the-litre',
+  )
   const steps = [
     'Apply for a business account.',
-    'Once approved, you can see wholesale prices and order in bulk.',
+    'Once approved, you see wholesale prices and order in bulk.',
     'Minimum quantities apply separately to each product category.',
     'Delivery is charged separately.',
   ]
@@ -139,40 +142,41 @@ export function WholesalePage() {
             image={siteImages.cateringWide}
             sizes="(min-width: 1344px) 560px, (min-width: 1024px) 42vw, 100vw"
             eager
-            className="aspect-[3/2] w-full rounded-tl-[6rem] rounded-tr-[1.5rem] rounded-br-[6rem] rounded-bl-[1.5rem] object-cover"
+            className="aspect-[3/2] w-full rounded-[var(--radius-card)] object-cover"
           />
         }
       >
-        Restaurants, stores, caterers and event organisers can buy in larger quantities with a
-        business account.
+        Business accounts for restaurants, stores, caterers and event organisers are not open yet.
+        Until they are, message us about what you need.
       </PageHeader>
 
-      <section className="container-page grid gap-12 py-20 sm:py-24 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-20">
-        <h2 className="text-headline">How it will work</h2>
-        <ol className="space-y-3">
+      <section className="container-page grid gap-10 py-16 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-20">
+        <div>
+          <h2 className="text-headline">How business accounts will work</h2>
+          <p className="mt-4 text-lg text-ink-muted">Planned, and not yet available.</p>
+        </div>
+        <ol className="border-t border-ink/15">
           {steps.map((step, i) => (
             <li
               key={step}
-              className="flex items-center gap-5 rounded-[var(--radius-card)] bg-stone p-5 sm:p-6"
+              className="flex items-baseline gap-5 border-b border-ink/15 py-5 text-lg text-ink"
             >
-              <span className="text-4xl leading-none font-extrabold tracking-tighter text-brand">
+              <span className="w-10 shrink-0 text-3xl leading-none font-extrabold tracking-tighter text-brand">
                 0{i + 1}
               </span>
-              <span className="text-lg text-ink">{step}</span>
+              {step}
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="container-page pb-20 sm:pb-24">
-        <div className="grid overflow-hidden rounded-[2rem] bg-gold md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <SiteImg
-            image={siteImages.cateringSquare}
-            sizes="(min-width: 768px) 50vw, 100vw"
-            className="aspect-[4/3] size-full object-cover md:aspect-auto"
-          />
-          <div className="p-7 sm:p-10 lg:p-14">
-            <p className="eyebrow text-ink">By the litre</p>
+      <section className="container-page pb-16 sm:pb-20">
+        <div className="grid overflow-hidden rounded-[2rem] bg-gold md:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)]">
+          <div className="aspect-square bg-stone md:aspect-auto">
+            {kitchenPower && <ProductImage product={kitchenPower} />}
+          </div>
+          <div className="self-center p-7 sm:p-10 lg:p-14">
+            <p className="eyebrow text-ink">Available now</p>
             <h2 className="mt-3 text-title">Kitchen Power: our sauce by the litre</h2>
             <p className="mt-4 text-lg text-ink">
               Made to order for food businesses, caterers and bulk buyers, from 4 litres in whole
@@ -191,11 +195,11 @@ export function WholesalePage() {
       </section>
 
       <section className="on-dark bg-brand text-cream">
-        <div className="container-page flex flex-wrap items-center justify-between gap-8 py-14 sm:py-16">
+        <div className="container-page flex flex-wrap items-center justify-between gap-8 py-12 sm:py-14">
           <div className="max-w-xl">
-            <h2 className="text-title text-cream">Business applications are opening soon</h2>
+            <h2 className="text-title text-cream">Need a larger quantity now?</h2>
             <p className="mt-3 text-lg">
-              In the meantime, get in touch to discuss your requirements.
+              Business accounts are not open yet. Message us with what you need and we will reply.
             </p>
           </div>
           {whatsapp ? (
@@ -218,36 +222,26 @@ export function WholesalePage() {
   )
 }
 
-function ContactCard({
-  href,
-  label,
-  value,
-  tone,
-  external = false,
-}: {
-  href: string
-  label: string
-  value: ReactNode
-  tone: string
-  external?: boolean
-}) {
+/** A secondary contact row: label, value, link. */
+function ContactRow({ href, label, value }: { href: string; label: string; value: ReactNode }) {
   return (
     <a
       href={href}
-      {...(external ? { target: '_blank', rel: 'noreferrer' } : {})}
-      className={`group flex min-h-44 flex-col justify-between rounded-[2rem] p-7 transition-transform hover:-translate-y-1 ${tone}`}
+      className="group flex items-center justify-between gap-4 border-b border-ink/15 py-5 last:border-b-0"
     >
-      <span aria-hidden="true" className="eyebrow">
-        {label}
-      </span>
-      <span className="mt-8 flex items-end justify-between gap-4 text-xl font-bold [overflow-wrap:anywhere] sm:text-2xl">
-        <span>{value}</span>
-        <span
-          aria-hidden="true"
-          className="text-2xl transition-transform group-hover:translate-x-1"
-        >
-          →
+      <span className="min-w-0">
+        <span aria-hidden="true" className="block eyebrow text-ink-muted">
+          {label}
         </span>
+        <span className="mt-1 block text-base font-bold [overflow-wrap:anywhere] text-ink group-hover:text-brand-deep sm:text-lg">
+          {value}
+        </span>
+      </span>
+      <span
+        aria-hidden="true"
+        className="text-xl text-ink transition-transform group-hover:translate-x-1"
+      >
+        →
       </span>
     </a>
   )
@@ -258,58 +252,43 @@ export function ContactPage() {
   const hasAny = Boolean(whatsapp ?? business.supportEmail ?? business.supportPhone)
   return (
     <>
-      <PageHeader
-        eyebrow="Contact"
-        title={
-          <>
-            We’re here <span className="accent text-brand">to help</span>
-          </>
-        }
-        tone="stone"
-      >
-        Questions about products, delivery or an existing order? Reach us below.
-      </PageHeader>
-      <section className="container-page py-16 sm:py-20">
-        <div className="grid gap-5 md:grid-cols-3">
-          {whatsapp && (
-            <ContactCard
-              href={whatsapp}
-              external
-              label="WhatsApp"
-              value="Chat with us on WhatsApp"
-              tone="on-dark bg-brand text-cream"
-            />
-          )}
-          {business.supportPhone && (
-            <ContactCard
-              href={`tel:${business.supportPhone.replace(/\s/g, '')}`}
-              label="Call us"
-              value={`Phone: ${business.supportPhone}`}
-              tone="on-dark bg-ink text-cream"
-            />
-          )}
-          {business.supportEmail && (
-            <ContactCard
-              href={`mailto:${business.supportEmail}`}
-              label="Email"
-              value={business.supportEmail}
-              tone="bg-gold text-ink"
-            />
-          )}
-        </div>
-        {!hasAny && (
-          <Notice title="Contact details coming soon">
-            Our WhatsApp, phone and email details will be published here shortly.
-          </Notice>
-        )}
-        <div className="mt-12 grid gap-6 md:grid-cols-2">
-          <p className="flex gap-3 text-lg text-ink-soft">
-            <Spark className="mt-1.5 size-4 shrink-0 text-brand" />
-            If you are contacting us about an order, please include your order number.
+      <div className="hidden bg-brand text-cream lg:block">
+        <div className="container-page py-9">
+          <p className="flex items-center gap-3 eyebrow text-cream">
+            <span aria-hidden="true" className="h-0.5 w-8 bg-current" />
+            Contact
           </p>
-          <p className="flex gap-3 text-lg text-ink-soft">
-            <Spark className="mt-1.5 size-4 shrink-0 text-brand" />
-            <span>
+          <p
+            aria-hidden="true"
+            className="mt-2 font-display text-[clamp(2rem,4vw,2.75rem)] leading-[1.08] font-bold tracking-[-0.03em] text-cream"
+          >
+            We’re here to help
+          </p>
+        </div>
+      </div>
+      <section className="container-page grid gap-10 py-12 sm:py-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-20">
+        <div>
+          <p className="eyebrow text-brand-deep lg:hidden">Contact</p>
+          <h1 className="mt-3 text-headline lg:sr-only">
+            We’re here <span className="accent text-brand">to help</span>
+          </h1>
+          <p className="mt-4 max-w-xl text-lg text-ink-muted lg:mt-0">
+            Questions about products, delivery or an existing order? WhatsApp is the quickest way to
+            reach us.
+          </p>
+          {whatsapp && (
+            <a
+              href={whatsapp}
+              target="_blank"
+              rel="noreferrer"
+              className={buttonClasses('primary', 'lg', 'mt-8 w-full sm:w-auto')}
+            >
+              Chat with us on WhatsApp
+            </a>
+          )}
+          <ul className="mt-10 max-w-xl space-y-3 text-ink-soft">
+            <li>If you are contacting us about an order, please include your order number.</li>
+            <li>
               Quick answers on ordering, delivery and payment are in our{' '}
               <Link
                 to="/faq"
@@ -318,8 +297,35 @@ export function ContactPage() {
                 FAQ
               </Link>
               .
-            </span>
-          </p>
+            </li>
+          </ul>
+        </div>
+        <div className="self-start rounded-[var(--radius-card)] bg-stone px-6 py-2 sm:px-8">
+          {business.supportPhone && (
+            <ContactRow
+              href={`tel:${business.supportPhone.replace(/\s/g, '')}`}
+              label="Call us"
+              value={`Phone: ${business.supportPhone}`}
+            />
+          )}
+          {business.supportEmail && (
+            <ContactRow
+              href={`mailto:${business.supportEmail}`}
+              label="Email"
+              value={
+                // Let a long address wrap after the @ rather than mid-word.
+                <>
+                  {business.supportEmail.split('@')[0]}@<wbr />
+                  {business.supportEmail.split('@')[1]}
+                </>
+              }
+            />
+          )}
+          {!hasAny && (
+            <Notice title="Contact details coming soon">
+              Our WhatsApp, phone and email details will be published here shortly.
+            </Notice>
+          )}
         </div>
       </section>
     </>
@@ -374,7 +380,7 @@ export function DeliveryPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Delivery & payment" title="Delivery information" tone="gold">
+      <PageHeader eyebrow="Delivery & payment" title="Delivery information" tone="gold" size="md">
         Delivery is charged separately from product prices. Your fee is shown at checkout before you
         pay, or quoted to you first where it cannot be priced online.
       </PageHeader>
@@ -456,7 +462,10 @@ export function DeliveryPage() {
           <ul className="space-y-2">
             {deliveryPolicy.map((line) => (
               <li key={line} className="flex gap-3">
-                <Spark className="mt-2 size-3 shrink-0 text-brand" />
+                <span
+                  aria-hidden="true"
+                  className="mt-2.5 size-1.5 shrink-0 rounded-full bg-brand"
+                />
                 {line}
               </li>
             ))}

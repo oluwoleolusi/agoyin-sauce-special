@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
+import { PageHeader } from '../components/PageHeader'
 import { Link } from 'react-router'
 import { buttonClasses } from '../components/buttonClasses'
-import { PageHeader } from '../components/PageHeader'
 import { deliveryPolicy, whatsappLink } from '../config/business'
 
 /**
@@ -29,18 +29,15 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
       {
         q: 'Do I need an account to order?',
         a: (
-          <p>
-            No. You can always check out as a guest. An account lets you see your orders in one
-            place.
-          </p>
+          <p>No. You can check out as a guest. An account lets you see your orders in one place.</p>
         ),
       },
       {
         q: 'Why do some products ask me to choose a bean type?',
         a: (
           <p>
-            Some products need a choice, such as the bean type (Oloyin (Honey) Beans or Drum Beans),
-            which is recorded with your order.
+            Some products that include beans come in a choice of Oloyin (Honey) Beans or Drum Beans.
+            Your choice is recorded with your order.
           </p>
         ),
       },
@@ -49,9 +46,9 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
         a: (
           <>
             <p>
-              Our Ewa Agoyin sauce sold by the litre: minimum 4 litres, in whole litres. It is made
-              to order. Production takes 3–5 working days after payment is confirmed, and delivery
-              starts once production is complete. Delivery time is additional.
+              Our Ewa Agoyin sauce sold by the litre, from 4 litres in whole litres. It is made to
+              order: production takes 3–5 working days after payment is confirmed, and delivery time
+              is in addition to that.
             </p>
             {more('/products/kitchen-power-sauce-by-the-litre', 'See Kitchen Power')}
           </>
@@ -68,8 +65,8 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
         a: (
           <>
             <p>
-              Delivery is charged separately from product prices and shown before you pay. Where we
-              cannot price delivery online, we will give you a quote first.
+              Delivery is charged separately and shown at checkout before you pay. Where we cannot
+              price it online, we quote you first.
             </p>
             {more('/delivery', 'See delivery fees')}
           </>
@@ -84,7 +81,7 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            <p>Delivery times are estimates, not guarantees, until we confirm dispatch.</p>
+            <p>These are estimates until we confirm dispatch.</p>
           </>
         ),
       },
@@ -98,9 +95,8 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
         q: 'How can I pay?',
         a: (
           <p>
-            Online payments are processed securely by Paystack. Pay on Delivery is offered where
-            your delivery location qualifies (currently Lagos, Mowe and Redemption Camp), for guests
-            and account holders alike. No account is needed.
+            Online, securely through Paystack. Pay on Delivery is also available for eligible orders
+            delivered in Lagos, Mowe and Redemption Camp. No account is needed for either.
           </p>
         ),
       },
@@ -108,8 +104,8 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
         q: 'Can I pay on delivery for Kitchen Power?',
         a: (
           <p>
-            No. Kitchen Power is online payment only. Pay on Delivery is not available for any order
-            that includes Kitchen Power, even if other items in the order would qualify.
+            No. Kitchen Power is online payment only, so Pay on Delivery is not available for any
+            order that includes it.
           </p>
         ),
       },
@@ -117,9 +113,8 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
         q: 'Can I change a Pay on Delivery order at the door?',
         a: (
           <p>
-            Pay on Delivery orders must be paid in full when they arrive. Once an order has been
-            dispatched, quantities cannot be reduced and products cannot be exchanged at the door.
-            If you need to change your order, please contact us before it is dispatched.
+            No. Pay on Delivery orders are paid in full on arrival, and quantities cannot be reduced
+            or products exchanged at the door. Contact us before dispatch if you need a change.
           </p>
         ),
       },
@@ -132,10 +127,14 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
       {
         q: 'Can I cancel my order?',
         a: (
-          <p>
-            You can cancel your order at any time before it is dispatched, and you will receive a
-            full refund of anything you have paid. Contact us with your order number to cancel.
-          </p>
+          <>
+            <p>
+              Yes, before it is dispatched. Contact us with your order number, and we refund what
+              you have paid. After dispatch, you can keep the order or return it; the Returns policy
+              explains how refunds work then.
+            </p>
+            {more('/returns', 'Read the Returns & refunds policy')}
+          </>
         ),
       },
       {
@@ -143,9 +142,8 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
         a: (
           <>
             <p>
-              If a product arrives damaged, we will replace it. Please contact us and send a photo
-              or video showing the damage, with your order number, so we can arrange the
-              replacement.
+              Contact us with your order number and a photo or video of the damage, and we replace
+              the damaged product.
             </p>
             {more('/returns', 'Read the Returns & refunds policy')}
           </>
@@ -154,10 +152,13 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
       {
         q: 'What if you send the wrong item?',
         a: (
-          <p>
-            If we make a mistake and send the wrong item, we will collect it and deliver the correct
-            item to you. You will not pay anything to put our mistake right.
-          </p>
+          <>
+            <p>
+              Contact us with your order number. We collect the wrong item and deliver the right
+              one, at our cost.
+            </p>
+            {more('/returns', 'Read the Returns & refunds policy')}
+          </>
         ),
       },
     ],
@@ -170,9 +171,8 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
         q: 'Where can I find ingredients, shelf life and storage?',
         a: (
           <p>
-            Ingredients, shelf life and storage instructions are shown on each product page. Please
-            follow the storage instructions. If you have an allergy or dietary concern, check the
-            ingredients and contact us before ordering if you have questions.
+            On each product page. If you have an allergy or dietary concern, check the ingredients
+            and contact us before ordering.
           </p>
         ),
       },
@@ -181,7 +181,7 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
         a: (
           <p>
             Heat a pan and add palm oil or Spicy Ewa Agoyin Oil. Reduce the heat to low, add the
-            sauce, stir and heat for about one minute.
+            sauce, then stir and heat for about one minute.
           </p>
         ),
       },
@@ -190,9 +190,8 @@ const groups: { id: string; title: string; items: Faq[] }[] = [
         a: (
           <>
             <p>
-              Restaurants, stores, caterers and event organisers can buy in larger quantities with a
-              business account. Business applications are opening soon; in the meantime, get in
-              touch to discuss your requirements.
+              Business accounts are not open yet. You can order Kitchen Power, our sauce by the
+              litre, now; for anything else, message us with what you need.
             </p>
             {more('/wholesale', 'About wholesale')}
           </>
@@ -206,27 +205,16 @@ export function FaqPage() {
   const whatsapp = whatsappLink('Hello, I have a question.')
   return (
     <>
-      <PageHeader
-        eyebrow="FAQ"
-        title={
-          <>
-            Questions, <span className="accent">answered</span>
-          </>
-        }
-        tone="red"
-      >
-        Ordering, delivery, payment and returns, in short. The full details are in our customer
-        policies.
-      </PageHeader>
-      <div className="container-page grid gap-12 py-14 sm:py-20 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-20">
+      <PageHeader eyebrow="FAQ" title="Questions answered" tone="red" size="sm" />
+      <div className="container-page grid gap-12 pt-8 pb-14 sm:pt-10 sm:pb-20 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-16">
         <nav aria-label="FAQ topics" className="lg:sticky lg:top-28 lg:self-start">
           <p className="eyebrow text-brand-deep">Topics</p>
-          <ul className="mt-4 flex flex-wrap gap-2 lg:flex-col lg:gap-1">
+          <ul className="mt-4 flex flex-wrap gap-x-2 gap-y-2.5 lg:flex-col lg:gap-1">
             {groups.map((g) => (
               <li key={g.id}>
                 <a
                   href={`#${g.id}`}
-                  className="block rounded-full px-4 py-2 text-[0.95rem] font-bold text-ink transition-colors hover:bg-stone lg:rounded-xl"
+                  className="block rounded-full border border-ink/15 px-4 py-2 text-[0.95rem] font-semibold text-ink transition-colors hover:bg-stone lg:rounded-xl lg:border-transparent"
                 >
                   {g.title}
                 </a>
@@ -234,7 +222,7 @@ export function FaqPage() {
             ))}
           </ul>
         </nav>
-        <div className="max-w-3xl space-y-14">
+        <div className="max-w-3xl space-y-12 lg:space-y-10">
           {groups.map((g) => (
             <section
               key={g.id}
@@ -242,13 +230,13 @@ export function FaqPage() {
               aria-labelledby={`${g.id}-title`}
               className="scroll-mt-28"
             >
-              <h2 id={`${g.id}-title`} className="text-headline">
+              <h2 id={`${g.id}-title`} className="eyebrow text-brand-deep">
                 {g.title}
               </h2>
-              <div className="mt-6 border-t-2 border-ink">
+              <div className="mt-4 border-t border-ink/20">
                 {g.items.map((item) => (
-                  <details key={item.q} className="group border-b-2 border-ink/10">
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-lg font-bold text-ink marker:content-none hover:text-brand-deep [&::-webkit-details-marker]:hidden">
+                  <details key={item.q} className="group border-b border-ink/15">
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-4 text-lg font-semibold text-ink marker:content-none hover:text-brand-deep [&::-webkit-details-marker]:hidden">
                       {item.q}
                       <span
                         aria-hidden="true"
@@ -257,7 +245,7 @@ export function FaqPage() {
                         +
                       </span>
                     </summary>
-                    <div className="prose-brand space-y-3 pb-6 text-lg">{item.a}</div>
+                    <div className="prose-brand space-y-3 pb-5">{item.a}</div>
                   </details>
                 ))}
               </div>

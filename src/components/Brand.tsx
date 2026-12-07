@@ -10,50 +10,39 @@ export function Spark({ className = 'size-4' }: { className?: string }) {
 }
 
 /**
- * A moving band of short facts. Screen readers get the list once; the moving
- * copy is hidden from them, and it stops under prefers-reduced-motion.
+ * A round, slightly tilted label, like a market price sticker. Decorative text
+ * only. Callers position it (absolute or relative) for the inner ring.
  */
-export function Ticker({
-  items,
-  className = 'bg-brand text-cream',
-}: {
-  items: readonly string[]
-  className?: string
-}) {
-  const run = [...items, ...items, ...items]
+/**
+ * The name set in type, shared by header and footer: Agoyin prominent, Sauce in
+ * the italic accent face, Special in tomato red. Size and wrapping come from the
+ * caller. The logo artwork itself is never altered.
+ */
+export function Wordmark({ className = '' }: { className?: string }) {
   return (
-    <div className={`relative overflow-hidden py-3.5 ${className}`}>
-      <ul className="sr-only">
-        {items.map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-      </ul>
-      <div aria-hidden="true" className="flex w-max animate-ticker motion-reduce:animate-none">
-        {[0, 1].map((copy) => (
-          <div key={copy} className="flex shrink-0 items-center">
-            {run.map((item, i) => (
-              <span
-                key={`${item}-${String(i)}`}
-                className="flex items-center gap-6 pr-6 text-sm font-extrabold tracking-[0.08em] whitespace-nowrap uppercase sm:text-base"
-              >
-                {item}
-                <Spark className="size-3.5 text-gold" />
-              </span>
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
+    <span className={`font-display font-bold tracking-[-0.03em] ${className}`}>
+      Agoyin <span className="accent font-normal tracking-normal">Sauce</span>{' '}
+      <span className="text-brand">Special</span>
+    </span>
   )
 }
 
-/** A round, slightly tilted label, like a market price sticker. Decorative text only. */
+/** One attribution style for every creator video. */
+export function VideoCredit({ credit }: { credit: string }) {
+  return <span className="block font-semibold text-cream">{credit}</span>
+}
+
 export function Sticker({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <div
-      className={`flex aspect-square items-center justify-center rounded-full bg-gold p-4 text-center font-display text-sm leading-[1.05] font-extrabold tracking-tight text-ink uppercase shadow-[0_18px_40px_-18px_rgb(26_23_20/0.6)] ${className}`}
+      className={`flex aspect-square items-center justify-center rounded-full bg-gold p-4 text-center font-display text-sm leading-[1.05] font-extrabold tracking-tight text-ink uppercase shadow-[0_1px_1px_rgb(0_0_0/0.25),0_4px_6px_-1px_rgb(0_0_0/0.3),0_14px_22px_-8px_rgb(0_0_0/0.45)] ${className}`}
     >
-      <span>{children}</span>
+      {/* Dashed inner ring, like a printed price sticker. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-[7%] rounded-full border-[1.5px] border-dashed border-current opacity-40"
+      />
+      <span className="relative">{children}</span>
     </div>
   )
 }

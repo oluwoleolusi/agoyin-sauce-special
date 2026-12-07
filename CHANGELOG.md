@@ -4,6 +4,147 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Phase 2 closure — 2026-12-11
+
+- **Affiliate levels:** qualifying sales (completed, fully paid product sales credited to the affiliate; no delivery, self-purchases, cancelled or refunded orders) and automatic promotion at ₦120,000 and ₦360,000, built and **switched off**. Refunds never demote. Super admins can change a level with a reason; changes are recorded in the level history and audit log. Affiliates see their level and progress on their dashboard; admins see sales and history on the Affiliates page. Two new locked settings.
+- **Documentation:** Kitchen Power recorded consistently as the one product sold by the litre (retail from 4 L; wholesale tiers from 10 L); VAT treatment recorded as open; business approval policy, qualifying sales and wholesale commission recorded as owner decisions.
+- **Dev database:** `20261211120000_affiliate_level_progression` applied.
+- **Tests:** level progression (9).
+
+### Task-oriented admin — 2026-12-10
+
+- **Products:** new list with photo, category, status, stock and price; filters (all, in the shop, hidden, not for sale) and search; a prominent **Add product** button. Adding a product starts by choosing its kind, then a sectioned page: basic information, photos (upload several, describe, reorder, remove), pricing in naira, product information, customer choices, bundle contents, visibility and sales, stock and delivery, made-to-order days, and an advanced section for the product code and web address (filled in from the name). New products are saved hidden and not for sale; showing one in the shop needs a photo and a short description. Editing opens a dedicated page with Save changes, Cancel, an unsaved-changes warning, field-level validation and a confirmation message. Products are retired by hiding them; delete works only for products never ordered or stocked.
+- **Orders:** search by order number, name, phone or email; the order page leads with the next step (e.g. "Mark as dispatched") and keeps corrections, cancellation and refunds separate, each confirmed. Payment, delivery, history and referral are shown in words, not codes.
+- **Inventory:** on hand, held for orders and available explained; "Adjust" per row; adjustments are entered as added or removed, show before → after, cannot go below zero and are confirmed; recent stock changes listed.
+- **Delivery & Pay on Delivery:** tabs for Check a destination, Fees by category, States and Exceptions. Check a destination shows exactly what checkout offers. Every switch that changes checkout asks for confirmation; internal codes and file paths removed.
+- **Settings:** section headings clearly larger, with a brand accent band; setting titles subordinate.
+- **Affiliates:** opens on applications to review; filters by status; reject, suspend and end membership need a reason and confirmation. **Commissions:** "Available" renamed "Cleared", with a plain explanation of every state and a "payouts are not open" notice. **Subscribers:** confirmation before unsubscribing. **Audit log:** category tag on each entry; settings and staff roles named in words.
+- **Dev database:** `20261210120000_admin_delivery_preview` applied to the development project only.
+- **Tests:** product form (naira/kobo, validation, publish checklist), order next-step rules, delivery preview permissions.
+
+### Admin application, customer account and settings — 2026-12-09
+
+- **Staff access reviewed:** the owner's account is `super_admin` by an explicit grant in `user_roles` (2026-11-29, audited); no other staff, seed accounts or metadata roles. No roles were changed.
+- **Admin** is now its own application: no storefront header, footer, cart or newsletter; dark sidebar with grouped navigation (Overview, Sales, Catalogue, Fulfilment, Growth, Administration) filtered by role; utility bar with the page, signed-in admin and role; mobile top bar and navigation drawer; route guards with a clear "no access" message. New **Dashboard** with live counts per role and recent activity. Shared page headings, status badges, and a data table that becomes a labelled list on phones (Orders, Commissions).
+- **My Account** has its own layout (compact store header, account navigation, short footer) and sections: Overview, Orders (with order details), Profile (name and phone), Addresses (from past orders), Email preferences, Affiliate programme. The staff link is a small "Staff admin" link in the header, shown only to staff.
+- **Fix:** the account's order list is filtered to the signed-in customer; staff accounts previously listed every customer's orders there.
+- **Settings** rewritten in plain language by section, with statuses, explanations, fitting inputs, confirmation for unapproved rules, and naira entry for the withdrawal minimum (stored in kobo). Withdrawals, POD restriction enforcement and the attribution model are read-only. A database guard enforces the same rules.
+- **Audit log** rewritten: readable event descriptions, person and time, filters (category, person, dates), search, 50 per page with "load older", expandable changes (money in naira), raw data only under "Technical details".
+- **Affiliate dashboard:** status balances (pending, locked, available, reversed) are separated from "Paid out to you"; payouts stated as not open.
+- **Dev database:** `20261209120000_admin_settings_audit` applied to the development project only.
+- **Tests:** settings guard and audit feed (5 database tests), settings naira/kobo conversion, audit formatting, account layout staff link and navigation.
+
+### Phase 2, increment 3: affiliate operations — 2026-12-08
+
+- **Marketing consent:** the account-creation "news and offers" box now starts unticked; only an active tick subscribes. Guest sign-ups, preferences, unsubscribe and history are unchanged. Privacy Policy draft updated to match. Double opt-in reviewed and documented as blocked on the launch email domain (not built).
+- **Affiliate dashboard** (account page): referral code and copyable link (active only), commission balances, recorded referral visits and credited orders, per-order commission with status and dates, adjustments with reasons, and an explanation of each status. Suspended and closed affiliates still see their figures. No customer information is shown; failed loads say "unavailable" rather than showing zeros. Withdrawals stay closed.
+- **Admin Commissions** (finance and super admin): balances by affiliate, ledger with search and bucket/affiliate filters, order commission detail, recent affiliate and commission audit actions. Super admins can record credit or debit adjustments (reason required, audited, write-once); no edit or delete.
+- **Affiliate terms (draft)** at `/affiliate-terms`, linked from the application form and dashboard: approved rules only, every open provision marked "Still to be decided"; no acceptance required.
+- **Kitchen Power:** production time and the 4-litre minimum removed from the product description and short description; they remain in More information. Pricing and rules unchanged.
+- **Security:** affiliates can no longer read `order_attributions` directly; rate limits on newsletter sign-up, referral capture and quotes (hashed IPs).
+- **Dev database:** `20261208120000_affiliate_operations` and `20261208130000_rate_limit_grants` applied to the development project only.
+- **Tests:** 13 new database tests (`affiliate-operations.test.ts`) and an affiliate-terms route test; two existing tests adjusted for the new audit row and table grants.
+
+### Phase 2, increment 2: commission lifecycle; marketing subscriptions; product-page hierarchy — 2026-12-07
+
+- **Dev database:** `20261206120000_affiliate_onboarding`, `20261207120000_commission_lifecycle` and `20261207130000_marketing_subscriptions` applied to the development project only, and verified there with checks that roll back (no test data left; AGY-100001 untouched).
+- **Commission lifecycle:** ledger rows written by triggers from the order-time snapshots:
+  - pending on order, locked on payment (Paystack verified or POD collected), available only when the order is completed and paid, reversed on cancellation or refund;
+  - idempotent and append-only; nothing for self-referrals, inactive or expired attribution, beans or (disabled) bundles.
+- **Balances and withdrawals:** `my_commission_summary()` and balances in `admin_list_affiliates()`. Withdrawal requests and manual payout records are built (finance approves, records reference and destination; the ledger moves available → withdrawn once) but **switched off** until the owner sets the policy.
+- **Account page:** affiliates see their commission by bucket; the email preference now reads only the signed-in customer's own row (super admins previously saw the first row of all).
+- **Marketing subscriptions:**
+  - **homepage** "News and offers" section before the footer; **compact footer form** on other pages with the dark footer (not on checkout);
+  - visitors subscribe without an account; signed-in customers subscribe in one click; subscribers see a subscribed state; unsubscribed people can subscribe again;
+  - **account creation** offers a news-and-offers box, pre-ticked as the owner asked (legal confirmation pending, M1);
+  - guest subscriptions are linked to the account with the same email; earlier opt-outs are never overridden;
+  - append-only consent history (source, time, wording version, pre-ticked flag, actor);
+  - **admin "Email subscribers"** screen (super admin): filter, search, history, unsubscribe on request;
+  - queued marketing email to non-subscribers is skipped by the database; no marketing email is sent.
+- **Privacy Policy draft:** the marketing paragraph now lists every way to subscribe.
+- **Product pages:** the purchase area holds only the gallery, name, price, short description, options, quantity and Add to cart. Production time, online-payment-only, minimum order and the urgent/larger-order WhatsApp line move to a new **More information** section after Shelf life and storage, shown only when something applies (Kitchen Power). The "Made to order" badge and minimum line beside the price are gone from the product page (the unavailable badge stays); the gallery is no longer sticky and the purchase column is vertically centred on desktop.
+- **Tests:** 31 new database tests (18 in `commission.test.ts`, 13 in `marketing.test.ts`) plus one notification test; the test stand-in's `auth.users` gains `raw_user_meta_data`.
+
+### Phase 2, increment 1: affiliate onboarding and referral identity — 2026-12-06
+
+Owner decision: Phase 2 (Affiliate accounts and commission operations) starts now; the remaining Phase 1b launch tasks stay documented for later.
+
+- **New migration `20261206120000_affiliate_onboarding.sql`** (not yet applied to any Supabase project):
+  - `affiliate_status` gains `rejected`; `affiliate_profiles` gains application and review columns (`applied_at`, `application_note`, `requested_code`, `reviewed_at`, `reviewed_by`, `review_note`);
+  - `apply_as_affiliate(code, note)`: a signed-in customer applies (pending); a rejected applicant may apply again;
+  - `admin_review_affiliate(id, approve, code, reason)`: super admin approves (issuing the requested, admin-chosen or a generated 8-character code, and recording Level 1) or rejects with a reason;
+  - `admin_set_affiliate_status(id, status, reason)`: suspend, reinstate or terminate (final), with a reason;
+  - `admin_list_affiliates()`: applications and affiliates with contact details, codes and attributed-order counts (super admin and finance);
+  - internal `generate_referral_code()` (no 0/O/1/I/L), not callable through the API. Every review and status change is audit-logged.
+- **Account page:** an "Affiliate programme" section to apply, see review status, or copy the referral link (`/?ref=CODE`).
+- **Admin:** new **Affiliates** screen (finance can view; super admin approves, rejects, suspends, reinstates, terminates).
+- **Unchanged:** referral capture, order attribution, commission snapshots, checkout, payments, inventory and delivery. Pending, rejected and suspended affiliates already earn nothing, because capture and attribution accept only active affiliates.
+- **Tests:** 13 new database tests (`supabase/tests/affiliate-onboarding.test.ts`).
+
+### Product pages: repeated delivery lines removed — 2026-12-06
+
+- The product-page information list no longer repeats the three general delivery lines (Lagos, Mowe and Redemption Camp timing; interstate waybill timing; delivery charged separately). They remain on the FAQ and Delivery pages, and checkout still shows the fee for the customer's destination.
+- Kitchen Power keeps its production time, online-payment-only and four-litre minimum lines.
+
+### Phase 1b owner-review refinements and copy inventory corrections — 2026-12-06
+
+- **Homepage:**
+  - **Desktop hero:** header and hero fill the first screen (`min-height`, `100svh` with a `100vh` fallback, minus the header). It still grows with its content; phones are unchanged.
+  - **Phone hero:** closer on the food (CSS scale on the same 800/1200/1536 files; `sizes` still matches the preload).
+  - **Shop by need:** an all-round shadow on each image, not on the text card; the sentence now sits under the heading.
+- **iPhone yellow tint on tapped or held images:** fixed. Long-press selects a linked image, and WebKit paints it with the `::selection` colour (gold). Images now have no selection tint, linked images are not selectable, links have no tap flash, and cards scale slightly when pressed.
+- **Wordmark:** one `Wordmark` component (Agoyin; _Sauce_ in the italic accent; Special in red) in the header and both dark footers. The oversized footer wordmark is gone.
+- **Videos:**
+  - both are credited "Grace Adepoju — CEO of Velvety Foodies — @velvetyfoodies", with one shared style;
+  - the "1 min" pill over the posters is removed (the videos and posters are untouched).
+- **Kitchen Power gallery:** the catering photo is removed; only the product's own photo remains.
+- **FAQ:** a compact red banner ("FAQ" / "Questions answered") and more space between topics and questions on phones.
+- **Contact:** a compact red band on desktop only.
+- **`vite.config.ts`:** formatted. Whitespace only; the Cloudflare `allowedHosts` entry is unchanged.
+- **COPY_REQUIREMENTS_INVENTORY.md:**
+  - video credits corrected;
+  - items sorted into four categories (settled, copywriting, facts to confirm, policy decisions);
+  - an answer sheet for the policy questions;
+  - D13 now asks for the seasoning's composition.
+- **Tests:** both video credits and no duration badge; the Kitchen Power gallery; the FAQ heading. 231 tests pass, and `npm run check` passes.
+- No checkout, payment, delivery, stock, Pay on Delivery, pricing or authentication logic changed.
+
+### Phase 1b design refinement and copy requirements audit — 2026-12-06
+
+- **Announcements:** the moving announcement bar and its pause control are removed (and `src/config/brand.ts`). No replacement banner.
+- **Header:** the "Agoyin Sauce Special" wordmark sits beside the unchanged logo (two lines on phones). The mobile menu has smaller, lighter items, no arrows, and a gold active item.
+- **Type:** a more restrained heading scale. Section and product-detail headings are smaller; the product title keeps its own larger size.
+- **Footers:** full on Home and About; compact elsewhere (no contact promotion; no WhatsApp line where the page already ends with one); minimal at checkout. The copyright reads "© {year} Agoyin Sauce Special. All rights reserved."
+- **Homepage:**
+  - the hero disc and outline frame are removed, the sticker has a soft contact shadow, and the photo is cropped closer on phones;
+  - the need cards have a subtle shadow;
+  - "Hot and ready" credits Grace Adepoju, CEO of Velvety Foodies (@velvetyfoodies), and "Get the 800g jar" is a gold outline button;
+  - "From pot to plate" is a compact three-step row on desktop.
+- **Buttons:** "View all products" is a red outline button on Home and product pages. New button variants: `outline-brand`, `outline-gold`.
+- **Grids:** one column only below 360 px; two from 360 px. Product cards have smaller badges and aligned buttons.
+- **Product pages:** smaller detail headings, and the video is full width on phones.
+- **About:** the rejected cooking image is removed, the lead image is shorter on desktop, and the copy follows four parts using only published facts.
+- **FAQ:** the red header is replaced by a plain "FAQ" heading, with quieter category headings.
+- **New document:** `docs/COPY_REQUIREMENTS_INVENTORY.md`, a copy and policy brief for the owner and a copywriter.
+- **Tests:** a no-marquee check, the footer variants by page, and the new FAQ heading. 230 tests pass.
+- No checkout, payment, delivery, stock, Pay on Delivery or pricing logic changed.
+
+### Phase 1b redesign refinement pass — 2026-12-06
+
+- Owner-review refinements across the site (PHASE_1B_REDESIGN_PLAN.md, "Refinement pass"):
+  - a single pausable announcement bar above the navigation;
+  - fewer sparkles;
+  - page headers matched to page purpose;
+  - a reworked homepage story, video and hero depth;
+  - product-led About copy;
+  - the ingredients photo withheld pending the ginger question;
+  - bundle contents shown with real product photos;
+  - the Kitchen Power photo on Wholesale;
+  - a restrained Contact page;
+  - FAQ answers tightened to the published policy;
+  - the staff link isolated and tested.
+- No checkout, payment, delivery, Pay on Delivery or pricing logic changed.
+
 ### Phase 1b frontend redesign — 2026-12-06
 
 **The complete customer-facing redesign, delivered as one project. It awaits owner review; Phase 1b is not complete** (open inputs in PHASE_1B_REDESIGN_PLAN.md).

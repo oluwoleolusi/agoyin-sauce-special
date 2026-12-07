@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button } from '../../components/Button'
+import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Notice } from '../../components/Notice'
 import { Spinner } from '../../components/Spinner'
 import { useAsync } from '../../hooks/useAsync'
@@ -46,6 +47,19 @@ export function AdminPod() {
   const [phone, setPhone] = useState('')
   const [reason, setReason] = useState('')
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const [confirm, setConfirm] = useState<{ restricted: boolean; phone: string } | null>(null)
+
+  function review(restricted: boolean, phoneValue = phone) {
+    if (!normaliseNgPhone(phoneValue)) {
+      setMessage({ ok: false, text: 'Enter a valid Nigerian phone number.' })
+      return
+    }
+    if (reason.trim().length < 3) {
+      setMessage({ ok: false, text: 'Add a short reason first.' })
+      return
+    }
+    setConfirm({ restricted, phone: phoneValue })
+  }
 
   async function apply(restricted: boolean, phoneValue = phone) {
     if (!normaliseNgPhone(phoneValue)) {
@@ -61,7 +75,12 @@ export function AdminPod() {
     setMessage(
       error
         ? { ok: false, text: error.message }
-        : { ok: true, text: restricted ? 'POD restricted.' : 'POD reinstated.' },
+        : {
+            ok: true,
+            text: restricted
+              ? 'Restriction recorded for this phone number.'
+              : 'Pay on Delivery reinstated for this phone number.',
+          },
     )
     if (!error) {
       setReason('')
@@ -71,19 +90,24 @@ export function AdminPod() {
 
   return (
     <div className="space-y-6">
-      <AdminTitle>Pay on Delivery restrictions</AdminTitle>
-      <Notice>
-        Pay on Delivery is offered to every customer delivering to a POD-enabled zone, guest or
-        signed in. Restrictions recorded here are kept with their history, but they only block POD
-        once the owner chooses a matching policy (the “pod_restriction_matching” setting, currently
-        “not_enforced”). Restricted customers can always pay online.
+      <AdminTitle description="Record customers who should not be offered Pay on Delivery, for example after refused deliveries. Restricted customers can always pay online.">
+        Pay on Delivery restrictions
+      </AdminTitle>
+      <Notice tone="warning" title="Recorded, not yet enforced">
+        Restrictions are kept with their history, but they do not block anyone until the owner
+        decides how customers should be recognised (by account, or by account or phone). See
+        Settings → Pay on Delivery restrictions.
       </Notice>
       <form
-        className="grid gap-4 rounded-xl border border-stone bg-white p-4 sm:grid-cols-2"
+        aria-labelledby="pod-form-title"
+        className="grid gap-4 rounded-2xl bg-surface p-5 ring-1 ring-ink/10 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault()
         }}
       >
+        <h2 id="pod-form-title" className="text-lg font-bold text-ink sm:col-span-2">
+          Restrict or reinstate a customer
+        </h2>
         <AdminField label="Phone number">
           <TextInput
             value={phone}
@@ -102,11 +126,21 @@ export function AdminPod() {
           />
         </AdminField>
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <Button variant="danger" onClick={() => void apply(true)}>
-            Restrict POD
+          <Button
+            variant="danger"
+            onClick={() => {
+              review(true)
+            }}
+          >
+            Restrict Pay on Delivery
           </Button>
-          <Button variant="secondary" onClick={() => void apply(false)}>
-            Reinstate POD
+          <Button
+            variant="secondary"
+            onClick={() => {
+              review(false)
+            }}
+          >
+            Reinstate Pay on Delivery
           </Button>
           {message && (
             <span
@@ -124,19 +158,24 @@ export function AdminPod() {
       {data.status === 'loading' && <Spinner />}
       {data.status === 'error' && <Notice tone="error">{data.error}</Notice>}
       {data.data && (
-        <div className="overflow-x-auto rounded-xl border border-stone bg-white">
+        <div
+          className="overflow-x-auto rounded-xl bg-surface ring-1 ring-ink/10"
+          tabIndex={0}
+          role="region"
+          aria-label="Recorded restrictions"
+        >
           <table className="w-full text-sm">
             <thead className="bg-cream text-left text-xs text-ink-muted uppercase">
               <tr>
-                <th className="p-3">Subject</th>
-                <th className="p-3">State</th>
+                <th className="p-3">Customer</th>
+                <th className="p-3">Status</th>
                 <th className="p-3">History</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone">
               {data.data.restrictions.map((r) => (
                 <tr key={r.id} className="align-top">
-                  <td className="p-3">{r.phone_e164 ?? `Account ${r.customer_id ?? ''}`}</td>
+                  <td className="p-3">{r.phone_e164 ?? 'Signed-in customer account'}</td>
                   <td className="p-3 font-semibold">
                     {r.is_restricted ? 'Restricted' : 'Allowed'}
                   </td>
@@ -161,6 +200,23 @@ export function AdminPod() {
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={confirm !== null}
+        title={confirm?.restricted ? 'Restrict Pay on Delivery?' : 'Reinstate Pay on Delivery?'}
+        confirmLabel={confirm?.restricted ? 'Restrict' : 'Reinstate'}
+        onCancel={() => {
+          setConfirm(null)
+        }}
+        onConfirm={() => {
+          if (confirm) void apply(confirm.restricted, confirm.phone)
+          setConfirm(null)
+        }}
+      >
+        <p>
+          Phone <strong>{confirm?.phone}</strong>. Reason: “{reason.trim()}”. The change is kept in
+          this customer’s history.
+        </p>
+      </ConfirmDialog>
     </div>
   )
 }

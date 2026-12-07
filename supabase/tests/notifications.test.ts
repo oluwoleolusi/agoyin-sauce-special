@@ -172,6 +172,19 @@ describe('transactional email queue', () => {
     const send = okSender()
     await handleSendNotifications(post(), deps(send))
     expect(send).not.toHaveBeenCalled()
+    // Not subscribed: skipped before it is even claimed.
+    expect(await events()).toEqual([{ event_type: 'newsletter', status: 'skipped', attempts: 0 }])
+  })
+
+  it('does not send marketing email even to subscribers (category not enabled)', async () => {
+    await rpc(db, anon, 'subscribe_marketing_email', ['ada@example.test', 'footer', 'test-v1'])
+    await db.query(
+      `insert into public.notification_events (event_type, category, recipient, idempotency_key)
+       values ('newsletter', 'marketing', 'ada@example.test', 'newsletter:2')`,
+    )
+    const send = okSender()
+    await handleSendNotifications(post(), deps(send))
+    expect(send).not.toHaveBeenCalled()
     expect(await events()).toEqual([{ event_type: 'newsletter', status: 'skipped', attempts: 1 }])
   })
 

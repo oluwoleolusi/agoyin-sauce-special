@@ -1,28 +1,64 @@
+import type { ReactNode } from 'react'
 import { Route, Routes } from 'react-router'
-import { NotFoundPage } from '../../pages/NotFoundPage'
-import { AdminAudit, AdminSettings } from './AdminAudit'
+import { Notice } from '../../components/Notice'
+import { useAuth, type StaffRole } from '../auth/auth-context'
+import { AdminAffiliates } from './AdminAffiliates'
+import { AdminAuditLog } from './AdminAuditLog'
+import { AdminCommissions } from './AdminCommissions'
+import { AdminDashboard } from './AdminDashboard'
 import { AdminDelivery } from './AdminDelivery'
 import { AdminInventory } from './AdminInventory'
-import { AdminHome, AdminLayout } from './AdminLayout'
+import { AdminLayout } from './AdminLayout'
 import { AdminOrderDetail, AdminOrders } from './AdminOrders'
 import { AdminPod } from './AdminPod'
+import { AdminProductEdit } from './AdminProductEdit'
 import { AdminProducts } from './AdminProducts'
+import { AdminSettings } from './AdminSettings'
+import { AdminSubscribers } from './AdminSubscribers'
+import { ROLE_LABELS } from './admin-nav'
+
+/**
+ * Shows a section only to roles allowed to use it. A convenience: the
+ * database refuses the same people anyway.
+ */
+function RequireRole({ role, children }: { role: StaffRole; children: ReactNode }) {
+  const auth = useAuth()
+  if (auth.hasRole(role)) return children
+  return (
+    <Notice tone="error" title="You don’t have access to this section">
+      It needs the {ROLE_LABELS[role]} role. Ask a super admin if you need it.
+    </Notice>
+  )
+}
+
+const guarded = (role: StaffRole, el: ReactNode) => <RequireRole role={role}>{el}</RequireRole>
+
+function AdminNotFound() {
+  return <Notice title="Page not found">This admin page does not exist.</Notice>
+}
 
 /** Admin route tree. Loaded lazily so shoppers never download admin code. */
 export default function AdminApp() {
   return (
     <Routes>
       <Route element={<AdminLayout />}>
-        <Route index element={<AdminHome />} />
-        <Route path="orders" element={<AdminOrders />} />
-        <Route path="orders/:orderId" element={<AdminOrderDetail />} />
-        <Route path="products" element={<AdminProducts />} />
-        <Route path="inventory" element={<AdminInventory />} />
-        <Route path="delivery" element={<AdminDelivery />} />
-        <Route path="pod-restrictions" element={<AdminPod />} />
-        <Route path="settings" element={<AdminSettings />} />
-        <Route path="audit" element={<AdminAudit />} />
-        <Route path="*" element={<NotFoundPage />} />
+        <Route index element={<AdminDashboard />} />
+        <Route path="orders" element={guarded('order_operator', <AdminOrders />)} />
+        <Route path="orders/:orderId" element={guarded('order_operator', <AdminOrderDetail />)} />
+        <Route path="products" element={guarded('catalogue_manager', <AdminProducts />)} />
+        <Route
+          path="products/:productId"
+          element={guarded('catalogue_manager', <AdminProductEdit />)}
+        />
+        <Route path="inventory" element={guarded('catalogue_manager', <AdminInventory />)} />
+        <Route path="delivery" element={guarded('order_operator', <AdminDelivery />)} />
+        <Route path="pod-restrictions" element={guarded('order_operator', <AdminPod />)} />
+        <Route path="affiliates" element={guarded('finance_operator', <AdminAffiliates />)} />
+        <Route path="commissions" element={guarded('finance_operator', <AdminCommissions />)} />
+        <Route path="subscribers" element={guarded('super_admin', <AdminSubscribers />)} />
+        <Route path="settings" element={guarded('super_admin', <AdminSettings />)} />
+        <Route path="audit" element={guarded('finance_operator', <AdminAuditLog />)} />
+        <Route path="*" element={<AdminNotFound />} />
       </Route>
     </Routes>
   )

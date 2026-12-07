@@ -59,12 +59,6 @@ export function VideoPlayer({ video, className = '' }: { video: SiteVideo; class
               </svg>
             </span>
           </span>
-          <span
-            aria-hidden="true"
-            className="absolute bottom-3 left-3 rounded-full bg-ink/80 px-3 py-1 text-xs font-semibold text-white"
-          >
-            {video.durationLabel}
-          </span>
         </button>
       )}
       {state === 'playing' && (

@@ -1,10 +1,6 @@
 import { useSearchParams } from 'react-router'
-import { Ticker } from '../components/Brand'
-import { brandFacts } from '../config/brand'
 import { PageHeader } from '../components/PageHeader'
-import { SiteImg } from '../components/SiteImg'
 import { Spinner } from '../components/Spinner'
-import { siteImages } from '../config/siteImages'
 import { ProductCard } from '../features/catalogue/ProductCard'
 import { useCatalogue } from '../features/catalogue/useCatalogue'
 
@@ -22,25 +18,17 @@ export function ShopPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Shop"
         title={
           <>
             All <span className="accent text-brand">products</span>
           </>
         }
         tone="stone"
-        aside={
-          <SiteImg
-            image={siteImages.needBundles}
-            sizes="(min-width: 1024px) 560px, 1px"
-            className="hidden aspect-[4/3] w-full rounded-tl-[7rem] rounded-tr-[1.5rem] rounded-br-[7rem] rounded-bl-[1.5rem] object-cover lg:block"
-          />
-        }
+        size="sm"
       >
         Prices are per item unless shown per litre. Delivery is calculated at checkout.
       </PageHeader>
-      <Ticker items={brandFacts} className="bg-ink text-cream" />
-      <div className="container-page py-12 sm:py-16">
+      <div className="container-page pt-6 pb-16 sm:pt-8 sm:pb-20">
         {status === 'loading' && (
           <div className="min-h-[60svh]">
             <Spinner label="Loading products" />
@@ -56,7 +44,7 @@ export function ShopPage() {
         )}
         {status === 'ready' && (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b-2 border-ink pb-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div
                 className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
                 role="group"
@@ -91,7 +79,7 @@ export function ShopPage() {
               </p>
             </div>
             <h2 className="sr-only">Products</h2>
-            <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-12 sm:gap-x-6 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="mt-8 grid grid-cols-1 gap-x-4 gap-y-10 min-[360px]:grid-cols-2 sm:gap-x-6 lg:grid-cols-3 xl:grid-cols-4">
               {products.map((product) => (
                 <ProductCard key={product.id} product={product} />
               ))}

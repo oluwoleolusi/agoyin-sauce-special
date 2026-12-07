@@ -1,0 +1,151 @@
+import type { StaffRole } from '../auth/auth-context'
+import { ROLE_LABELS } from './admin-nav'
+import { SETTING_DEFS } from './settings-config'
+/** Human-readable presentation of admin_audit_log rows. */
+
+export interface AuditEvent {
+  id: number
+  created_at: string
+  action: string
+  entity_type: string
+  entity_id: string | null
+  reason: string | null
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
+  actor_id: string | null
+  actor_email: string | null
+}
+
+const ENTITY_LABELS: Record<string, string> = {
+  orders: 'Order',
+  products: 'Product',
+  product_images: 'Product image',
+  product_options: 'Product option',
+  product_option_values: 'Product option value',
+  product_categories: 'Product category',
+  bundle_components: 'Bundle contents',
+  inventory_movements: 'Stock',
+  delivery_zones: 'Delivery zone',
+  delivery_services: 'Delivery service',
+  delivery_destinations: 'Delivery destination',
+  delivery_rate_bands: 'Delivery rate band',
+  delivery_area_overrides: 'Delivery area override',
+  delivery_method_overrides: 'Delivery method override',
+  affiliate_profiles: 'Affiliate',
+  referral_codes: 'Referral code',
+  commission_rules: 'Commission rule',
+  commission_ledger: 'Commission',
+  withdrawal_requests: 'Withdrawal',
+  app_settings: 'Setting',
+  user_roles: 'Staff role',
+}
+
+/** Filter categories → the entity types they cover. */
+export const AUDIT_CATEGORIES: { value: string; label: string; types: string[] }[] = [
+  { value: 'orders', label: 'Orders and payments', types: ['orders'] },
+  {
+    value: 'catalogue',
+    label: 'Catalogue and stock',
+    types: [
+      'products',
+      'product_images',
+      'product_options',
+      'product_option_values',
+      'product_categories',
+      'bundle_components',
+      'inventory_movements',
+    ],
+  },
+  {
+    value: 'delivery',
+    label: 'Delivery',
+    types: [
+      'delivery_zones',
+      'delivery_services',
+      'delivery_destinations',
+      'delivery_rate_bands',
+      'delivery_area_overrides',
+      'delivery_method_overrides',
+    ],
+  },
+  {
+    value: 'affiliates',
+    label: 'Affiliates and commission',
+    types: [
+      'affiliate_profiles',
+      'referral_codes',
+      'commission_rules',
+      'commission_ledger',
+      'withdrawal_requests',
+    ],
+  },
+  { value: 'access', label: 'Settings and staff access', types: ['app_settings', 'user_roles'] },
+]
+
+const ACTION_TEXT: Record<string, string> = {
+  affiliate_approved: 'Affiliate application approved',
+  affiliate_rejected: 'Affiliate application rejected',
+  affiliate_status_change: 'Affiliate status changed',
+  commission_adjustment: 'Commission adjustment recorded',
+  order_status_change: 'Order status changed',
+  pod_collection: 'Pay on Delivery collection recorded',
+  stock_adjustment: 'Stock adjusted',
+  withdrawal_paid: 'Withdrawal payout recorded',
+}
+
+const VERBS: Record<string, string> = { insert: 'added', update: 'updated', delete: 'removed' }
+
+/** Words for a raw field or value name: "unit_price_kobo" → "unit price". */
+export function humanise(key: string): string {
+  return key.replace(/_kobo$/, '').replaceAll('_', ' ')
+}
+
+function subject(e: AuditEvent): string | null {
+  const d = e.after ?? e.before
+  if (!d) return null
+  const pick = ['name', 'order_number', 'code', 'label', 'state_name', 'area', 'role', 'key']
+  for (const k of pick) {
+    const v = d[k]
+    if (typeof v !== 'string' || !v) continue
+    if (e.entity_type === 'app_settings' && k === 'key')
+      return SETTING_DEFS.find((def) => def.key === v)?.label ?? humanise(v)
+    if (k === 'role') return v in ROLE_LABELS ? ROLE_LABELS[v as StaffRole] : humanise(v)
+    return v
+  }
+  return null
+}
+
+/** One-line description, e.g. "Product updated: Ewa Agoyin Sauce — 800g". */
+export function describeEvent(e: AuditEvent): string {
+  const base =
+    ACTION_TEXT[e.action] ??
+    `${ENTITY_LABELS[e.entity_type] ?? humanise(e.entity_type)} ${VERBS[e.action] ?? humanise(e.action)}`
+  const s = subject(e)
+  return s ? `${base}: ${s}` : base
+}
+
+const HIDDEN = new Set(['updated_at', 'created_at', 'id'])
+
+/** Fields whose values differ between before and after (or all fields of an insert). */
+export function changedFields(e: AuditEvent): { field: string; before: unknown; after: unknown }[] {
+  const before = e.before ?? {}
+  const after = e.after ?? {}
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)])
+  return [...keys]
+    .filter((k) => !HIDDEN.has(k) && JSON.stringify(before[k]) !== JSON.stringify(after[k]))
+    .map((k) => ({ field: k, before: before[k], after: after[k] }))
+}
+
+/** Display for one changed value: money fields in naira, empty values named. */
+export function formatAuditValue(
+  field: string,
+  value: unknown,
+  naira: (kobo: number) => string,
+): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (field.endsWith('_kobo') && typeof value === 'number') return naira(value)
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (typeof value === 'string') return value
+  if (typeof value === 'number') return String(value)
+  return JSON.stringify(value)
+}

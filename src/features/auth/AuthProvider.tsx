@@ -51,11 +51,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       roles,
       hasRole: (role) => roles.includes('super_admin') || roles.includes(role),
-      async sendMagicLink(email, redirectPath = '/account') {
+      async sendMagicLink(email, redirectPath = '/account', signUpData) {
         if (!supabase) throw new Error('Sign-in is not available yet.')
         const { error } = await supabase.auth.signInWithOtp({
           email,
-          options: { emailRedirectTo: `${window.location.origin}${redirectPath}` },
+          options: {
+            emailRedirectTo: `${window.location.origin}${redirectPath}`,
+            ...(signUpData ? { data: signUpData } : {}),
+          },
         })
         if (error) throw new Error(error.message)
       },

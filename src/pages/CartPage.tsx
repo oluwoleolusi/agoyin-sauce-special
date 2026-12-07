@@ -20,7 +20,7 @@ export function CartPage() {
   if (cart.lines.length === 0) {
     return (
       <>
-        <PageHeader eyebrow="Cart" title="Your cart" tone="stone" size="md" />
+        <PageHeader title="Your cart" tone="stone" size="sm" />
         <div className="container-page grid items-center gap-10 py-16 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <div>
             <p className="text-title font-bold text-ink">
@@ -63,7 +63,7 @@ export function CartPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Cart" title="Your cart" tone="stone" size="md" />
+      <PageHeader title="Your cart" tone="stone" size="sm" />
       <div className="container-page grid gap-10 py-12 lg:grid-cols-[minmax(0,1fr)_24rem] lg:gap-14">
         <section aria-label="Cart items" className="space-y-4">
           {priced.unknownLineKeys.length > 0 && (

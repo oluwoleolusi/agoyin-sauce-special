@@ -27,6 +27,9 @@ export default defineConfig(({ mode }) => ({
     tailwindcss(),
     socialImageUrl(loadEnv(mode, process.cwd(), 'VITE_').VITE_APP_BASE_URL),
   ],
+  server: {
+    allowedHosts: ['often-arbitrary-virginia-weddings.trycloudflare.com'],
+  },
   build: {
     rolldownOptions: {
       output: {

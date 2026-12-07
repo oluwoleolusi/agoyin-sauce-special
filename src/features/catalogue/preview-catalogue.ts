@@ -113,9 +113,9 @@ export const previewProducts: ProductRow[] = [
     shelf_life: '3 months',
     storage_info: SAUCE_STORAGE,
     short_description:
-      'Made-to-order Ewa Agoyin Sauce for food businesses, caterers and bulk buyers. From 4 litres, in whole litres.',
+      'Made-to-order Ewa Agoyin Sauce for food businesses, caterers and bulk buyers.',
     description:
-      'A made-to-order bulk service for food businesses that need consistent, ready-to-use Agoyin Sauce: food business owners, caterers and event planners, restaurants and bukas, food vendors and bulk resellers.\n\nOrder 4 litres or more, in whole litres. This sauce is made to order, not pre-stocked: production takes 3–5 working days after payment is confirmed, and delivery starts once production is complete. Delivery time and the delivery fee are separate.',
+      'A made-to-order bulk service for food businesses that need consistent, ready-to-use Agoyin Sauce: food business owners, caterers and event planners, restaurants and bukas, food vendors and bulk resellers.',
     sort_order: 2,
   },
   {

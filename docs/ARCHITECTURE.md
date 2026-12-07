@@ -82,7 +82,9 @@ src/
     attribution/               referral capture (browser side)
     consent/                   consent store + integration registry (no integrations yet)
     auth/                      AuthProvider (magic link), roles for UI only
-    admin/                     lazily loaded admin app
+    account/                   customer account layout and sections (/account/*)
+    admin/                     lazily loaded admin application with its own shell (/admin/*);
+                               record pages for products (/admin/products/:id) and orders
 supabase/
   migrations/                  schema + business data (SQL)
   functions/_shared/           Edge Function logic (Web APIs only; unit/integration tested)
@@ -144,11 +146,11 @@ Binding for all phases:
 
 ## 6. How future phases fit
 
-| Phase                    | Lands in                                                                                                                                                                                                                                     |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1b Storefront refinement | Existing pages, components and `@theme` tokens only: visual identity, homepage, product gallery, FAQ, About, a delivery estimator reusing the checkout quote, and image and code-splitting optimisation. No schema or business-rule changes. |
-| 2 Affiliate              | `features/affiliate`. Commission accrual, lock and release functions writing `commission_ledger`, driven by order status changes; withdrawals.                                                                                               |
-| 3 Wholesale              | Business tables, the `wholesale` branch of `price_line()`, a `pricing_context` on quotes; RLS hides wholesale prices from non-approved users.                                                                                                |
-| 4 Loyalty                | Separate loyalty and store-credit ledgers; redemption as an order discount line.                                                                                                                                                             |
-| 5 Ambassador             | Period, ranking and bonus tables and scheduled jobs.                                                                                                                                                                                         |
-| 6 Reviews & marketing    | Moderation UI on the existing `reviews` tables; marketing email (needs approval, and the unsubscribe token in every message); consent-gated integrations.                                                                                    |
+| Phase                    | Lands in                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1b Storefront refinement | Existing pages, components and `@theme` tokens only: visual identity, homepage, product gallery, FAQ, About, a delivery estimator reusing the checkout quote, and image and code-splitting optimisation. No schema or business-rule changes.                                                                                              |
+| 2 Affiliate              | `features/affiliate` (account section and `AffiliateDashboard`) and `features/admin/AdminAffiliates` / `AdminCommissions`. Commission ledger moves are database triggers on order changes (`sync_order_commission`); withdrawals and payouts are functions, switched off until approved. Marketing sign-up lives in `features/marketing`. |
+| 3 Wholesale              | Business tables, the `wholesale` branch of `price_line()`, a `pricing_context` on quotes; RLS hides wholesale prices from non-approved users.                                                                                                                                                                                             |
+| 4 Loyalty                | Separate loyalty and store-credit ledgers; redemption as an order discount line.                                                                                                                                                                                                                                                          |
+| 5 Ambassador             | Period, ranking and bonus tables and scheduled jobs.                                                                                                                                                                                                                                                                                      |
+| 6 Reviews & marketing    | Moderation UI on the existing `reviews` tables; marketing email (needs approval, and the unsubscribe token in every message); consent-gated integrations.                                                                                                                                                                                 |

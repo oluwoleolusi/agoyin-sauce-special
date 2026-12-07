@@ -103,6 +103,66 @@
   - mid-word wrapping on the contact cards.
 - **Lighthouse:** see LAUNCH_CHECKLIST.md §5.
 
+## Refinement pass (2026-12-06, after owner review of screenshots)
+
+- **Announcements:** the black strip is gone. One red announcement bar sits above the navigation, with five delivery and payment facts (`src/config/brand.ts`). It moves slowly (110 s loop), pauses on hover or focus, has a pause button, stays still under reduced motion, and scrolls away while the navigation stays. The repeat bars below the hero and on the shop page are removed, and so is the homepage "promises" band.
+- **Decoration:** the sparkle stays only in the announcement bar and the empty-image placeholder. It is gone from the footer wordmark, hero eyebrow, contact notes, product notes and delivery list. The About-page sticker is removed.
+- **Page headers by purpose:**
+  - `lg` for marketing pages, `md` for information pages (FAQ, Delivery, policies), and a new slim `sm` for Shop, Cart, Checkout and Account;
+  - Contact has no header band, and About opens on ivory.
+- **Homepage:**
+  - **Hero:** depth from a tomato disc behind the photo, a gold offset frame and a dashed-ring sticker.
+  - **"The dish":** replaces the cocoa story section with a clean 3:2 image and text.
+  - **"Hot and ready":** video and steps side by side on charcoal, with less height.
+  - **"From pot to plate":** reframed as preparing the whole plate.
+- **Product pages:**
+  - the ingredients photo is withheld (see the ginger question);
+  - the generic serving shots are removed from the galleries;
+  - bundles show each item's own product photo, linked;
+  - lighter rules and tighter spacing.
+- **Wholesale:** the Kitchen Power card shows the product's own catalogue photo. The wording now says business accounts are not open yet.
+- **Contact:** WhatsApp is the primary action, with phone and email in one quiet panel.
+- **FAQ:** a shorter header, and the answers tightened against the published policies.
+- **Copy:**
+  - the About page and hero are rewritten as product-led copy, from published facts only;
+  - "authentic African cuisine", "our mission", "slow-fried" and repeated "A Lagos street-food classic" headings are removed.
+- **Account:** the staff link is a small separate line, shown only for server-reported roles. Component tests cover customers and staff.
+
+## Design refinement and copy audit (2026-12-06, second owner review)
+
+This supersedes the announcement bar, hero depth and footer described in the refinement pass above.
+
+- **Removed:** the moving announcement bar and pause control; the hero disc and outline frame; the rejected About cooking image (`aboutCraft`, still listed in `siteImages.ts` and kept on disk, but not used).
+- **Header:** a wordmark beside the logo; a restrained mobile menu.
+- **Footers:** full (Home, About), compact (everything else), minimal (checkout).
+- **Restraint:** smaller section, detail and FAQ headings. The beans-and-bread section is the reference and is unchanged.
+- **Buttons:** outline buttons replace underlined navigation links. On the dark "Hot and ready" ground the gold outline button uses cream text rather than charcoal, for contrast.
+- **Copy:** the Grace Adepoju credit is published. Every other gap is listed in COPY_REQUIREMENTS_INVENTORY.md, not filled in.
+- **QA:** screenshots at 320, 360, 390, 768 and 1440 px with no horizontal overflow and no console errors; axe clean on 17 routes; the customer journey passes; Lighthouse in LAUNCH_CHECKLIST §5.
+
+## Owner-review refinements (2026-12-06, third review)
+
+- **Homepage:**
+  - the desktop hero fills the first screen with the header (`.hero-fill` in `index.css`);
+  - the phone hero is cropped closer with CSS on the same image file;
+  - Shop by need has image-only shadows and the sentence under the heading.
+- **Fixes and shared pieces:**
+  - the iPhone image tint is fixed (`img::selection` and non-selectable linked images);
+  - the header and footer share `Wordmark`; both videos share `VideoCredit`, and the credit lives on each video in `siteImages.ts`.
+- **Removed:** the duration pills and the Kitchen Power catering gallery photo.
+- **FAQ:** a compact red banner. **Contact:** a compact red band on desktop only. Shop, Wholesale, Account, Cart and Checkout are unchanged (approved).
+
+## Owner questions from the refinement pass
+
+| Question                                                                                                                                                                                                      | Where it shows      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| **Ginger:** the ingredients photo shows ginger, but the published list is "chilli peppers, palm oil, onions, salt and seasoning". Is ginger an ingredient? The photo stays off product pages until confirmed. | Product pages       |
+| **Cancelling made-to-order Kitchen Power:** the policy refunds any cancellation before dispatch. Does that hold once production has started?                                                                  | Returns policy, FAQ |
+| **Refund wording:** R13 says "refund"; the published policy says "full refund of anything you have paid", which includes delivery. Confirm.                                                                   | Returns policy, FAQ |
+| **Damage reporting window** (N5) and refund timescale and POD refund method (N6): still undefined.                                                                                                            | Returns policy, FAQ |
+| **Brand story:** About is now product-led only. Supply any founding story, process or sourcing facts you want published (no process claim such as "slow-fried" is made).                                      | About               |
+| **Wholesale application process:** the four planned steps are labelled "planned, not yet available". Confirm they are the intended process.                                                                   | Wholesale           |
+
 ## Owner inputs still open
 
 | Input                                                                                                                                                                | Affects                                                                          |

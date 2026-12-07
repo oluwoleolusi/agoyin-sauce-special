@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AuthProvider } from './features/auth/AuthProvider'
@@ -160,6 +160,15 @@ describe('storefront (preview mode, no backend configured)', () => {
     expect(await screen.findByText('Choose a bean type to continue.')).toBeDefined()
   })
 
+  it('shows the affiliate terms as a draft with open provisions marked', async () => {
+    renderAt('/affiliate-terms')
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Affiliate programme terms' }),
+    ).toBeDefined()
+    expect(screen.getByText('Draft for review: not yet in force')).toBeDefined()
+    expect(screen.getAllByText(/Still to be decided/).length).toBeGreaterThanOrEqual(6)
+  })
+
   it('publishes the privacy policy and terms as labelled preliminary drafts', async () => {
     for (const [path, title] of [
       ['/privacy', 'Privacy Policy'],
@@ -200,8 +209,7 @@ describe('storefront (preview mode, no backend configured)', () => {
     const hero = document.querySelector('img[fetchpriority="high"]')
     expect(hero?.getAttribute('src')).toBe('/images/home-hero-ewa-agoyin-mobile-800.webp')
     expect(document.querySelector('picture source[media="(min-width: 1024px)"]')).not.toBeNull()
-    // The approved fact appears on the hero sticker and in the facts ticker.
-    expect(screen.getAllByText('Ready in about a minute').length).toBeGreaterThan(0)
+    expect(screen.getByText('Ready in about a minute')).toBeDefined()
     expect(screen.getByRole('button', { name: /^Play video: making Ewa Agoyin/ })).toBeDefined()
     expect(document.querySelector('video')).toBeNull()
     expect(
@@ -209,37 +217,94 @@ describe('storefront (preview mode, no backend configured)', () => {
     ).toHaveLength(2)
   })
 
-  it('adds the demo video and ingredients image to the 800g sauce page only', async () => {
+  it('adds the demo video to the 800g sauce page only, and holds back the ingredients photo', async () => {
     renderAt('/products/ewa-agoyin-sauce-800g')
     expect(await screen.findByRole('heading', { name: 'How to prepare' })).toBeDefined()
     expect(
       screen.getByRole('button', { name: /^Play video: Ewa Agoyin Sauce in use/ }),
     ).toBeDefined()
-    expect(document.querySelector('img[src^="/images/ingredients-flatlay"]')).not.toBeNull()
+    // The photo shows ginger, which the published ingredients do not list.
+    expect(document.querySelector('img[src^="/images/ingredients-flatlay"]')).toBeNull()
     cleanup()
     renderAt('/products/clean-handpicked-beans-3kg')
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByRole('button', { name: /^Play video/ })).toBeNull()
   })
 
-  it('lets Kitchen Power switch to its catering gallery image', async () => {
+  it('shows only the Kitchen Power product photo (no catering shot in its gallery)', async () => {
     renderAt('/products/kitchen-power-sauce-by-the-litre')
-    fireEvent.click(await screen.findByRole('button', { name: 'Show image 2 of 2' }))
-    expect(
-      screen.getByRole('button', { name: 'Show image 2 of 2' }).getAttribute('aria-pressed'),
-    ).toBe('true')
-    expect(screen.getByAltText(/served from a catering tray/)).toBeDefined()
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('button', { name: /^Show image/ })).toBeNull()
+    expect(screen.queryByAltText(/served from a catering tray/)).toBeNull()
+  })
+
+  it('credits the creator on both videos, without a duration badge', async () => {
+    const credit = 'Grace Adepoju — CEO of Velvety Foodies — @velvetyfoodies'
+    for (const path of ['/', '/products/ewa-agoyin-sauce-800g']) {
+      renderAt(path)
+      await screen.findByRole('button', { name: /^Play video/ })
+      expect(screen.getByText(credit)).toBeDefined()
+      expect(screen.queryByText('1 min')).toBeNull()
+      cleanup()
+    }
   })
 
   it('illustrates the About and Wholesale pages', async () => {
     renderAt('/about')
-    expect(
-      await screen.findByRole('heading', { name: 'A Lagos street-food classic' }),
-    ).toBeDefined()
-    expect(document.querySelectorAll('img[src^="/images/about-"]')).toHaveLength(3)
+    expect(await screen.findByRole('heading', { name: 'The sauce' })).toBeDefined()
+    expect(document.querySelectorAll('img[src^="/images/about-"]')).toHaveLength(2)
     cleanup()
     renderAt('/wholesale')
     expect(await screen.findByAltText(/catering counter/)).toBeDefined()
+    // The Kitchen Power card shows the product's own photo, not a catering shot.
+    await waitFor(() => {
+      expect(document.querySelector('img[src*="kitchen-power"]')).not.toBeNull()
+    })
+    expect(screen.getByText(/Business accounts are not open yet/)).toBeDefined()
+  })
+
+  it('has no moving announcement bar, and names the brand beside the logo', async () => {
+    renderAt('/')
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('complementary', { name: 'Delivery and payment' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /announcements/ })).toBeNull()
+    expect(document.querySelector('[class*="animate-ticker"]')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Agoyin Sauce Special home' }).textContent).toContain(
+      'Agoyin Sauce Special',
+    )
+  })
+
+  it('uses the full footer on Home and About, compact elsewhere, minimal at checkout', async () => {
+    const footer = () => {
+      const el = document.querySelector<HTMLElement>('footer:last-of-type')
+      if (!el) throw new Error('no footer')
+      return el
+    }
+    const promo = /cooking for a crowd/
+    for (const path of ['/', '/about']) {
+      renderAt(path)
+      await screen.findAllByRole('heading', { level: 1 })
+      expect(within(footer()).getByText(promo)).toBeDefined()
+      cleanup()
+    }
+    for (const path of ['/shop', '/faq', '/contact', '/wholesale', '/cart', '/account']) {
+      renderAt(path)
+      await screen.findAllByRole('heading', { level: 1 })
+      expect(within(footer()).queryByText(promo)).toBeNull()
+      expect(within(footer()).getByRole('link', { name: 'Returns & refunds' })).toBeDefined()
+      expect(footer().textContent).toContain('All rights reserved.')
+      expect(footer().textContent).not.toContain('Prices in Nigerian naira')
+      cleanup()
+    }
+    // FAQ, Contact and Wholesale end with their own contact call to action.
+    renderAt('/faq')
+    await screen.findByRole('heading', { level: 1, name: 'Questions answered' })
+    expect(within(footer()).queryByRole('link', { name: /WhatsApp/ })).toBeNull()
+    cleanup()
+    renderAt('/checkout')
+    await screen.findAllByRole('heading', { level: 1 })
+    expect(within(footer()).queryByRole('link', { name: 'All products' })).toBeNull()
+    expect(footer().textContent).toContain('All rights reserved.')
   })
 
   it('opens and closes the mobile menu from the keyboard', async () => {
@@ -261,7 +326,7 @@ describe('storefront (preview mode, no backend configured)', () => {
     renderAt('/faq')
     expect(await screen.findByRole('heading', { level: 1 })).toHaveProperty(
       'textContent',
-      'Questions, answered',
+      'Questions answered',
     )
     for (const topic of [
       'Ordering',

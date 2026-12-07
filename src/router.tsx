@@ -23,7 +23,13 @@ const OrderConfirmationPage = page(
   () => import('./pages/OrderConfirmationPage'),
   'OrderConfirmationPage',
 )
-const AccountPage = page(() => import('./pages/AccountPage'), 'AccountPage')
+const AccountLayout = page(() => import('./features/account/AccountLayout'), 'AccountLayout')
+const AccountOverview = page(() => import('./features/account/AccountPages'), 'AccountOverview')
+const AccountOrders = page(() => import('./features/account/AccountPages'), 'AccountOrders')
+const AccountProfile = page(() => import('./features/account/AccountPages'), 'AccountProfile')
+const AccountAddresses = page(() => import('./features/account/AccountPages'), 'AccountAddresses')
+const AccountEmail = page(() => import('./features/account/AccountPages'), 'AccountEmail')
+const AccountAffiliate = page(() => import('./features/account/AccountPages'), 'AccountAffiliate')
 const AboutPage = page(() => import('./pages/ContentPages'), 'AboutPage')
 const WholesalePage = page(() => import('./pages/ContentPages'), 'WholesalePage')
 const ContactPage = page(() => import('./pages/ContentPages'), 'ContactPage')
@@ -31,6 +37,7 @@ const DeliveryPage = page(() => import('./pages/ContentPages'), 'DeliveryPage')
 const FaqPage = page(() => import('./pages/FaqPage'), 'FaqPage')
 const PrivacyPage = page(() => import('./pages/PolicyPages'), 'PrivacyPage')
 const TermsPage = page(() => import('./pages/PolicyPages'), 'TermsPage')
+const AffiliateTermsPage = page(() => import('./pages/PolicyPages'), 'AffiliateTermsPage')
 const ReturnsPage = page(() => import('./pages/PolicyPages'), 'ReturnsPage')
 const UnsubscribePage = page(() => import('./pages/PolicyPages'), 'UnsubscribePage')
 
@@ -131,6 +138,14 @@ export const routes: RouteObject[] = [
         ),
       },
       {
+        path: 'affiliate-terms',
+        element: (
+          <Loading>
+            <AffiliateTermsPage />
+          </Loading>
+        ),
+      },
+      {
         path: 'returns',
         element: (
           <Loading>
@@ -146,24 +161,77 @@ export const routes: RouteObject[] = [
           </Loading>
         ),
       },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+  // The account and admin areas have their own layouts (no storefront chrome
+  // in admin; a simplified header and footer in the account).
+  {
+    path: '/account',
+    element: (
+      <Loading>
+        <AccountLayout />
+      </Loading>
+    ),
+    children: [
       {
-        path: 'account',
+        index: true,
         element: (
           <Loading>
-            <AccountPage />
+            <AccountOverview />
           </Loading>
         ),
       },
       {
-        path: 'admin/*',
+        path: 'orders',
         element: (
-          <Suspense fallback={<Spinner label="Loading admin" />}>
-            <AdminApp />
-          </Suspense>
+          <Loading>
+            <AccountOrders />
+          </Loading>
+        ),
+      },
+      {
+        path: 'profile',
+        element: (
+          <Loading>
+            <AccountProfile />
+          </Loading>
+        ),
+      },
+      {
+        path: 'addresses',
+        element: (
+          <Loading>
+            <AccountAddresses />
+          </Loading>
+        ),
+      },
+      {
+        path: 'email',
+        element: (
+          <Loading>
+            <AccountEmail />
+          </Loading>
+        ),
+      },
+      {
+        path: 'affiliate',
+        element: (
+          <Loading>
+            <AccountAffiliate />
+          </Loading>
         ),
       },
       { path: '*', element: <NotFoundPage /> },
     ],
+  },
+  {
+    path: '/admin/*',
+    element: (
+      <Suspense fallback={<Spinner label="Loading admin" />}>
+        <AdminApp />
+      </Suspense>
+    ),
   },
 ]
 

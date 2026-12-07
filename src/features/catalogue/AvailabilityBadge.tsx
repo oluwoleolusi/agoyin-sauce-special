@@ -1,6 +1,7 @@
 import type { Product } from './types'
 
-const pill = 'inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold'
+const pill =
+  'inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold'
 
 export function AvailabilityBadge({ product }: { product: Product }) {
   if (!product.isAvailable) {

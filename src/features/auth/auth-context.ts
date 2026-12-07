@@ -11,7 +11,12 @@ export interface AuthContextValue {
   /** Staff roles for UI decisions only; the database re-checks every action. */
   roles: StaffRole[]
   hasRole: (role: StaffRole) => boolean
-  sendMagicLink: (email: string, redirectPath?: string) => Promise<void>
+  /** `signUpData` is stored as user metadata only when this creates a new account. */
+  sendMagicLink: (
+    email: string,
+    redirectPath?: string,
+    signUpData?: Record<string, unknown>,
+  ) => Promise<void>
   signOut: () => Promise<void>
 }
 

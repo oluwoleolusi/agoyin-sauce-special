@@ -436,6 +436,89 @@ The owner confirmed the following directly. They **supersede the master plan whe
   - Owner photography, brand decisions and content preparation run in parallel.
   - Phase 1b implementation starts after integration.
 
+### D57. Phase 2 started; affiliate onboarding is manual approval
+
+**Owner decision (2026-12-06):** move from Phase 1b into Phase 2 without waiting for the copy inventory; the remaining Phase 1b launch tasks stay documented.
+
+- **New migrations only:** the 12 Phase 1 migrations are applied to the development project, so D51 no longer applies to them. Phase 2 starts with `20261206120000_affiliate_onboarding.sql`.
+- **Manual approval (conservative default):** customers apply; a super admin approves or rejects. Approval issues the referral code and records Level 1. Automatic approval and approval criteria are open (OWNER_DECISIONS_REQUIRED.md A7).
+- **Unresolved policies stay as they are:** the attribution window and precedence stay `proposed` (D21); bundle commission stays ₦0 and disabled; no withdrawal minimum, payout schedule, qualifying-sales definition or wholesale commission policy is assumed.
+
+### D58. Commission lifecycle interpretation
+
+**Implemented (2026-12-07), master plan 6.4.**
+
+- **Locked = payment confirmed.** For Pay on Delivery the payment is confirmed only when collection is recorded, so POD commission stays pending through processing, dispatch and delivery (the master plan table lists those stages as locked; its POD note requires separate handling, and payment confirmation was the owner's stated trigger).
+- **Available** only when the order is completed and paid (POD: collected). **Reversed** on cancellation or refund, from whichever bucket holds it; final.
+- **Amounts** come from the order-time snapshots only; bundle rules stay ₦0 and disabled.
+- **Existing commission of a suspended affiliate** keeps moving through its lifecycle (open: A9). Withdrawals require an active affiliate.
+- **Withdrawals** are built but closed (`affiliate_withdrawals_enabled` false, minimum unset) until A5/A10 are decided.
+
+### D59. Marketing subscriptions and consent
+
+**Implemented (2026-12-07), owner request.**
+
+- **Where:** a newsletter section at the bottom of the homepage; a compact form in the dark site footers (not on the homepage, which has the section, and not in the minimal checkout footer); the account preference; the existing checkout box; the account-creation box.
+- **Consent mechanism:** every sign-up is an explicit action next to the wording "By subscribing you agree to receive news and offers… Unsubscribe at any time." The wording carries a version label (`news-offers-2026-12-07`, `registration-2026-12-07`) stored with the subscription and its history. Changing the wording means changing the label.
+- **Owner's default for new accounts:** the account-creation box is pre-ticked, visibly, and only for new accounts; the record notes `prechecked`. Pending legal confirmation (M1); never applied to people who opted out before.
+- **History:** append-only `marketing_subscription_events` with source, time, wording version and actor. Admins can unsubscribe someone on request (with a reason) but cannot subscribe anyone.
+- **No marketing email is sent.** The database skips queued marketing email to non-subscribers at claim time, and `send-notifications` still skips the whole category.
+
+### D60. Account-creation newsletter box unticked
+
+**Owner decision (2026-12-08), supersedes the pre-ticked default in D59.**
+
+- The box starts unticked; only a customer's own tick subscribes them (`REGISTRATION_MARKETING_PRECHECKED = false`, wording version `registration-2026-12-08`).
+- Creating an account never subscribes anyone by itself, and an earlier unsubscribe is never overridden.
+- Each record still stores whether the box was pre-ticked, so history stays accurate.
+- Double opt-in is not built: it needs customer email delivery (launch domain). See M2.
+
+### D64. Affiliate level progression
+
+**Implemented (2026-12-11), owner policy.**
+
+- Qualifying sales = product line totals (after line discounts, never delivery) of orders credited to the affiliate with an eligible attribution (no self-referral, expired or inactive affiliate), counted only once the order is completed and fully paid (Pay on Delivery: cash collected), i.e. exactly when its commission becomes available. Placed or merely paid orders do not count; cancelled and refunded orders drop out because the sum is recalculated from current order states.
+- Automatic promotion (`affiliate_level_progression_enabled`) is off and locked by the settings guard until the owner switches it on. When on, it runs whenever an order's status, payment or collection changes, and `admin_evaluate_affiliate_levels()` applies it to existing affiliates.
+- Levels never fall automatically (a refund after promotion does not demote). A super admin may set any confirmed level with a reason (`admin_set_affiliate_level`); every change is in the append-only `affiliate_level_history` and the audit log.
+- New orders snapshot the level at order time, so a promotion affects only later orders.
+- Proposed, not decided: whether bundle lines count (yes) and whether wholesale orders count (no), in `affiliate_qualifying_sales_rule`.
+
+### D63. Task-oriented admin workflows
+
+**Implemented (2026-12-10), owner request.**
+
+- **Products** have a list (`/admin/products`) and a dedicated page per product (`/admin/products/new`, `/admin/products/:id`); the list is not shown while editing. Changes are collected on the page and saved together; leaving with unsaved changes asks first.
+- **Draft = hidden.** The schema already separates "Show in the shop" (`is_active`) from "Available to buy" (`is_available`). A new product is saved with both off, so it never reaches customers by accident; no separate draft status was added. Turning "Show in the shop" on for a hidden product requires a photo and a short description (and, for bundles, their contents); shipping weight is recommended.
+- **Kind is chosen first and cannot change** (single, sold by the litre, bundle): orders, stock and constraints depend on it.
+- **Retiring a product** means hiding it. Delete is offered only as a last step and the database refuses it for any product with orders, stock records, reviews, commission or bundle membership (foreign keys), so history is never lost.
+- **Customer choices** can be added and switched off but not deleted once saved: past orders keep a copy of what was chosen.
+- **Order actions** are buttons for the next step; corrections and cancel/refund are separated and confirmed. Cancel is offered only for unpaid orders, refund only for paid ones, mirroring `admin_update_order_status()`. Notes are required where the database requires them.
+- **Stock adjustments** are entered as "added" or "removed" with a positive number, cannot take on-hand below zero, and are confirmed showing the before → after count.
+- **Delivery "Check a destination"** calls `admin_delivery_preview()`, a staff-only wrapper around the checkout's `delivery_methods_for()`, so the admin screen never re-implements the precedence rules. Every delivery switch that affects checkout asks for confirmation.
+- **Commission wording:** the "available" bucket is shown as "Cleared" (earned, not payable while payouts are closed).
+
+### D62. Admin application, customer account and settings
+
+**Implemented (2026-12-09), owner request.**
+
+- **Staff recognition:** the UI shows admin only when `my_roles()` (reads `public.user_roles` for the signed-in user) returns a role. Roles are granted only by a super admin (RLS on `user_roles`) or by the owner-run SQL bootstrap; Supabase project membership and user metadata grant nothing. Every admin read and action is checked again by RLS and `has_role()` in the database.
+- **Admin** has its own shell with no storefront header, footer, cart or newsletter. Navigation groups: Overview, Sales, Catalogue, Fulfilment, Growth, Administration; each item shows only for roles that may use it, and each route has a matching guard. Finance sees Dashboard, Affiliates, Commissions and Audit log.
+- **Account** has a simplified store header (brand, shop, cart, and a small "Staff admin" link only for staff), its own navigation and a short footer. Sections are separate routes. The order list is filtered to the customer's own `customer_id`, because RLS also lets order and finance staff read every order (previously a staff member's account page listed all orders). Addresses are shown from the customer's past orders; there is no address book yet.
+- **Settings** are shown with plain labels, explanations, statuses and fitting controls; database keys and JSON are hidden. Money settings are entered and shown in naira and stored in kobo (`parseNairaToKobo` / `formatNaira`, integer arithmetic). Changing a proposed or pending value asks for confirmation and keeps its status.
+- **Settings guard (database):** through the API, a setting's status cannot change; settings that would switch on an undecided rule (withdrawals, POD restriction enforcement, attribution model) cannot change while unconfirmed; values must have the right shape. Sanity ranges: referral duration 1–365 days, stock hold 5–1,440 minutes, withdrawal minimum at least ₦1. Owner decisions are recorded by migration.
+- **Audit log** is read through `admin_audit_feed()` (finance and super admin): category, person, date and text filters, 50 entries per page, actor emails, readable descriptions and changed fields; raw data only under "Technical details".
+
+### D61. Affiliate operations
+
+**Implemented (2026-12-08), Phase 2 increment 3.**
+
+- **Affiliate privacy:** affiliates read their data only through `my_affiliate_dashboard()`: order number, date, a coarse stage, product, units and commission. No customer name, contact, address, visitor id or payment detail. Their direct read access to `order_attributions` was removed.
+- **Referral figures:** "recorded visits" are referral landings recorded by the site (one per visitor and code per hour), not raw clicks; the screen says so. A failed load shows "unavailable", never zeros.
+- **Corrections:** super admins record adjustments as new ledger rows in `available` (credit or debit), with a reason of at least 10 characters that the affiliate sees, a request key so a double submit writes once, and an audit entry. Finance can view but not adjust. No edit or delete exists.
+- **Rate limits (public endpoints):** newsletter 10/hour per IP and 5/hour per address; referral capture 120/hour per IP (answers `rate_limited`, which the site treats as an invalid link); quote 300 per 10 minutes per IP. IPs come from the gateway's `x-forwarded-for` / `cf-connecting-ip` and are stored only as SHA-256 hashes; counters older than two days are deleted.
+- **Kitchen Power description:** the purchasing conditions (lead time, minimum) live only in "More information"; the description keeps the audience paragraph.
+- **Affiliate terms:** a draft page states approved rules only and marks every open provision; acceptance is not required.
+
 ### D51. Migrations still edited in place
 
 **Accepted.** D36 still applies:

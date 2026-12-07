@@ -75,21 +75,14 @@
   /* Editorial type scale (fluid). */
   --text-mega: clamp(3.75rem, 12vw, 11rem);
   --text-mega--line-height: 0.86;
-  --text-display: clamp(2.75rem, 7vw, 6rem);
+  --text-display: clamp(2.5rem, 6vw, 5.25rem);
   --text-display--line-height: 0.94;
-  --text-headline: clamp(2.125rem, 4.6vw, 3.75rem);
-  --text-headline--line-height: 1;
-  --text-title: clamp(1.5rem, 2.4vw, 2.125rem);
-  --text-title--line-height: 1.08;
+  --text-headline: clamp(1.75rem, 3.2vw, 2.625rem);
+  --text-headline--line-height: 1.08;
+  --text-title: clamp(1.25rem, 1.8vw, 1.5rem);
+  --text-title--line-height: 1.2;
 
   --radius-card: 1.5rem;
-
-  --animate-ticker: ticker 38s linear infinite;
-  @keyframes ticker {
-    to {
-      transform: translateX(-50%);
-    }
-  }
 }
 
 @layer base {
@@ -105,9 +98,14 @@
   h2,
   h3,
   h4 {
-    @apply font-display font-bold text-ink;
-    letter-spacing: -0.03em;
+    @apply font-display font-semibold text-ink;
+    letter-spacing: -0.02em;
     text-wrap: balance;
+  }
+  /* Only page titles are bold; section and detail headings stay semibold. */
+  h1 {
+    @apply font-bold;
+    letter-spacing: -0.03em;
   }
   p {
     text-wrap: pretty;
@@ -165,5 +163,38 @@
   }
   & li::marker {
     @apply text-brand;
+  }
+}
+
+/* Photos on coloured grounds: a soft shadow on every side. */
+@theme {
+  --shadow-photo:
+    0 0 0 1px rgb(26 23 20 / 0.06), 0 2px 6px rgb(26 23 20 / 0.16),
+    0 10px 24px -6px rgb(26 23 20 / 0.3);
+}
+
+/* Desktop homepage: header (5rem + 1px border) and hero fill the first screen.
+   min-height only, so the hero still grows with its content. */
+@media (min-width: 1024px) {
+  .hero-fill {
+    min-height: calc(100vh - 5rem - 1px);
+    min-height: calc(100svh - 5rem - 1px);
+  }
+}
+
+/* iOS Safari: touch-and-hold selects a linked image, and WebKit paints a selected
+   image with the ::selection colour (gold here), which tinted product and need
+   cards yellow. Images never show the selection tint, and linked images are not
+   selectable; links get a slight press instead of the grey tap flash. */
+@layer base {
+  img::selection {
+    background-color: transparent;
+  }
+  a img {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  a {
+    -webkit-tap-highlight-color: transparent;
   }
 }

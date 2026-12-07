@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { VideoCredit } from '../components/Brand'
 import { Link, useParams } from 'react-router'
-import { Spark } from '../components/Brand'
 import { Button, ButtonLink } from '../components/Button'
 import { Notice } from '../components/Notice'
 import { SiteImg } from '../components/SiteImg'
 import { Spinner } from '../components/Spinner'
 import { VideoPlayer } from '../components/VideoPlayer'
 import { imageUrl } from '../config/siteImages'
-import { deliveryPolicy, whatsappLink } from '../config/business'
+import { whatsappLink } from '../config/business'
 import { useCart } from '../features/cart/cart-context'
 import type { LineOptions } from '../features/cart/pricing'
 import { AvailabilityBadge } from '../features/catalogue/AvailabilityBadge'
@@ -33,11 +33,13 @@ function Detail({
   media?: ReactNode
 }) {
   return (
-    <div className="grid gap-4 border-t-2 border-ink py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-12">
-      <h2 className="text-title">{title}</h2>
+    <div className="grid gap-3 border-t border-ink/15 py-7 sm:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)] lg:gap-12">
+      <h2 className="text-lg font-semibold tracking-[-0.01em] sm:text-xl">{title}</h2>
       <div className="min-w-0">
-        <div className="max-w-2xl text-lg whitespace-pre-line text-ink-soft">{children}</div>
-        {media && <div className="mt-8">{media}</div>}
+        <div className="max-w-2xl leading-relaxed whitespace-pre-line text-ink-soft">
+          {children}
+        </div>
+        {media && <div className="mt-6">{media}</div>}
       </div>
     </div>
   )
@@ -49,7 +51,7 @@ function Gallery({ product }: { product: Product }) {
   const [index, setIndex] = useState(0)
   const current = index === 0 ? undefined : extra[index - 1]
   return (
-    <div className="lg:sticky lg:top-28">
+    <div>
       <div className="relative aspect-square overflow-hidden rounded-[2rem] bg-stone">
         {current ? (
           <SiteImg
@@ -156,11 +158,12 @@ function ProductFacts({ product }: { product: Product }) {
           title="How to prepare"
           media={
             media?.video && (
-              <figure className="on-dark grid items-center gap-6 rounded-[2rem] bg-ink p-5 text-cream sm:grid-cols-[minmax(0,15rem)_1fr] sm:p-7">
-                <VideoPlayer video={media.video} className="w-full max-w-60 rounded-[1.25rem]" />
-                <figcaption className="text-cream/85">
-                  <span className="mb-2 block text-xl font-bold text-cream">See it in use</span>
-                  {media.videoText}
+              <figure className="on-dark grid items-center gap-5 rounded-[1.5rem] bg-ink p-4 text-cream sm:grid-cols-[minmax(0,14rem)_1fr] sm:gap-7 sm:p-6">
+                <VideoPlayer video={media.video} className="w-full rounded-[1.1rem]" />
+                <figcaption className="text-[0.95rem] text-cream/85">
+                  <span className="mb-2 block text-lg font-semibold text-cream">See it in use</span>
+                  <VideoCredit credit={media.video.credit} />
+                  <span className="mt-2 block">{media.videoText}</span>
                 </figcaption>
               </figure>
             )
@@ -233,9 +236,6 @@ function Purchase({ product }: { product: Product }) {
   const [barVisible, setBarVisible] = useState(false)
   const actionsRef = useRef<HTMLDivElement>(null)
   const litre = product.unitLabel === 'litre'
-  const urgent = whatsappLink(
-    `Hello, I would like to ask about an urgent order of ${product.name}.`,
-  )
   const missing = product.options.filter((o) => o.required && options[o.code] === undefined)
 
   // Phones: once the main Add to cart button scrolls above the screen, a slim
@@ -324,56 +324,6 @@ function Purchase({ product }: { product: Product }) {
           </p>
         )}
       </div>
-      <ul className="space-y-3 text-[0.95rem] text-ink-muted">
-        {product.leadTime && <InfoLine>{leadTimeLabel(product.leadTime)}</InfoLine>}
-        {!product.podAllowed && (
-          <InfoLine strong>
-            Online payment only: Pay on Delivery is not available for orders that include this
-            product.
-          </InfoLine>
-        )}
-        {litre && (
-          <InfoLine>
-            Minimum order {product.minQuantity} litres, in whole litres. Price is the number of
-            litres × the current price per litre.
-          </InfoLine>
-        )}
-        {deliveryPolicy.map((line) => (
-          <InfoLine key={line}>{line}</InfoLine>
-        ))}
-        <InfoLine>
-          Delivery is charged separately. You will see the fee at checkout before paying, or we will
-          quote it for you first where it cannot be priced online.
-        </InfoLine>
-        {litre && (
-          <InfoLine>
-            Need it sooner? Urgent orders need management approval, immediate payment and available
-            production capacity, so please{' '}
-            {urgent ? (
-              <a
-                href={urgent}
-                target="_blank"
-                rel="noreferrer"
-                className="font-bold text-ink underline"
-              >
-                contact us on WhatsApp
-              </a>
-            ) : (
-              <Link to="/contact" className="font-bold text-ink underline">
-                contact us
-              </Link>
-            )}{' '}
-            before ordering.
-          </InfoLine>
-        )}
-        <InfoLine>
-          Questions about ordering, delivery or storage?{' '}
-          <Link to="/faq" className="font-bold text-ink underline">
-            Read the FAQ
-          </Link>
-        </InfoLine>
-      </ul>
-
       {barVisible && product.isAvailable && (
         <div className="on-dark fixed inset-x-0 bottom-0 z-30 border-t border-cream/10 bg-ink/95 px-4 py-3 text-cream backdrop-blur lg:hidden">
           <div className="flex items-center justify-between gap-4">
@@ -403,10 +353,64 @@ function Purchase({ product }: { product: Product }) {
   )
 }
 
+/**
+ * Purchasing conditions that apply to this product only (production time,
+ * payment, minimum quantity, urgent orders), after the product information.
+ * Not rendered when none apply.
+ */
+function MoreInformation({ product }: { product: Product }) {
+  const litre = product.unitLabel === 'litre'
+  const lead = leadTimeLabel(product.leadTime)
+  const minimum = !litre && product.minQuantity > 1 ? minimumLabel(product) : null
+  if (!lead && product.podAllowed && !litre && !minimum) return null
+  const whatsapp = whatsappLink(`Hello, I would like to ask about an order of ${product.name}.`)
+  return (
+    <Detail title="More information">
+      <ul className="space-y-3">
+        {lead && <InfoLine>{lead}</InfoLine>}
+        {!product.podAllowed && (
+          <InfoLine strong>
+            Online payment only: Pay on Delivery is not available for orders that include this
+            product.
+          </InfoLine>
+        )}
+        {litre && (
+          <InfoLine>
+            Minimum order {product.minQuantity} litres, in whole litres. Price is the number of
+            litres × the current price per litre.
+          </InfoLine>
+        )}
+        {minimum && <InfoLine>{minimum}.</InfoLine>}
+        {litre && (
+          <InfoLine>
+            Ordering a larger quantity, or need it sooner? Urgent orders need management approval,
+            immediate payment and available production capacity, so please{' '}
+            {whatsapp ? (
+              <a
+                href={whatsapp}
+                target="_blank"
+                rel="noreferrer"
+                className="font-bold text-ink underline"
+              >
+                contact us on WhatsApp
+              </a>
+            ) : (
+              <Link to="/contact" className="font-bold text-ink underline">
+                contact us
+              </Link>
+            )}{' '}
+            to confirm production capacity before ordering.
+          </InfoLine>
+        )}
+      </ul>
+    </Detail>
+  )
+}
+
 function InfoLine({ children, strong = false }: { children: ReactNode; strong?: boolean }) {
   return (
     <li className={`flex gap-3 ${strong ? 'font-bold text-ink' : ''}`}>
-      <Spark className="mt-1.5 size-3 shrink-0 text-brand" />
+      <span aria-hidden="true" className="mt-2.5 size-1.5 shrink-0 rounded-full bg-brand" />
       <span>{children}</span>
     </li>
   )
@@ -419,19 +423,14 @@ function Related({ product, all }: { product: Product; all: Product[] }) {
   if (picks.length === 0) return null
   return (
     <section className="bg-stone">
-      <div className="container-page py-20 sm:py-24">
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <h2 className="text-headline">
-            More from <span className="accent text-brand">the kitchen</span>
-          </h2>
-          <Link
-            to="/shop"
-            className="font-bold text-ink underline decoration-brand decoration-2 underline-offset-[6px]"
-          >
+      <div className="container-page py-12 sm:py-16">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 className="text-title">More from our range</h2>
+          <ButtonLink to="/shop" variant="outline-brand">
             View all products
-          </Link>
+          </ButtonLink>
         </div>
-        <div className="mt-12 grid grid-cols-2 gap-x-4 gap-y-12 sm:gap-x-6 lg:grid-cols-4">
+        <div className="mt-8 grid grid-cols-1 gap-x-4 gap-y-10 min-[360px]:grid-cols-2 sm:gap-x-6 lg:grid-cols-4">
           {picks.map((p) => (
             <ProductCard key={p.id} product={p} />
           ))}
@@ -465,7 +464,6 @@ export function ProductPage() {
   }
   const product = catalogue.products.find((p) => p.slug === slug)
   if (!product) return <NotFoundPage />
-  const minimum = minimumLabel(product)
 
   return (
     <>
@@ -486,16 +484,15 @@ export function ProductPage() {
           )}
         </nav>
 
-        <div className="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16">
+        {/* Purchase: image, name, price, short description and the controls only.
+            Production, payment and minimum-order conditions are in More information. */}
+        <div className="mt-6 grid gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-16">
           <Gallery key={product.id} product={product} />
 
           <div className="space-y-7">
-            <AvailabilityBadge product={product} />
-            <h1 className="text-headline">{product.name}</h1>
-            <div>
-              <Price product={product} size="lg" />
-              {minimum && <p className="mt-1 text-sm font-semibold text-ink-muted">{minimum}</p>}
-            </div>
+            {!product.isAvailable && <AvailabilityBadge product={product} />}
+            <h1 className="text-[clamp(2.125rem,4.2vw,3.25rem)] leading-[1.02]">{product.name}</h1>
+            <Price product={product} size="lg" />
             {product.shortDescription && (
               <p className="text-xl leading-relaxed text-ink-soft">{product.shortDescription}</p>
             )}
@@ -503,22 +500,47 @@ export function ProductPage() {
           </div>
         </div>
 
-        <div className="mt-20">
+        <div className="mt-12">
           {product.description && <Detail title="About this product">{product.description}</Detail>}
           {product.kind === 'bundle' && (
-            <div className="grid gap-4 border-t-2 border-ink py-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-12">
-              <h2 className="text-title">What’s in the bundle</h2>
+            <div className="grid gap-3 border-t border-ink/15 py-7 sm:py-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)] lg:gap-12">
+              <h2 className="text-lg font-semibold tracking-[-0.01em] sm:text-xl">
+                What’s in the bundle
+              </h2>
               {product.bundleContents ? (
                 <div className="max-w-2xl">
-                  <ul className="divide-y divide-ink/10 rounded-[var(--radius-card)] bg-stone px-6">
-                    {product.bundleContents.map((item) => (
-                      <li key={item.name} className="flex justify-between gap-4 py-4 text-lg">
-                        <span className="text-ink">{item.name}</span>
-                        <span className="shrink-0 font-extrabold whitespace-nowrap text-ink">
-                          × {item.quantity}
-                        </span>
-                      </li>
-                    ))}
+                  <ul className="grid gap-3 sm:grid-cols-3">
+                    {product.bundleContents.map((item) => {
+                      // Each component is also sold on its own: show its own photo.
+                      const own = catalogue.products.find((p) => p.name === item.name)
+                      const body = (
+                        <>
+                          <span className="block aspect-square overflow-hidden rounded-2xl bg-stone">
+                            {own && <ProductImage product={own} fit="contain" />}
+                          </span>
+                          <span className="mt-3 flex items-start justify-between gap-3">
+                            <span className="font-bold text-ink">{item.name}</span>
+                            <span className="shrink-0 font-extrabold whitespace-nowrap text-ink">
+                              × {item.quantity}
+                            </span>
+                          </span>
+                        </>
+                      )
+                      return (
+                        <li key={item.name}>
+                          {own ? (
+                            <Link
+                              to={`/products/${own.slug}`}
+                              className="group block hover:[&_.font-bold]:text-brand-deep"
+                            >
+                              {body}
+                            </Link>
+                          ) : (
+                            body
+                          )}
+                        </li>
+                      )
+                    })}
                   </ul>
                   {product.options.length > 0 && (
                     <p className="mt-3 text-ink-muted">
@@ -535,6 +557,7 @@ export function ProductPage() {
             </div>
           )}
           <ProductFacts product={product} />
+          <MoreInformation product={product} />
         </div>
       </div>
       <Related product={product} all={catalogue.products} />

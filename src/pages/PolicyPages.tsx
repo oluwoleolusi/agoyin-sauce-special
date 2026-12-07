@@ -140,11 +140,13 @@ export function PrivacyPage() {
             of these while you have an active order or account.
           </p>
           <p>
-            <strong className="text-ink">Marketing emails</strong> are only sent if you tick the
-            optional box at checkout or choose them in your account. The box is never ticked for
-            you, and you do not need to agree to marketing to buy from us. You can unsubscribe at
-            any time using the link in any marketing email, in your account, or by contacting us. We
-            do not send marketing messages by WhatsApp or SMS.
+            <strong className="text-ink">Marketing emails</strong> (news and offers) are only sent
+            if you subscribe: with our newsletter form, by ticking the optional box at checkout, in
+            your account, or by ticking the optional box when you create an account. These boxes are
+            never ticked for you, and you do not need to agree to marketing to buy from us. We
+            record when and where you subscribed. You can unsubscribe at any time using the link in
+            any marketing email, in your account, or by contacting us. We do not send marketing
+            messages by WhatsApp or SMS.
           </p>
         </Section>
 
@@ -432,6 +434,189 @@ export function UnsubscribePage() {
           </>
         )}
       </section>
+    </>
+  )
+}
+
+/** Marks a provision the owner has not approved yet (OWNER_DECISIONS_REQUIRED.md). */
+function Pending({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <p className="rounded-2xl border-2 border-dashed border-ink/30 p-4 text-base">
+      <strong className="text-ink">Still to be decided ({id}):</strong> {children}
+    </p>
+  )
+}
+
+/**
+ * DRAFT affiliate programme terms. Only approved business rules are stated as
+ * rules; every open owner decision is shown as "Still to be decided" and
+ * applicants are not asked to accept this draft.
+ */
+export function AffiliateTermsPage() {
+  return (
+    <>
+      <PageHeader
+        eyebrow="Affiliate programme"
+        title="Affiliate programme terms"
+        tone="stone"
+        size="md"
+      >
+        How recommending {business.name} and earning commission works.
+      </PageHeader>
+      <PolicyBody>
+        <Notice tone="warning" title="Draft for review: not yet in force">
+          These terms are an incomplete draft. Several provisions are still being decided by{' '}
+          {business.name} and the whole document has not been reviewed by a lawyer. You are not
+          asked to accept them, and they will change before the programme opens fully.
+        </Notice>
+
+        <Section title="Joining">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>You need a customer account to apply. Apply from your account page.</li>
+            <li>
+              Every application is reviewed by us. We may approve or decline it; if we decline, we
+              tell you why in your account and you can apply again.
+            </li>
+            <li>Once approved, you receive a referral code and a referral link.</li>
+          </ul>
+          <Pending id="A7">
+            what applicants must provide and the criteria used to approve them.
+          </Pending>
+        </Section>
+
+        <Section title="How referrals are credited">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              When someone opens your link, our site records the referral on their browser and on
+              our server. If they order later from the same browser, or while signed in to an
+              account linked to the referral, the order is credited to you.
+            </li>
+            <li>
+              The first valid referral counts. A later link from another affiliate does not replace
+              it while the first one is still valid.
+            </li>
+            <li>
+              Referrals can be lost if the customer clears their browser data, uses private
+              browsing, blocks storage or switches device without signing in. We do not track
+              customers across devices.
+            </li>
+            <li>Your own purchases never earn you commission.</li>
+          </ul>
+          <Pending id="A1, A2">
+            how long a referral stays valid (30 days is proposed) and whether we can ever reassign a
+            referral.
+          </Pending>
+        </Section>
+
+        <Section title="Commission rates">
+          <p>Commission is a fixed amount per unit sold, by your level:</p>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-base">
+              <thead>
+                <tr className="border-b-2 border-ink">
+                  <th className="py-2 pr-4">Product</th>
+                  <th className="py-2 pr-4">Level 1</th>
+                  <th className="py-2 pr-4">Level 2</th>
+                  <th className="py-2">Level 3</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink/15">
+                <tr>
+                  <td className="py-2 pr-4">Ewa Agoyin Sauce 800g (per jar)</td>
+                  <td>₦1,000</td>
+                  <td>₦1,300</td>
+                  <td>₦1,500</td>
+                </tr>
+                <tr>
+                  <td className="py-2 pr-4">Kitchen Power sauce (per litre)</td>
+                  <td>₦750</td>
+                  <td>₦1,250</td>
+                  <td>₦1,750</td>
+                </tr>
+                <tr>
+                  <td className="py-2 pr-4">Spicy Agoyin Oil 1L (per bottle)</td>
+                  <td>₦800</td>
+                  <td>₦1,000</td>
+                  <td>₦1,200</td>
+                </tr>
+                <tr>
+                  <td className="py-2 pr-4">Beans 3kg</td>
+                  <td>₦0</td>
+                  <td>₦0</td>
+                  <td>₦0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>Delivery fees never earn commission.</li>
+            <li>
+              The rate is fixed when the order is placed. Later rate or level changes do not change
+              it.
+            </li>
+            <li>
+              Everyone starts at Level 1. Level 2 is reached at ₦120,000 and Level 3 at ₦360,000 of
+              cumulative confirmed qualifying sales.
+            </li>
+          </ul>
+          <Pending id="A3">
+            commission on bundles. Bundles earn no commission until this is decided.
+          </Pending>
+          <Pending id="A4">
+            exactly which sales count towards a level (discounts, delivery, refunds). Levels do not
+            change automatically until this is decided.
+          </Pending>
+          <Pending id="A6">commission on wholesale orders.</Pending>
+        </Section>
+
+        <Section title="When commission becomes yours">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              <strong>Pending:</strong> the order is placed but payment is not confirmed. For Pay on
+              Delivery, payment is confirmed when the cash is collected.
+            </li>
+            <li>
+              <strong>Locked:</strong> payment is confirmed and the order is being prepared or
+              delivered.
+            </li>
+            <li>
+              <strong>Available:</strong> the whole order is completed and paid.
+            </li>
+            <li>
+              <strong>Reversed:</strong> the order was cancelled or refunded. Reversed commission is
+              not payable.
+            </li>
+          </ul>
+          <p>Your account page shows each credited order and its commission status.</p>
+        </Section>
+
+        <Section title="Payouts">
+          <p>Payouts are not open yet. Available commission stays in your balance.</p>
+          <Pending id="A5, A10">
+            the minimum payout, how often payouts are made, how you give us your payment details,
+            any fees and how long approval takes.
+          </Pending>
+        </Section>
+
+        <Section title="Suspension and closing an account">
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              We may suspend an affiliate account; while it is suspended your link does not credit
+              new orders. We may reinstate it, or close it permanently.
+            </li>
+          </ul>
+          <Pending id="A8, A9">
+            the reasons for suspension or closure (for example misleading promotion or spam), and
+            what happens to commission you earned before a suspension or closure, and how a refund
+            after a payout is recovered.
+          </Pending>
+        </Section>
+
+        <Section title="Questions">
+          <p>Contact us:</p>
+          <ContactLines />
+        </Section>
+      </PolicyBody>
     </>
   )
 }

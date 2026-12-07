@@ -1,0 +1,71 @@
+import {
+  ORDER_STATUS_LABELS,
+  ORDER_STATUSES,
+  STAFF_TRANSITIONS,
+  type OrderStatus,
+} from '../orders/status'
+
+export interface Action {
+  to: OrderStatus
+  label: string
+  help: string
+  kind: 'primary' | 'secondary' | 'danger'
+}
+
+/** Plain-language next steps for an order, mirroring admin_update_order_status(). */
+export function orderActions(status: OrderStatus, paid: boolean): Action[] {
+  const forward: Partial<Record<OrderStatus, [string, string]>> = {
+    processing: ['Start preparing', 'The order is being prepared.'],
+    ready_for_dispatch: ['Mark ready for dispatch', 'Packed and waiting for the rider or courier.'],
+    dispatched: [
+      'Mark as dispatched',
+      'Handed to the rider or courier. Stock is taken off the shelf now if it was not already.',
+    ],
+    delivered: ['Mark as delivered', 'The customer has received the order.'],
+    completed: ['Mark as completed', 'Closes the order. Needs payment received.'],
+  }
+  return STAFF_TRANSITIONS[status].flatMap((to): Action[] => {
+    if (to === 'cancelled')
+      return paid
+        ? []
+        : [
+            {
+              to,
+              label: 'Cancel order',
+              help: 'Cancels the order and releases any stock held for it. The customer is not charged.',
+              kind: 'danger',
+            },
+          ]
+    if (to === 'refunded')
+      return paid
+        ? [
+            {
+              to,
+              label: 'Record refund',
+              help: 'Records that the customer’s money has been returned. This does not send money: make the refund in Paystack or by transfer first.',
+              kind: 'danger',
+            },
+          ]
+        : []
+    const back = ORDER_STATUSES.indexOf(to) < ORDER_STATUSES.indexOf(status)
+    if (back)
+      return [
+        {
+          to,
+          label: `Move back to “${ORDER_STATUS_LABELS[to]}”`,
+          help: 'Use this to correct a status set by mistake.',
+          kind: 'secondary',
+        },
+      ]
+    const [label, help] = forward[to] ?? [ORDER_STATUS_LABELS[to], '']
+    return [{ to, label, help, kind: 'primary' }]
+  })
+}
+
+/** Statuses where admin_update_order_status() insists on a reason. */
+export const NEEDS_REASON: OrderStatus[] = [
+  'cancelled',
+  'refunded',
+  'processing',
+  'ready_for_dispatch',
+]

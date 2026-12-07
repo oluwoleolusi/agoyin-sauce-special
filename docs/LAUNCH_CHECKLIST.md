@@ -66,7 +66,8 @@ See OWNER_DECISIONS_REQUIRED.md for details.
 - [ ] Each transactional email received and checked: order, payment, dispatch, delivery, cancellation, refund, and the business new-order email.
 - [ ] Unsubscribe link and account email preference work.
 - [ ] Real phones (Android and iPhone), slow network, and a screen-reader pass.
-- [ ] Rate limiting on the checkout function.
+- [x] Rate limiting on the public database endpoints: newsletter, referral capture, quote (2026-12-08).
+- [ ] Rate limiting on the checkout function (Edge Function; `create_order` is service-role only).
 
 ## 5. Phase 1b, storefront refinement (MASTER_PLAN §16)
 
@@ -110,6 +111,34 @@ The current storefront is functional but not visually final. Retail launch waits
     | Wholesale  |          88 |           100 |            100 |  92 |
 
     CLS is 0 on every page. Home LCP is 3.8–4.3 s; the product page LCP is 5.0 s.
+
+  - **2026-12-06, after the design refinement and copy audit, same method:**
+
+    | Page       | Performance | Accessibility | Best practices | SEO |
+    | ---------- | ----------: | ------------: | -------------: | --: |
+    | Home       |       82–89 |           100 |            100 |  92 |
+    | 800g sauce |          79 |           100 |            100 |  92 |
+
+    Home CLS is 0.013 and LCP is 3.3–4.3 s. The product page has CLS 0 and LCP 4.9–5.0 s. **Both pages are still below the Phase 1b target of 90 for performance.** A trial that loaded a larger mobile hero image (for the closer crop) cost about 8 points, so it was reverted: the crop is done with CSS on the same image.
+
+  - **2026-12-06, after the owner-review refinements, same method, 3 runs each:**
+
+    | Page       | Performance | Accessibility | Best practices | SEO | LCP       | CLS   |
+    | ---------- | ----------: | ------------: | -------------: | --: | --------- | ----- |
+    | Home       |          80 |           100 |            100 |  92 | 4.4 s     | 0.013 |
+    | 800g sauce |       77–80 |           100 |            100 |  92 | 4.6–4.8 s | 0     |
+
+    **Not met:** the target of 90 on both pages.
+
+    **Where the LCP time goes (Lighthouse breakdown):**
+    - **Home:** the LCP element is the hero photo. It is preloaded correctly: the 800 px file matches what the page selects, and it is fetched at about 70 ms and finished at about 110 ms. About 3.1 s of the LCP is **render delay**: the photo can only paint after the JavaScript app has loaded and rendered.
+    - **800g page:** the LCP element is the product photo. About 3.9 s is **load delay**: the photo's address is only known once the catalogue requests to the database have returned.
+
+    **Fix options** (structural; not part of a visual refinement pass):
+    - prerender the homepage hero, or the whole page, into static HTML;
+    - keep the Supabase client (55 kB) off the first render;
+    - preload each product's main photo by slug. This is best done once the replacement product photos (R12) are in place, so the preload does not point at photos about to change.
+    - The 1.0–1.3 MB bundle PNGs on the homepage and product pages also compete for bandwidth until they are replaced.
 
   - **Remaining performance gaps:**
     - On product pages, the main image waits for the catalogue data (Lighthouse: about 7 s of resource-load delay under mobile throttling). This holds the product page below the earlier 81. Fix options: server-side rendering or prerendering, or a static image map per slug.

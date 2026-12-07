@@ -227,7 +227,7 @@ export function CheckoutPage() {
   if (cart.lines.length === 0) {
     return (
       <>
-        <PageHeader eyebrow="Checkout" title="Checkout" tone="stone" size="md" />
+        <PageHeader title="Checkout" tone="stone" size="sm" />
         <div className="container-page py-16">
           <p className="text-ink-muted">Your cart is empty.</p>
           <ButtonLink to="/shop" className="mt-6">
@@ -289,7 +289,7 @@ export function CheckoutPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Secure checkout" title="Checkout" tone="stone" size="md">
+      <PageHeader eyebrow="Secure checkout" title="Checkout" tone="stone" size="sm">
         No account needed. We only ask for what we need to deliver your order.
       </PageHeader>
       <form

@@ -20,6 +20,8 @@ export interface SiteVideo {
   /** Used in the play button's accessible name. */
   title: string
   durationLabel: string
+  /** Creator credit, as supplied by the owner (no profile link until one is verified). */
+  credit: string
   width: number
   height: number
 }
@@ -148,6 +150,7 @@ export const siteVideos = {
     poster: '/images/ewa-agoyin-preparation-guide-poster.webp',
     title: 'making Ewa Agoyin at home with our sauce',
     durationLabel: '1 min',
+    credit: 'Grace Adepoju — CEO of Velvety Foodies — @velvetyfoodies',
     width: 720,
     height: 1280,
   },
@@ -156,6 +159,7 @@ export const siteVideos = {
     poster: '/images/agoyin-sauce-special-product-demo-poster.webp',
     title: 'Ewa Agoyin Sauce in use',
     durationLabel: '1 min',
+    credit: 'Grace Adepoju — CEO of Velvety Foodies — @velvetyfoodies',
     width: 720,
     height: 1280,
   },

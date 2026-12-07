@@ -304,7 +304,7 @@ describe('commission snapshots on order items', () => {
     ).rejects.toThrow(/check constraint/)
   })
 
-  it('records no commission for self-referrals and writes no ledger entries in Phase 1', async () => {
+  it('records no commission and no ledger entries for self-referrals', async () => {
     const { userId } = await createAffiliate(db, 'NOSELF')
     const order = await createOrder(db, checkoutPayload({ referral_code: 'NOSELF' }), userId)
     expect(await snapshotFor(order.order_id, PRODUCT.sauce800g)).toBeNull()

@@ -1,6 +1,8 @@
 # Owner decisions required
 
-**Last updated:** 2026-11-29, after the owner's review of the 2026-11-28 list.
+**Last updated:** 2026-12-11 (affiliate qualifying sales, wholesale commission, business approval, Kitchen Power, VAT).
+
+Earlier: 2026-11-29, after the owner's review of the 2026-11-28 list.
 
 Engineering does not decide business policy. Each open item records the decision needed, why it matters, what the site does today, the options, and a recommendation (a suggestion only).
 
@@ -95,25 +97,45 @@ Also at the top of LAUNCH_CHECKLIST.md. **Keep this item until every photograph 
 
 ## Affiliate (Phase 2) 🔵 Deferred
 
-These are not part of the retail launch approval. Commission is estimated on order lines but never released; no payout exists.
+These are not part of the retail launch approval. Commission is estimated on order lines but never released; no payout exists. Affiliate applications, manual approval and referral codes exist from Phase 2 increment 1 (2026-12-06).
 
-| #   | Decision                        | Today                                                                           |
-| --- | ------------------------------- | ------------------------------------------------------------------------------- |
-| A1  | **Attribution window**          | 30 days (`proposed`, not approved). The privacy policy says "a limited period". |
-| A2  | **First-touch precedence**      | First valid touch wins (`proposed`). There is no admin override.                |
-| A3  | **Bundle commission rates**     | ₦0 and disabled for all four bundles.                                           |
-| A4  | **Qualifying-sales definition** | Not calculated: discounts, delivery, completed orders only, refund reversal.    |
-| A5  | **Withdrawals and payouts**     | Not built: minimum, cadence, bank details, fees, approval.                      |
-| A6  | **Other commission rules**      | Commission on POD before collection, on wholesale, and self-referral detection. |
+| #   | Decision                                      | Today                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1  | **Attribution window**                        | 30 days (`proposed`, not approved). The privacy policy says "a limited period".                                                                                                                                                                                                                                                                                                                                |
+| A2  | **First-touch precedence**                    | First valid touch wins (`proposed`). There is no admin override.                                                                                                                                                                                                                                                                                                                                               |
+| A3  | **Bundle commission rates**                   | ₦0 and disabled for all four bundles.                                                                                                                                                                                                                                                                                                                                                                          |
+| A4  | **Qualifying-sales definition**               | ✅ **Decided 2026-12-11:** completed, fully paid product sales credited to the affiliate; no delivery, self-purchases, cancelled or refunded orders; refunds never demote; manual level changes by a super admin with a reason. Built (`20261211120000`). **Still open:** switching automatic progression on (off), and whether bundle lines and wholesale orders count (proposed: bundles yes, wholesale no). |
+| A5  | **Withdrawals and payouts**                   | Not built: minimum, cadence, bank details, fees, approval.                                                                                                                                                                                                                                                                                                                                                     |
+| A6  | **Other commission rules**                    | ✅ POD: only after cash collection (built). ✅ Self-referral by account, email or phone (built). ✅ **Wholesale, decided 2026-12-11:** ordinary fixed per-unit rate at the affiliate's level, not reduced by the wholesale discount, never on delivery. Built and **switched off** until the owner activates it (`wholesale_affiliate_commission_enabled`).                                                    |
+| A7  | **Application and approval**                  | Manual approval by a super admin; no criteria are defined. Should any applicant be auto-approved, and what must they provide (social handle, phone)?                                                                                                                                                                                                                                                           |
+| A8  | **Affiliate terms**                           | **Draft published at `/affiliate-terms`** (2026-12-08), stating only approved rules; every open provision is marked "Still to be decided". Applicants are not asked to accept it. Needs: owner answers to A1–A3, A5–A7, A9, grounds for suspension/termination, and legal review.                                                                                                                              |
+| A9  | **Suspended affiliates' existing commission** | Commission already earned keeps moving through its lifecycle after a suspension (only new orders stop earning). Should it be frozen or forfeited instead? Termination policy likewise.                                                                                                                                                                                                                         |
+| A10 | **Withdrawal switch and minimum**             | Built, but `affiliate_withdrawals_enabled` = false and no minimum set. Owner to set: minimum, payout schedule, bank-details collection, fees, approval time (A5).                                                                                                                                                                                                                                              |
+
+## Administration 🔵 For confirmation
+
+| #   | Decision                        | Today                                                                                                                                                                                     |
+| --- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | **Allowed ranges for settings** | The database refuses values outside sanity ranges: referral duration 1–365 days, online-payment stock hold 5–1,440 minutes, withdrawal minimum at least ₦1. Tell us if any should differ. |
+| S2  | **Saved addresses**             | Customers see addresses from their past orders; there is no address book for faster checkout. Build one?                                                                                  |
+
+## Marketing email 🔶 Before marketing email is sent
+
+| #   | Decision                             | Today                                                                                                                                                                                                                                                                                                                                                                     |
+| --- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1  | **Box at account creation**          | ✅ **Resolved 2026-12-08 (D60):** unticked by default; only an active tick subscribes. Records created while it was pre-ticked (dev only, none real) keep `prechecked: true`.                                                                                                                                                                                             |
+| M2  | **Double opt-in**                    | Reviewed 2026-12-08, **not built**: it needs a confirmation email to the subscriber, and the current Resend sender reaches only the business inbox. Dependency: buy and verify the launch domain (LAUNCH_CHECKLIST "Launch email"). Then: a `pending_confirmation` status, a token email and a confirm page (about one increment). Owner to decide whether to require it. |
+| M3  | **Marketing email itself**           | Not enabled. Needs: approval to send, content, an unsubscribe link in every message (token exists), and the sending domain.                                                                                                                                                                                                                                               |
+| M4  | **Rate limiting the public sign-up** | ✅ Done 2026-12-08: 10 sign-ups per hour per IP and 5 per hour per address (IP hashed, never stored raw). Limits are in the migration; tell us if they should differ.                                                                                                                                                                                                     |
 
 ## Wholesale (Phase 3) 🔵 Deferred
 
-| #   | Decision                                                                                     |
-| --- | -------------------------------------------------------------------------------------------- |
-| W1  | Business account approval criteria: CAC number? trading proof? manual review only?           |
-| W2  | Tax treatment: are prices VAT-inclusive? VAT registration? invoice requirements?             |
-| W3  | Process for exceptional quotations, payment terms and credit (e.g. above 1,000 jars, events) |
-| W4  | Whether the wholesale "sauce by the litre" tiers (from 10 L) also apply to Kitchen Power     |
+| #   | Decision                                                                                                                                                                                                                                                                                                                          |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| W1  | ✅ **Decided 2026-12-11:** management reviews every application; CAC number optional, never an automatic rejection; optional supporting evidence (website, social page, storefront). Super admin approves, rejects with a reason, requests more information, suspends or reinstates.                                              |
+| W2  | **Open.** VAT treatment is not established. Today: no VAT is added, no rate is hard-coded, and prices are not described as VAT-inclusive or exclusive. Needs confirmation of the applicable Nigerian tax treatment (VAT registration, whether these foods are taxable, invoice requirements).                                     |
+| W3  | **Partly open.** Built: request, priced quotation by a super admin, accept or decline, and ordering an accepted quotation at its agreed prices through the ordinary checkout. **Open:** deposits, credit, payment deadlines or any special payment arrangement; until decided, quotation orders use the ordinary payment options. |
+| W4  | ✅ **Decided 2026-12-11:** Kitchen Power _is_ the sauce sold by the litre (one product). Wholesale litre tiers apply from 10 litres; below that a business buys at retail (minimum 4 litres).                                                                                                                                     |
 
 ## Loyalty and Ambassador (Phases 4–5) 🔵 Deferred
 

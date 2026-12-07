@@ -7,14 +7,7 @@ import { Price } from './Price'
 import { ProductImage } from './ProductImage'
 import type { Product } from './types'
 
-export function ProductCard({
-  product,
-  tone = 'light',
-}: {
-  product: Product
-  /** 'dark' when the card sits on a charcoal or cocoa ground. */
-  tone?: 'light' | 'dark'
-}) {
+export function ProductCard({ product }: { product: Product }) {
   const cart = useCart()
   const [added, setAdded] = useState(false)
   const minimum = minimumLabel(product)
@@ -28,7 +21,6 @@ export function ProductCard({
     : product.leadTime
       ? 'Made to order'
       : null
-  const dark = tone === 'dark'
 
   useEffect(() => {
     if (!added) return
@@ -44,7 +36,7 @@ export function ProductCard({
     <article className="group flex flex-col">
       <Link
         to={`/products/${product.slug}`}
-        className="relative block aspect-[4/5] overflow-hidden rounded-[var(--radius-card)] bg-stone"
+        className="relative block aspect-[4/5] overflow-hidden rounded-[var(--radius-card)] bg-stone transition-transform active:scale-[0.985]"
         tabIndex={-1}
         aria-hidden="true"
       >
@@ -54,40 +46,32 @@ export function ProductCard({
         />
         {flag && (
           <span
-            className={`absolute top-3 left-3 rounded-full px-3 py-1 text-xs font-bold ${product.isAvailable ? 'bg-gold text-ink' : 'bg-ink text-cream'}`}
+            className={`absolute top-2 left-2 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.65rem] leading-4 font-semibold sm:top-2.5 sm:left-2.5 sm:text-[0.7rem] ${product.isAvailable ? 'bg-gold text-ink' : 'bg-cream/90 text-ink-soft'}`}
           >
+            <span aria-hidden="true" className="size-1 rounded-full bg-current" />
             {flag}
           </span>
         )}
       </Link>
       <div className="flex flex-1 flex-col pt-4">
         {product.category && (
-          <p className={`eyebrow text-[0.68rem] ${dark ? 'text-gold' : 'text-brand-deep'}`}>
-            {product.category.name}
-          </p>
+          <p className="eyebrow text-[0.65rem] text-brand-deep">{product.category.name}</p>
         )}
-        <h3
-          className={`mt-1.5 text-lg leading-tight font-bold tracking-tight sm:text-xl ${dark ? 'text-cream' : ''}`}
-        >
-          <Link
-            to={`/products/${product.slug}`}
-            className={dark ? 'hover:text-gold' : 'hover:text-brand-deep'}
-          >
+        <h3 className="mt-1 text-base leading-snug font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-lg">
+          <Link to={`/products/${product.slug}`} className="hover:text-brand-deep">
             {product.name}
           </Link>
         </h3>
         {product.shortDescription && (
-          <p
-            className={`mt-2 line-clamp-2 text-sm leading-snug ${dark ? 'text-cream/75' : 'text-ink-muted'}`}
-          >
+          <p className="mt-1.5 line-clamp-2 text-sm leading-snug text-ink-muted">
             {product.shortDescription}
           </p>
         )}
-        <div className={`mt-auto pt-4 ${dark ? '[&_*]:text-cream' : ''}`}>
+        <div className="pt-3">
           <Price product={product} />
           {minimum && <p className="text-xs text-ink-muted">{minimum}</p>}
         </div>
-        <div className="mt-4">
+        <div className="mt-auto pt-4">
           {quickAdd ? (
             <button
               type="button"
@@ -95,7 +79,7 @@ export function ProductCard({
                 cart.add(product.id, product.minQuantity)
                 setAdded(true)
               }}
-              className={buttonClasses(added ? 'dark' : dark ? 'light' : 'primary', 'md', 'w-full')}
+              className={buttonClasses(added ? 'dark' : 'primary', 'md', 'w-full px-3')}
               aria-label={`Add ${product.name} to cart`}
             >
               {added ? 'Added ✓' : 'Add to cart'}
@@ -103,7 +87,7 @@ export function ProductCard({
           ) : (
             <Link
               to={`/products/${product.slug}`}
-              className={buttonClasses(dark ? 'outline-light' : 'secondary', 'md', 'w-full')}
+              className={buttonClasses('secondary', 'md', 'w-full px-3')}
             >
               {product.isAvailable ? chooseLabel : 'View'}
             </Link>

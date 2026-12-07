@@ -162,7 +162,7 @@ export function OrderConfirmationPage() {
         tone={awaitingPayment ? 'stone' : 'gold'}
         aside={
           awaitingPayment ? undefined : (
-            <Sticker className="mx-auto hidden w-44 rotate-[8deg] bg-ink text-lg text-cream lg:flex">
+            <Sticker className="relative mx-auto hidden w-44 rotate-[8deg] bg-ink text-lg text-cream lg:flex">
               {summary.order_number}
             </Sticker>
           )

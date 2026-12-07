@@ -75,27 +75,22 @@ The original brief lists the following retail products and prices. These values 
 | Complete Ewa Agoyin Bundle | ₦29,790 |
 | Ewa Agoyin Sauce 800g | ₦12,530 |
 | Ewa Agoyin Sauce 3-Jar Bundle | ₦35,618 |
-| 4 Litres Agoyin Sauce – Kitchen Power Bundle | ₦62,600 |
+| Kitchen Power — Agoyin sauce by the litre (minimum 4 L) | ₦15,650 per litre (4 L = ₦62,600) |
 | Clean & Handpicked Beans 3kg | ₦9,410 |
 | Spicy Agoyin Oil 1L | ₦7,850 |
 
-### 3.1 Custom sauce by litre — critical distinction
+### 3.1 Kitchen Power — Agoyin sauce by the litre (one product)
 
-The Kitchen Power Bundle is a fixed retail bundle priced at ₦62,600. It is **not** the same as the custom sauce-by-litre product.
+**Corrected 2026-12-11 (owner).** Earlier versions of this plan described the Kitchen Power Bundle and "custom sauce by litre" as two products. They are the **same product**: Kitchen Power is Agoyin sauce sold by the litre. One product record (`SAUCE-LITRE`), one price, one checkout path (DECISIONS D27).
 
-Custom sauce is a separate configurable product:
-- price reference: ₦15,650 per litre (confirm current price before launch);
-- minimum order: 4 litres;
-- quantity increments: 1 litre;
-- customer may order 4, 5, 6, 7 litres and higher;
-- quantity below 4 litres is invalid;
-- price = selected litres × current admin-configured per-litre price;
-- production time normally 3–5 working days;
-- urgent orders only with management approval, immediate payment and available capacity;
-- delivery charged separately;
-- affiliate commission is calculated per eligible litre according to the affiliate's level.
-
-Implement as a quantity-based product/order line, not a fixed four-litre SKU. The minimum and price must be validated on the server.
+- Retail minimum: 4 litres; whole-litre increments (4, 5, 6, 7 litres and up). The 4-litre option is the minimum order, not a separate fixed-quantity product.
+- Retail price: ₦15,650 per litre (confirmed); 4 litres = ₦62,600.
+- Price = litres × the current admin-configured per-litre price; minimum and price validated on the server.
+- Production: normally 3–5 working days after payment; urgent orders only with management approval, immediate payment and available capacity.
+- Online payment only: Pay on Delivery is never offered for an order containing it.
+- Delivery charged separately.
+- Affiliate commission per eligible litre at the affiliate's level.
+- Wholesale: the "sauce by the litre" category (§7) is this product. Approved businesses need at least 10 litres for wholesale tiers; below 10 litres they buy at retail through the ordinary flow. The wholesale minimum does not change the 4-litre retail minimum.
 
 ### 3.2 Product information supplied directly by owner
 
@@ -119,7 +114,7 @@ The supplied ZIP includes images for:
 - Taste of Home Bundle
 - 10-Minute Survival Bundle
 - Complete Ewa Agoyin Bundle
-- 4 Litres Agoyin Sauce Kit / Kitchen Power Bundle
+- Kitchen Power (sauce by the litre; image shows the 4-litre minimum)
 - 3-Jar Sauce Bundle
 - 800g Sauce
 - Beans 3kg
@@ -316,6 +311,8 @@ Minimums apply independently by category; categories cannot be combined to meet 
 Boundary rule: exactly 1,000 sauce jars receives ₦2,000 discount; ₦2,500 discount applies only above 1,000. Discounts calculated independently by category. Promotions cannot be combined unless admin approves. Delivery separate. Wholesale purchases do not earn loyalty points.
 
 All rates/minimums/tiers must be database-configurable and server-calculated. Include admin quotation workflow for exceptional orders.
+
+**Agreed interpretation (2026-12-11).** Wholesale is a discounted price arrangement for approved business customers buying larger quantities of the same products; it uses the same product records and checkout. "Sauce by the litre" is Kitchen Power (§3.1): retail from 4 litres, wholesale tiers from 10 litres; a business ordering fewer than the category minimum buys at retail through the ordinary flow. The two bean varieties count together towards the beans minimum and tier, each line keeping its variety. No VAT is added or assumed (see §18).
 
 ## 8. Loyalty and Ambassador programme
 
@@ -865,6 +862,8 @@ Acceptance:
 - withdrawal cannot exceed available balance;
 - every wallet transaction is auditable.
 
+Status (2026-12-08, development project only): onboarding, codes and links, commission lifecycle, balances, affiliate dashboard, admin views with auditable adjustments, and a draft terms page are built and verified. Level progression is built (2026-12-11) with the agreed qualifying-sales definition; automatic promotion, withdrawals/payouts and wholesale commission are built but switched off until the owner activates them. **Phase 2 engineering is closed** (PROJECT_STATUS.md, OWNER_DECISIONS_REQUIRED.md).
+
 ### Phase 3 — Wholesale
 Deliver:
 - business application and approval;
@@ -988,7 +987,7 @@ Do not block the project foundation on all of these. Resolve each before the rel
 - Complete Phase 1b (storefront refinement) and obtain the owner's sign-off.
 - Supply Phase 1b inputs: photography, final brand colours and fonts, brand story, taste descriptions and FAQ answers (can start now, in parallel with Phase 1 integration).
 - Confirm all product descriptions and exact bundle contents from Selar/owner.
-- Confirm custom sauce per-litre current price.
+- ~~Confirm custom sauce per-litre current price.~~ Confirmed: Kitchen Power ₦15,650 per litre.
 - Confirm packaging label ingredients, seasoning composition and allergen statement.
 - Confirm whether 3-month shelf life applies unopened and under what storage conditions.
 - Confirm storage wording (refrigerated/frozen) and any after-opening guidance.
@@ -1007,13 +1006,13 @@ Do not block the project foundation on all of these. Resolve each before the rel
 - Confirm first-touch precedence and whether any admin override is allowed.
 - Confirm bundle commission rates.
 - Confirm affiliate withdrawal minimum, payout schedule and bank payout process.
-- Confirm affiliate qualification sales definition, exclusions and reversals.
-- Confirm whether business referral commission is enabled on wholesale orders as described in brief.
+- ✅ Qualifying sales (2026-12-11): completed, fully paid product sales credited to the affiliate; no delivery, self-purchases, cancelled or refunded orders; refunds never demote; manual changes by a super admin with a reason. Automatic progression stays off until the owner switches it on.
+- ✅ Wholesale commission (2026-12-11): ordinary fixed per-unit rate at the affiliate's level, not reduced by the wholesale discount; never on delivery; no self-purchases. Built and switched off until the owner activates it.
 
 ### Required before wholesale launch
-- Confirm business approval documents/criteria.
-- Confirm whether prices include/exclude tax if applicable.
-- Confirm special quotation and payment process.
+- ✅ Business approval (2026-12-11): management review of every application; CAC number optional (never an automatic rejection); super admin approves, rejects with a reason, requests more information, suspends or reinstates.
+- Tax (open): VAT treatment is not established. Do not add VAT, hard-code 7.5% or describe wholesale prices as VAT-inclusive or exclusive until the applicable Nigerian tax treatment is confirmed. The pricing engine must be able to take a tax configuration later.
+- Quotation payment (open): how quotation-derived orders are paid (deposits, credit, deadlines). Until decided they use the ordinary checkout payment options.
 
 ### Required before loyalty/Ambassador launch
 - Confirm period boundaries, reward moderation and anti-fraud procedures.

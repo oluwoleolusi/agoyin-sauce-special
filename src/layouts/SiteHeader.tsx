@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { Spark } from '../components/Brand'
+import { Wordmark } from '../components/Brand'
 import { Logo } from '../components/Logo'
 import { business, whatsappLink } from '../config/business'
 import { useCart } from '../features/cart/cart-context'
@@ -20,7 +20,7 @@ const desktopLink = ({ isActive }: { isActive: boolean }) =>
       : 'text-ink-soft after:scale-x-0 hover:text-ink hover:after:scale-x-100'
   }`
 
-function CartIcon() {
+export function CartIcon() {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -56,7 +56,7 @@ export function SiteHeader() {
 
   // While the menu is open: no page scroll behind it, Escape closes it, and
   // focus starts on its first link. The panel starts at the header's bottom
-  // edge, which moves with the information bar above it.
+  // edge (which moves with the preview banner above it).
   useLayoutEffect(() => {
     if (!open) return
     const panel = panelRef.current
@@ -80,41 +80,22 @@ export function SiteHeader() {
 
   return (
     <>
-      <aside aria-label="Delivery and contact" className="on-dark bg-ink text-cream">
-        <div className="container-page flex h-9 items-center justify-center gap-5 text-xs font-semibold tracking-wide sm:justify-between">
-          <p className="flex items-center gap-2">
-            <Spark className="size-3 text-gold" />
-            Lagos doorstep delivery
-            <span className="hidden items-center gap-2 sm:flex">
-              <Spark className="size-3 text-gold" /> Waybill to other states
-            </span>
-            <span className="hidden items-center gap-2 lg:flex">
-              <Spark className="size-3 text-gold" /> Pay on delivery in Lagos
-            </span>
-          </p>
-          {whatsapp && (
-            <a
-              href={whatsapp}
-              target="_blank"
-              rel="noreferrer"
-              className="hidden underline-offset-4 hover:underline sm:block"
-            >
-              WhatsApp {business.supportPhone}
-            </a>
-          )}
-        </div>
-      </aside>
       <header className="sticky top-0 z-40 border-b border-ink/10 bg-cream">
         <div className="container-page flex h-16 items-center justify-between gap-4 sm:h-20">
           <Link
             to="/"
-            className="flex shrink-0 items-center"
+            className="flex min-w-0 items-center gap-2 min-[360px]:gap-2.5 sm:gap-3"
             aria-label="Agoyin Sauce Special home"
           >
-            <Logo className="h-11 sm:h-14" />
+            <Logo className="h-10 shrink-0 sm:h-12" />
+            {/* The name beside the mark: the round logo alone is hard to read at
+                header size. Two lines on narrow phones, one line from sm. */}
+            <span aria-hidden="true">
+              <Wordmark className="block max-w-[6.5rem] text-[0.8rem] leading-[1.05] text-ink min-[360px]:text-[0.95rem] sm:max-w-none sm:text-lg sm:leading-none sm:whitespace-nowrap lg:text-xl" />
+            </span>
           </Link>
 
-          <nav aria-label="Main" className="hidden items-center gap-8 lg:flex">
+          <nav aria-label="Main" className="hidden items-center gap-7 lg:flex">
             {nav.map((item) => (
               <NavLink key={item.to} to={item.to} end={item.end} className={desktopLink}>
                 {item.label}
@@ -128,10 +109,10 @@ export function SiteHeader() {
             </NavLink>
             <Link
               to="/cart"
-              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand pr-2 pl-4 text-[0.95rem] font-semibold text-white transition-colors hover:bg-brand-deep"
+              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full bg-brand pr-2 pl-3.5 text-[0.95rem] font-semibold text-white transition-colors hover:bg-brand-deep"
             >
               <CartIcon />
-              <span>Cart</span>
+              <span className="sr-only sm:not-sr-only">Cart</span>
               <span
                 className="grid size-7 place-items-center rounded-full bg-cream text-xs font-extrabold text-ink"
                 aria-label={`${String(count)} ${count === 1 ? 'product' : 'products'} in cart`}
@@ -183,13 +164,10 @@ export function SiteHeader() {
                       to={item.to}
                       end={item.end}
                       className={({ isActive }) =>
-                        `flex items-center justify-between border-b border-cream/10 py-3.5 text-4xl font-bold tracking-tight ${isActive ? 'text-gold' : 'text-cream hover:text-gold'}`
+                        `flex min-h-12 items-center gap-3 border-b border-cream/10 py-3 text-2xl font-medium tracking-[-0.01em] ${isActive ? 'text-gold' : 'text-cream hover:text-gold'}`
                       }
                     >
                       {item.label}
-                      <span aria-hidden="true" className="text-2xl text-cream/40">
-                        →
-                      </span>
                     </NavLink>
                   </li>
                 ))}
