@@ -9,7 +9,7 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 - **Offline sales:** new Admin → Sales → Offline sales. Record a sale made outside the website with several products, actual selling prices, channel, payment method and status, optional customer and note, and the real sale date (past dates allowed). Stock is deducted through the same ledger, lock and availability rule as online orders, in one transaction; bundles take their items and Kitchen Power takes none. Each sale has an `OFS-` reference, who recorded it and when. Returns (restocked or written off, with refund), detail corrections and voids are recorded with reasons; nothing is deleted.
 - **Stock thresholds:** "Low at" and "Restock up to" per product and place on the Inventory page, with a status column (healthy, low, out of stock). The Dashboard shows a short **Stock alerts** list with available stock, threshold and suggested restock. Physical (on hand) and available (minus held for orders) stock are shown separately; thresholds use available.
 - **Fix:** typing in a confirmation dialog's note field (e.g. Orders → Start preparing) no longer moves focus to Cancel.
-- **Database:** migration `20261212140000_offline_sales_stock_thresholds` (**not applied** to any hosted project).
+- **Database:** migration `20261212140000_offline_sales_stock_thresholds`, applied to the development project (`wvuhqfafhytcdixvjzwy`) only after a clean dry run; not applied to any production project.
 - **Tests:** offline sales, returns, voids, corrections, thresholds and access (26); offline sale form (4); confirm dialog (5).
 
 ### Phase 3 wholesale — 2026-12-11 (uncommitted)
