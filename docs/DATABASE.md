@@ -155,6 +155,17 @@ Restrictions and reinstatements are recorded with actor, time, reason and previo
 - **Cancelling or refunding before dispatch** releases reservations and returns committed stock.
 - `public_stock_status()` reports bundles as in stock only if every tracked component is available. `admin_bundle_availability()` gives staff the sellable count and the limiting item.
 
+### Offline sales and stock thresholds (`20261212140000`)
+
+- **Offline sales** (`offline_sales`, `offline_sale_items`, `offline_sale_returns`) record sales made outside the website: channel, payment method and status (paid, part paid with amount, unpaid), optional customer, note, `sold_at` (when it happened, may be in the past, never the future) and `created_at`/`recorded_by` (when and by whom it was entered). Reference `OFS-100001…`; an `idempotency_key` makes a resubmitted form return the same sale.
+- **Same stock mechanism as orders:** `admin_record_offline_sale` expands lines with `order_stock_requirements` (bundles → components; untracked products such as Kitchen Power move nothing), takes the same per-product/location advisory lock in product-id order, checks `available_stock` (on hand minus active reservations) and writes `offline_sale` movements to `inventory_movements`, linked by `offline_sale_id`, in the same transaction as the sale. Insufficient stock refuses the whole sale. Stock never goes negative.
+- **Nothing is deleted:** sales cannot be deleted; lines and returns are append-only. Returns (`admin_return_offline_sale_item`) record quantity, refund and reason, and put stock back (`offline_sale_return`) unless written off. A void (`admin_void_offline_sale`, reason required) marks the sale voided and reverses each of its movements exactly; a sale with returns cannot be voided. `admin_correct_offline_sale` changes details only (not products, quantities or prices: void and re-record), with a reason; before/after go to `admin_audit_log` (entity `offline_sales`).
+- `admin_adjust_stock` refuses the offline-sale movement reasons, so they can only come from these functions.
+- **Access:** `order_operator` records, returns, corrects and voids; `order_operator` and `finance_operator` can read. No write policies: all changes go through the functions.
+- **Thresholds** (`inventory_thresholds`): per product **and location**, stock-tracked products only (Kitchen Power and bundles are refused). `low_stock_level` (low when available ≤ it) and `restock_to_level` (recommended restock = restock_to_level − available). Set or cleared by `catalogue_manager` via `admin_set_stock_threshold`; audited.
+- `admin_stock_status()` returns on hand (physical), reserved (held for unpaid and Pay on Delivery orders), available, the threshold, a state (`out_of_stock`, `low`, `healthy`, `no_threshold`, `not_stocked` for a place a product was never stocked and has no threshold) and the recommended restock. Active products and locations only.
+- **Locations:** Lagos and Abuja already exist, so sales and thresholds are per location. There are no transfers between locations; moving stock is two adjustments (remove here, add there) until transfers are needed.
+
 ### Notifications and marketing consent
 
 - Order and status functions queue `notification_events`: `order_placed`, `payment_confirmed`, `order_dispatched`, `order_delivered`, `order_cancelled`, `order_refunded`. Each has a unique idempotency key, so each is queued at most once.

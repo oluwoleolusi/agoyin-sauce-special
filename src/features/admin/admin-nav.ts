@@ -17,13 +17,11 @@ export const ADMIN_NAV: { label: string; items: AdminNavItem[] }[] = [
     label: 'Overview',
     items: [{ to: '/admin', label: 'Dashboard', role: 'staff', end: true }],
   },
-  {
-    label: 'Sales',
-    items: [
-      { to: '/admin/orders', label: 'Orders', role: 'order_operator' },
-      { to: '/admin/wholesale', label: 'Wholesale', role: 'order_operator' },
-    ],
-  },
+  { label: 'Sales', items: [
+    { to: '/admin/orders', label: 'Orders', role: 'order_operator' },
+    { to: '/admin/wholesale', label: 'Wholesale', role: 'order_operator' },
+    { to: '/admin/offline-sales', label: 'Offline Sales', role: 'order_operator' },
+  ] },
   {
     label: 'Catalogue',
     items: [
