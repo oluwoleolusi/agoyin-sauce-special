@@ -27,6 +27,11 @@ const ENTITY_LABELS: Record<string, string> = {
   inventory_movements: 'Stock',
   inventory_thresholds: 'Stock threshold',
   offline_sales: 'Offline sale',
+  business_applications: 'Business application',
+  business_profiles: 'Business account',
+  business_quotes: 'Quotation',
+  wholesale_categories: 'Wholesale product',
+  wholesale_tiers: 'Wholesale price tier',
   delivery_zones: 'Delivery zone',
   delivery_services: 'Delivery service',
   delivery_destinations: 'Delivery destination',
@@ -82,6 +87,17 @@ export const AUDIT_CATEGORIES: { value: string; label: string; types: string[] }
       'withdrawal_requests',
     ],
   },
+  {
+    value: 'wholesale',
+    label: 'Wholesale',
+    types: [
+      'business_applications',
+      'business_profiles',
+      'business_quotes',
+      'wholesale_categories',
+      'wholesale_tiers',
+    ],
+  },
   { value: 'access', label: 'Settings and staff access', types: ['app_settings', 'user_roles'] },
 ]
 
@@ -89,6 +105,7 @@ const ACTION_TEXT: Record<string, string> = {
   affiliate_approved: 'Affiliate application approved',
   affiliate_rejected: 'Affiliate application rejected',
   affiliate_status_change: 'Affiliate status changed',
+  business_status_changed: 'Business account suspended or reinstated',
   commission_adjustment: 'Commission adjustment recorded',
   offline_sale_corrected: 'Offline sale corrected',
   offline_sale_recorded: 'Offline sale recorded',
@@ -99,6 +116,7 @@ const ACTION_TEXT: Record<string, string> = {
   stock_adjustment: 'Stock adjusted',
   stock_threshold_set: 'Stock threshold changed',
   withdrawal_paid: 'Withdrawal payout recorded',
+  wholesale_pricing_changed: 'Wholesale pricing changed',
 }
 
 const VERBS: Record<string, string> = { insert: 'added', update: 'updated', delete: 'removed' }
@@ -112,7 +130,18 @@ function subject(e: AuditEvent): string | null {
   const d = e.after ?? e.before
   if (!d) return null
   if (e.entity_type === 'offline_sales' && typeof d.reference === 'string') return d.reference
-  const pick = ['name', 'order_number', 'code', 'label', 'state_name', 'area', 'role', 'key']
+  const pick = [
+    'name',
+    'business_name',
+    'quote_number',
+    'order_number',
+    'code',
+    'label',
+    'state_name',
+    'area',
+    'role',
+    'key',
+  ]
   for (const k of pick) {
     const v = d[k]
     if (typeof v !== 'string' || !v) continue
