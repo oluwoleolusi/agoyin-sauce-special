@@ -30,6 +30,11 @@ const AccountProfile = page(() => import('./features/account/AccountPages'), 'Ac
 const AccountAddresses = page(() => import('./features/account/AccountPages'), 'AccountAddresses')
 const AccountEmail = page(() => import('./features/account/AccountPages'), 'AccountEmail')
 const AccountAffiliate = page(() => import('./features/account/AccountPages'), 'AccountAffiliate')
+const AccountBusiness = page(() => import('./features/business/BusinessPage'), 'AccountBusiness')
+const WholesaleCheckout = page(
+  () => import('./features/business/WholesaleCheckout'),
+  'WholesaleCheckout',
+)
 const AboutPage = page(() => import('./pages/ContentPages'), 'AboutPage')
 const WholesalePage = page(() => import('./pages/ContentPages'), 'WholesalePage')
 const ContactPage = page(() => import('./pages/ContentPages'), 'ContactPage')
@@ -86,6 +91,14 @@ export const routes: RouteObject[] = [
         element: (
           <Loading>
             <AboutPage />
+          </Loading>
+        ),
+      },
+      {
+        path: 'business/checkout',
+        element: (
+          <Loading>
+            <WholesaleCheckout />
           </Loading>
         ),
       },
@@ -219,6 +232,14 @@ export const routes: RouteObject[] = [
         element: (
           <Loading>
             <AccountAffiliate />
+          </Loading>
+        ),
+      },
+      {
+        path: 'business',
+        element: (
+          <Loading>
+            <AccountBusiness />
           </Loading>
         ),
       },

@@ -473,6 +473,15 @@ The owner confirmed the following directly. They **supersede the master plan whe
 - Each record still stores whether the box was pre-ticked, so history stays accurate.
 - Double opt-in is not built: it needs customer email delivery (launch domain). See M2.
 
+### D65. Wholesale (Phase 3)
+
+- **Pricing:** wholesale keeps the retail unit price on each line and records the tier discount (`discount_kobo`, `price_source = 'wholesale'`); `price_line` stays the only pricing point. A tier discount must stay below the retail price.
+- **Who sees prices:** only approved, active businesses and staff can read tiers (RLS) or get wholesale quotes; everyone else gets `wholesale_not_allowed` and no lines. Tables follow the project grant convention (all API roles, rows decided by RLS); writes only through SECURITY DEFINER functions.
+- **Categories:** one minimum and tier table per category; categories never combine; the two bean types are one category. Kitchen Power wholesale starts at 10 L; below that a business buys at retail (minimum 4 L).
+- **Quotations:** neither a request nor an acceptance creates an order or takes payment. The business orders an accepted, unexpired quotation once through the ordinary checkout; the agreed line prices are used whatever the cart sends and whatever tiers say later. "Expired" is derived from `valid_until`. Payment options are the ordinary ones until W3 is decided.
+- **Commission and loyalty:** wholesale commission follows the ordinary per-unit rate when switched on (locked setting, off); self-purchases never earn. Orders carry `pricing_context` for Phase 4 loyalty to exclude.
+- **VAT:** none added; nothing hard-coded (W2).
+
 ### D64. Affiliate level progression
 
 **Implemented (2026-12-11), owner policy.**

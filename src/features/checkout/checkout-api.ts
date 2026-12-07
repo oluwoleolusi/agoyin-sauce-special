@@ -90,8 +90,17 @@ function itemsPayload(lines: CartLine[]) {
   })
 }
 
-export function quotePayload(lines: CartLine[], form: CheckoutForm) {
+/** Wholesale orders (approved businesses only; the server checks). */
+export interface WholesaleOrder {
+  quoteId?: string
+}
+
+const pricingPayload = (w?: WholesaleOrder) =>
+  w ? { pricing_context: 'wholesale', ...(w.quoteId ? { quote_id: w.quoteId } : {}) } : {}
+
+export function quotePayload(lines: CartLine[], form: CheckoutForm, wholesale?: WholesaleOrder) {
   return {
+    ...pricingPayload(wholesale),
     items: itemsPayload(lines),
     delivery: {
       state: form.state,
@@ -104,9 +113,13 @@ export function quotePayload(lines: CartLine[], form: CheckoutForm) {
 }
 
 /** Authoritative server quote (prices, delivery, POD eligibility). */
-export async function fetchQuote(lines: CartLine[], form: CheckoutForm): Promise<Quote> {
+export async function fetchQuote(
+  lines: CartLine[],
+  form: CheckoutForm,
+  wholesale?: WholesaleOrder,
+): Promise<Quote> {
   if (!supabase) throw new Error('Checkout is not available in preview mode.')
-  return callRpc<Quote>('quote_order', { p: quotePayload(lines, form) })
+  return callRpc<Quote>('quote_order', { p: quotePayload(lines, form, wholesale) })
 }
 
 export interface CheckoutResponse {
@@ -144,8 +157,10 @@ export function submitCheckout(
   form: CheckoutForm,
   idempotencyKey: string,
   attribution: { visitor_id: string; referral_code: string | null },
+  wholesale?: WholesaleOrder,
 ): Promise<CheckoutResponse> {
   return callCheckoutFunction({
+    ...pricingPayload(wholesale),
     action: 'create',
     idempotency_key: idempotencyKey,
     items: itemsPayload(lines),

@@ -197,6 +197,28 @@ describe('checkout function', () => {
     expect(order.rows).toEqual([{ terminal: 'Example Motor Park', bean: 'Oloyin (Honey) Beans' }])
   })
 
+  it('passes wholesale pricing to the database, which refuses it without a business account', async () => {
+    const paystack = fakePaystack()
+    const wholesale = {
+      action: 'create',
+      ...checkoutPayload({
+        pricing_context: 'wholesale',
+        items: [{ product_id: PRODUCT.sauce800g, quantity: 12 }],
+      }),
+    }
+    const refused = await handleCheckout(post(wholesale), checkoutDeps(paystack))
+    expect(refused.status).toBe(422)
+    const body = (await refused.json()) as { errors: { code: string }[] }
+    expect(body.errors.map((e) => e.code)).toContain('wholesale_not_allowed')
+    // Anything other than 'wholesale' is treated as retail.
+    const other = await handleCheckout(
+      post({ ...wholesale, pricing_context: 'staff', idempotency_key: crypto.randomUUID() }),
+      checkoutDeps(paystack),
+    )
+    expect(other.status).toBe(200)
+    expect(paystack.initialize).toHaveBeenCalledTimes(1)
+  })
+
   it('returns 422 with validation errors and does not call Paystack', async () => {
     const paystack = fakePaystack()
     const payload = {

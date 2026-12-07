@@ -20,6 +20,8 @@ interface OrderRow {
   status: OrderStatus
   payment_method: 'paystack' | 'pay_on_delivery'
   payment_status: string
+  pricing_context: 'retail' | 'wholesale'
+  business_quote_id: string | null
   pod_collection_status: string
   contact_name: string
   email: string
@@ -59,7 +61,7 @@ export function AdminOrders() {
     let query = requireSupabase()
       .from('orders')
       .select(
-        'id, order_number, status, payment_method, payment_status, contact_name, phone_e164, state, total_kobo, needs_attention, created_at',
+        'id, order_number, status, payment_method, payment_status, pricing_context, contact_name, phone_e164, state, total_kobo, needs_attention, created_at',
       )
       .order('created_at', { ascending: false })
       .limit(100)
@@ -174,6 +176,11 @@ export function AdminOrders() {
                   <StatusBadge tone={statusTone(o.status)}>
                     {ORDER_STATUS_LABELS[o.status]}
                   </StatusBadge>
+                  {o.pricing_context === 'wholesale' && (
+                    <span className="ml-1">
+                      <StatusBadge tone="info">Wholesale</StatusBadge>
+                    </span>
+                  )}
                   {o.needs_attention && (
                     <span className="mt-1 block text-xs font-semibold text-brand-deep">
                       Needs attention: {o.needs_attention}
@@ -390,6 +397,11 @@ export function AdminOrderDetail() {
         description={`Placed ${formatLagosDateTime(order.created_at)} · ${pod ? 'Pay on Delivery' : 'Paid online (Paystack)'}`}
         action={
           <div className="flex flex-wrap gap-2">
+            {order.pricing_context === 'wholesale' && (
+              <StatusBadge tone="info">
+                {order.business_quote_id ? 'Wholesale · from a quotation' : 'Wholesale'}
+              </StatusBadge>
+            )}
             <StatusBadge tone={statusTone(order.status)}>
               {ORDER_STATUS_LABELS[order.status]}
             </StatusBadge>

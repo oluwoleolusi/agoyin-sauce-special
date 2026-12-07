@@ -18,6 +18,7 @@ import {
   type ClientErrors,
   type Quote,
   type ServerError,
+  type WholesaleOrder,
 } from '../features/checkout/checkout-api'
 import { NIGERIAN_STATES, stateLabel } from '../features/checkout/nigerian-states'
 import { fieldForServerError, validateCheckoutForm } from '../features/checkout/validation'
@@ -72,11 +73,11 @@ function transitLabel(delivery: {
 }
 
 /** One key per checkout attempt; reused on resubmission so no duplicate order is created. */
-function checkoutKey(): string {
-  const existing = readJson<string>(KEY_STORAGE)
+function checkoutKey(storageKey: string): string {
+  const existing = readJson<string>(storageKey)
   if (existing) return existing
   const key = crypto.randomUUID()
-  writeJson(KEY_STORAGE, key)
+  writeJson(storageKey, key)
   return key
 }
 
@@ -127,7 +128,12 @@ function StepNumber({ n }: { n: number }) {
   )
 }
 
-export function CheckoutPage() {
+/**
+ * Retail checkout, or (with `wholesale`) an approved business's wholesale
+ * order. Either way every price comes from the server.
+ */
+export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {}) {
+  const keyStorage = wholesale ? `${KEY_STORAGE}.wholesale` : KEY_STORAGE
   const cart = useCart()
   const auth = useAuth()
   const navigate = useNavigate()
@@ -166,17 +172,17 @@ export function CheckoutPage() {
     form.paymentMethod,
     form.phone,
   ])
+  // Wholesale prices are shown as soon as possible: they need no destination.
   const canQuote =
     Boolean(supabase) &&
     cart.lines.length > 0 &&
-    Boolean(form.state) &&
-    form.area.trim().length >= 2
+    (Boolean(wholesale) || (Boolean(form.state) && form.area.trim().length >= 2))
   const quote = canQuote ? latestQuote : null
   useEffect(() => {
     if (!canQuote) return
     let active = true
     const timer = window.setTimeout(() => {
-      fetchQuote(cart.lines, form)
+      fetchQuote(cart.lines, form, wholesale)
         .then((q) => {
           if (!active) return
           setQuote(q)
@@ -229,9 +235,11 @@ export function CheckoutPage() {
       <>
         <PageHeader title="Checkout" tone="stone" size="sm" />
         <div className="container-page py-16">
-          <p className="text-ink-muted">Your cart is empty.</p>
-          <ButtonLink to="/shop" className="mt-6">
-            Shop products
+          <p className="text-ink-muted">
+            {wholesale ? 'There is no wholesale order to check out.' : 'Your cart is empty.'}
+          </p>
+          <ButtonLink to={wholesale ? '/account/business' : '/shop'} className="mt-6">
+            {wholesale ? 'Back to your business account' : 'Shop products'}
           </ButtonLink>
         </div>
       </>
@@ -259,7 +267,13 @@ export function CheckoutPage() {
     if (Object.keys(validateCheckoutForm(form, deliveryMethod)).length > 0) return
     setSubmitting(true)
     try {
-      const result = await submitCheckout(cart.lines, form, checkoutKey(), checkoutAttribution())
+      const result = await submitCheckout(
+        cart.lines,
+        form,
+        checkoutKey(keyStorage),
+        checkoutAttribution(),
+        wholesale,
+      )
       if (result.errors?.length) {
         setServerErrors(result.errors)
         return
@@ -273,7 +287,7 @@ export function CheckoutPage() {
         return
       }
       rememberOrderToken(result.order_number, result.token)
-      removeKey(KEY_STORAGE)
+      removeKey(keyStorage)
       cart.clear()
       if (result.next === 'redirect' && result.authorization_url) {
         window.location.assign(result.authorization_url)
@@ -289,8 +303,15 @@ export function CheckoutPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Secure checkout" title="Checkout" tone="stone" size="sm">
-        No account needed. We only ask for what we need to deliver your order.
+      <PageHeader
+        eyebrow={wholesale ? 'Business account' : 'Secure checkout'}
+        title={wholesale ? 'Wholesale checkout' : 'Checkout'}
+        tone="stone"
+        size="sm"
+      >
+        {wholesale
+          ? 'Wholesale order for your business account. Prices are checked again when you place the order.'
+          : 'No account needed. We only ask for what we need to deliver your order.'}
       </PageHeader>
       <form
         noValidate
@@ -634,13 +655,17 @@ export function CheckoutPage() {
             <div className="flex justify-between">
               <dt>Products</dt>
               <dd className="font-semibold text-ink">
-                {formatNaira(quote?.subtotal_kobo ?? estimate.subtotalKobo)}
+                {formatNaira(
+                  quote ? quote.subtotal_kobo - quote.discount_kobo : estimate.subtotalKobo,
+                )}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt>Discounts</dt>
+              <dt>{wholesale ? 'Saved against retail prices' : 'Discounts'}</dt>
               <dd className="font-semibold text-ink">
-                {quote && quote.discount_kobo > 0 ? `−${formatNaira(quote.discount_kobo)}` : 'None'}
+                {quote && quote.discount_kobo > 0
+                  ? `${formatNaira(quote.discount_kobo)} (included above)`
+                  : 'None'}
               </dd>
             </div>
             <div className="flex justify-between">

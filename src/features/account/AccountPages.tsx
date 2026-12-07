@@ -38,6 +38,7 @@ interface MyOrder {
   status: OrderStatus
   payment_method: 'paystack' | 'pay_on_delivery'
   payment_status: string
+  pricing_context: 'retail' | 'wholesale'
   subtotal_kobo: number
   discount_kobo: number
   delivery_fee_kobo: number
@@ -67,7 +68,7 @@ function useMyOrders(userId: string, limit = 50) {
       supabase
         .from('orders')
         .select(
-          'order_number, status, payment_method, payment_status, subtotal_kobo, discount_kobo, delivery_fee_kobo, total_kobo, created_at, contact_name, address_line1, address_line2, area, state, order_items(product_name, quantity, unit_label, line_total_kobo)',
+          'order_number, status, payment_method, payment_status, pricing_context, subtotal_kobo, discount_kobo, delivery_fee_kobo, total_kobo, created_at, contact_name, address_line1, address_line2, area, state, order_items(product_name, quantity, unit_label, line_total_kobo)',
         )
         .eq('customer_id', userId)
         .order('created_at', { ascending: false })
@@ -123,6 +124,7 @@ function OrderSummaryRow({ o }: { o: MyOrder }) {
         <span className="block text-sm text-ink-muted">{formatLagosDateTime(o.created_at)}</span>
       </span>
       <span className="flex flex-wrap items-center gap-3">
+        {o.pricing_context === 'wholesale' && <StatusBadge tone="info">Wholesale</StatusBadge>}
         <StatusBadge tone={orderTone(o.status)}>{ORDER_STATUS_LABELS[o.status]}</StatusBadge>
         <span className="font-bold text-ink tabular-nums">{formatNaira(o.total_kobo)}</span>
       </span>
@@ -248,13 +250,20 @@ export function AccountOverview() {
   )
 }
 
-export function AccountOrders() {
-  const orders = useMyOrders(useUserId())
+export function AccountOrders({ wholesaleOnly = false }: { wholesaleOnly?: boolean } = {}) {
+  const all = useMyOrders(useUserId())
+  const orders = wholesaleOnly
+    ? { ...all, data: all.data?.filter((o) => o.pricing_context === 'wholesale') ?? null }
+    : all
   return (
     <div>
-      <AccountHeading title="Orders">
-        Orders placed while signed in to this account, newest first.
-      </AccountHeading>
+      {wholesaleOnly ? (
+        <h2 className="mb-3 text-title">Wholesale orders</h2>
+      ) : (
+        <AccountHeading title="Orders">
+          Orders placed while signed in to this account, newest first.
+        </AccountHeading>
+      )}
       {orders.status === 'loading' && <Spinner label="Loading orders" />}
       {orders.status === 'error' && <Notice tone="error">{orders.error}</Notice>}
       {orders.data?.length === 0 && (
@@ -295,8 +304,11 @@ export function AccountOrders() {
                     <dl className="mt-3 space-y-1 border-t border-ink/10 pt-3">
                       {o.discount_kobo > 0 && (
                         <div className="flex justify-between">
-                          <dt>Discount</dt>
-                          <dd className="tabular-nums">−{formatNaira(o.discount_kobo)}</dd>
+                          <dt>
+                            {o.pricing_context === 'wholesale' ? 'Wholesale saving' : 'Discount'}{' '}
+                            (included)
+                          </dt>
+                          <dd className="tabular-nums">{formatNaira(o.discount_kobo)}</dd>
                         </div>
                       )}
                       <div className="flex justify-between">

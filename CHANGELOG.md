@@ -4,6 +4,16 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Phase 3 wholesale — 2026-12-11 (uncommitted)
+
+- **Business accounts:** application form (CAC optional), status (pending, more information, rejected with reason, suspended); super-admin approve, reject, request information, suspend and reinstate, audited.
+- **Wholesale pricing:** prices for approved businesses only; per-category minimums and tiers (bean types count together; Kitchen Power from 10 L, retail still from 4 L); bulk order form with tier, minimum and next-tier guidance; wholesale checkout through the ordinary checkout; no VAT added.
+- **Quotations:** request, admin pricing, accept or decline, order once at the agreed prices; expired quotations cannot be accepted or ordered.
+- **Admin:** Wholesale page (applications, quotations, pricing with a reason and audit); “Wholesale” badges on orders.
+- **Dev database:** `20261211130000_wholesale` applied. Wholesale commission setting added, locked and off.
+- **Delivery and payment:** wholesale orders and quotations follow the ordinary delivery, stock and payment rules (no bypass). Outside the Lagos delivery area, orders above 8 kg need a manual delivery quote; the business and admin screens now say so. Administrator delivery quotations for these orders are an approved future requirement (W5), not built.
+- **Tests:** wholesale (51) and the checkout function (1); test workers capped at 2 (PGlite memory on this machine).
+
 ### Phase 2 closure — 2026-12-11
 
 - **Affiliate levels:** qualifying sales (completed, fully paid product sales credited to the affiliate; no delivery, self-purchases, cancelled or refunded orders) and automatic promotion at ₦120,000 and ₦360,000, built and **switched off**. Refunds never demote. Super admins can change a level with a reason; changes are recorded in the level history and audit log. Affiliates see their level and progress on their dashboard; admins see sales and history on the Affiliates page. Two new locked settings.

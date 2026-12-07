@@ -122,10 +122,10 @@ export function WholesalePage() {
     (p) => p.slug === 'kitchen-power-sauce-by-the-litre',
   )
   const steps = [
-    'Apply for a business account.',
-    'Once approved, you see wholesale prices and order in bulk.',
-    'Minimum quantities apply separately to each product category.',
-    'Delivery is charged separately.',
+    'Apply for a business account. A CAC number helps but is not required.',
+    'Our team reviews every application.',
+    'Once approved, you see wholesale prices and order in bulk from your account.',
+    'Minimums and price tiers apply to each product separately. Delivery is charged separately.',
   ]
   return (
     <>
@@ -146,14 +146,16 @@ export function WholesalePage() {
           />
         }
       >
-        Business accounts for restaurants, stores, caterers and event organisers are not open yet.
-        Until they are, message us about what you need.
+        Business accounts for restaurants, shops, food vendors, caterers and distributors: wholesale
+        prices on larger quantities, after a quick review by our team.
       </PageHeader>
 
       <section className="container-page grid gap-10 py-16 sm:py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-20">
         <div>
-          <h2 className="text-headline">How business accounts will work</h2>
-          <p className="mt-4 text-lg text-ink-muted">Planned, and not yet available.</p>
+          <h2 className="text-headline">How business accounts work</h2>
+          <ButtonLink to="/account/business" size="lg" className="mt-6">
+            Apply for a business account
+          </ButtonLink>
         </div>
         <ol className="border-t border-ink/15">
           {steps.map((step, i) => (
@@ -180,7 +182,8 @@ export function WholesalePage() {
             <h2 className="mt-3 text-title">Kitchen Power: our sauce by the litre</h2>
             <p className="mt-4 text-lg text-ink">
               Made to order for food businesses, caterers and bulk buyers, from 4 litres in whole
-              litres. Online payment only.
+              litres. Online payment only. Approved business accounts get wholesale prices from 10
+              litres.
             </p>
             <ButtonLink
               to="/products/kitchen-power-sauce-by-the-litre"
@@ -197,9 +200,10 @@ export function WholesalePage() {
       <section className="on-dark bg-brand text-cream">
         <div className="container-page flex flex-wrap items-center justify-between gap-8 py-12 sm:py-14">
           <div className="max-w-xl">
-            <h2 className="text-title text-cream">Need a larger quantity now?</h2>
+            <h2 className="text-title text-cream">Questions about wholesale?</h2>
             <p className="mt-3 text-lg">
-              Business accounts are not open yet. Message us with what you need and we will reply.
+              Message us with what you need and we will reply. Approved businesses can also request
+              a quotation from their account.
             </p>
           </div>
           {whatsapp ? (

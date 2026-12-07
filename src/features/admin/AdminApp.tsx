@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router'
 import { Notice } from '../../components/Notice'
 import { useAuth, type StaffRole } from '../auth/auth-context'
 import { AdminAffiliates } from './AdminAffiliates'
+import { AdminWholesale } from './AdminWholesale'
 import { AdminAuditLog } from './AdminAuditLog'
 import { AdminCommissions } from './AdminCommissions'
 import { AdminDashboard } from './AdminDashboard'
@@ -45,6 +46,7 @@ export default function AdminApp() {
         <Route index element={<AdminDashboard />} />
         <Route path="orders" element={guarded('order_operator', <AdminOrders />)} />
         <Route path="orders/:orderId" element={guarded('order_operator', <AdminOrderDetail />)} />
+        <Route path="wholesale" element={guarded('order_operator', <AdminWholesale />)} />
         <Route path="products" element={guarded('catalogue_manager', <AdminProducts />)} />
         <Route
           path="products/:productId"

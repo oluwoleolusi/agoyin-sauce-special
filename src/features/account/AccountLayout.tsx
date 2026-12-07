@@ -19,6 +19,7 @@ const ACCOUNT_NAV = [
   { to: '/account/addresses', label: 'Addresses', end: false },
   { to: '/account/email', label: 'Email preferences', end: false },
   { to: '/account/affiliate', label: 'Affiliate programme', end: false },
+  { to: '/account/business', label: 'Business account', end: false },
 ]
 
 /** Compact storefront header: brand, shop, cart and (staff only) admin. */

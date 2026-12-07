@@ -52,6 +52,8 @@ export default defineConfig(({ mode }) => ({
     // Database tests boot an in-memory Postgres (PGlite) per file.
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    // Each worker holds its own PGlite databases; more workers run out of memory.
+    maxWorkers: 2,
     include: ['src/**/*.test.{ts,tsx}', 'supabase/**/*.test.ts'],
     // Tests always run in preview mode, never against the project in .env.local.
     env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },

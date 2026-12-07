@@ -101,6 +101,9 @@ export async function handleCheckout(request: Request, deps: CheckoutDeps): Prom
       payment_method: body.payment_method,
       visitor_id: body.visitor_id,
       referral_code: body.referral_code,
+      // The database checks the signed-in account's business approval.
+      pricing_context: body.pricing_context === 'wholesale' ? 'wholesale' : 'retail',
+      ...(typeof body.quote_id === 'string' ? { quote_id: body.quote_id } : {}),
       marketing_opt_in: body.marketing_opt_in === true,
     }
     const userId = await deps.getUserId(request)

@@ -260,7 +260,9 @@ describe('storefront (preview mode, no backend configured)', () => {
     await waitFor(() => {
       expect(document.querySelector('img[src*="kitchen-power"]')).not.toBeNull()
     })
-    expect(screen.getByText(/Business accounts are not open yet/)).toBeDefined()
+    expect(
+      screen.getByRole('link', { name: 'Apply for a business account' }).getAttribute('href'),
+    ).toBe('/account/business')
   })
 
   it('has no moving announcement bar, and names the brand beside the logo', async () => {
