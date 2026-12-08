@@ -1,5 +1,7 @@
 export type ProductKind = 'standard' | 'bundle' | 'custom_litre'
 export type UnitLabel = 'item' | 'litre'
+/** How a product is supplied; null for bundles (they follow their components). */
+export type AvailabilityModel = 'stock_tracked' | 'procure_to_order' | 'made_to_order'
 
 /** Database row shapes (snake_case), as returned by Supabase. */
 export interface ProductRow {
@@ -18,7 +20,9 @@ export interface ProductRow {
   max_quantity: number | null
   is_active: boolean
   is_available: boolean
+  /** Always equals availability_model === 'stock_tracked' (kept in sync by the database). */
   track_inventory: boolean
+  availability_model: AvailabilityModel | null
   pod_allowed: boolean
   /** Estimated shipping weight per unit (grams); null for bundles/unknown. */
   shipping_weight_grams: number | null

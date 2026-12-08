@@ -2,7 +2,12 @@
 // Invoked on a schedule (see docs/OPERATIONS.md); protected by a shared
 // secret header because it is deployed without Supabase JWT verification.
 import { json, type Rpc } from './http.ts'
-import { renderEmail, type EmailContext, type OrderDetails } from './email-templates.ts'
+import {
+  renderApplicationEmail,
+  renderEmail,
+  type EmailContext,
+  type OrderDetails,
+} from './email-templates.ts'
 import type { SendEmail } from './resend.ts'
 
 export interface NotificationEvent {
@@ -13,6 +18,8 @@ export interface NotificationEvent {
   recipient: string
   idempotency_key: string
   attempts: number
+  /** What the email may show (application emails have no order). */
+  payload?: Record<string, unknown> | null
 }
 
 export interface NotificationDeps {
@@ -57,7 +64,7 @@ export async function handleSendNotifications(
     return json({ error: 'email_not_configured' }, 503)
   }
 
-  const events = await deps.rpc<NotificationEvent[] | null>('claim_notification_events', {
+  const events = await deps.rpc<NotificationEvent[] | null>('claim_notification_batch', {
     p_limit: deps.batchSize ?? 20,
   })
   const counts = { claimed: events?.length ?? 0, sent: 0, skipped: 0, retry: 0, failed: 0 }
@@ -87,7 +94,9 @@ export async function handleSendNotifications(
             p_order_id: event.order_id,
           })
         : null
-      const email = renderEmail(event.event_type, order, deps.context)
+      const email = event.order_id
+        ? renderEmail(event.event_type, order, deps.context)
+        : renderApplicationEmail(event.event_type, event.payload ?? null, deps.context)
       if (!email) {
         await complete('skipped', 'no_template')
         counts.skipped += 1

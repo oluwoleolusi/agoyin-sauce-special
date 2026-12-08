@@ -105,6 +105,35 @@ export function AdminSection({
   )
 }
 
+/**
+ * A group of form fields shown as an admin card: the legend renders as the
+ * card heading, matching the section cards on other admin forms.
+ */
+export function AdminFieldset({
+  title,
+  description,
+  className = '',
+  children,
+}: {
+  title: string
+  description?: ReactNode
+  /** Layout for the fields (e.g. a grid). */
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <fieldset className="rounded-2xl bg-surface p-5 ring-1 ring-ink/10 sm:p-6">
+      <legend className="float-left mb-4 w-full">
+        <span className="block text-lg font-bold text-ink">{title}</span>
+        {description && (
+          <span className="mt-0.5 block text-sm font-normal text-ink-muted">{description}</span>
+        )}
+      </legend>
+      <div className={`clear-both ${className}`}>{children}</div>
+    </fieldset>
+  )
+}
+
 export interface Column<T> {
   header: string
   cell: (row: T) => ReactNode

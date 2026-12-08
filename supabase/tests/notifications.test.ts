@@ -1,7 +1,12 @@
 // @vitest-environment node
 import type { PGliteInterface as PGlite } from '@electric-sql/pglite'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { escapeHtml, renderEmail, type OrderDetails } from '../functions/_shared/email-templates'
+import {
+  escapeHtml,
+  renderApplicationEmail,
+  renderEmail,
+  type OrderDetails,
+} from '../functions/_shared/email-templates'
 import type { Rpc } from '../functions/_shared/http'
 import {
   handleSendNotifications,
@@ -519,5 +524,59 @@ describe('approved catalogue data (2026-11-29)', () => {
       checkoutPayload({ items: [{ product_id: PRODUCT.beans, quantity: 1 }] }),
     ])
     expect(q.errors.map((e) => e.code)).toContain('option_required')
+  })
+})
+
+describe('application emails', () => {
+  it('sends application emails from their payload, keeping internal notes out', async () => {
+    const admin = await createUser(db, { roles: ['super_admin'] })
+    const applicant = await createUser(db, { email: 'bisi@example.test' })
+    const appId = await rpc<string>(db, user(applicant), 'apply_for_business', [
+      {
+        business_name: 'TEST <Kitchen>',
+        applicant_name: 'Bisi',
+        business_type: 'Restaurant',
+        phone: '0803 555 0101',
+        state: 'Lagos',
+      },
+    ])
+    await rpc(db, user(admin), 'admin_review_business_application', [
+      appId,
+      'more_info',
+      'Please send your CAC number',
+    ])
+    const send = okSender()
+    const response = await handleSendNotifications(post(), deps(send))
+    expect(await response.json()).toMatchObject({ claimed: 2, sent: 2 })
+    const [inbox, applicantMail] = send.mock.calls.map((c) => c[0])
+    expect(inbox).toMatchObject({ to: 'agoyinsaucespecial@gmail.com' })
+    expect(inbox?.subject).toBe('New wholesale application: TEST <Kitchen>')
+    expect(inbox?.text).toContain('https://shop.example.test/admin/wholesale')
+    expect(inbox?.html).toContain('TEST &lt;Kitchen&gt;')
+    expect(applicantMail).toMatchObject({ to: 'bisi@example.test' })
+    expect(applicantMail?.text).toContain('Our message: Please send your CAC number')
+    expect(applicantMail?.text).toContain('https://shop.example.test/account/business')
+    expect(applicantMail?.text).not.toContain('0803') // no internal contact details echoed back
+  })
+
+  it('renders every application event and nothing for unknown ones', () => {
+    const ctx = deps(null).context
+    for (const event of [
+      'affiliate_application_received',
+      'affiliate_application_approved',
+      'affiliate_application_rejected',
+      'business_application_received',
+      'business_application_approved',
+      'business_application_rejected',
+      'business_application_more_info_requested',
+    ]) {
+      const email = renderApplicationEmail(event, { name: 'Ada', message: 'Reason' }, ctx)
+      expect(email?.subject.length).toBeGreaterThan(5)
+      expect(email?.text).toContain('https://shop.example.test/')
+    }
+    expect(renderApplicationEmail('order_placed', {}, ctx)).toBeNull()
+    expect(
+      renderApplicationEmail('affiliate_application_approved', { message: 'internal' }, ctx)?.text,
+    ).not.toContain('internal')
   })
 })

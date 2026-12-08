@@ -27,6 +27,7 @@ const fields = [
   'is_active',
   'is_available',
   'track_inventory',
+  'availability_model',
   'pod_allowed',
   'shipping_weight_grams',
   'short_description',

@@ -23,17 +23,22 @@ import { ROLE_LABELS } from './admin-nav'
  * Shows a section only to roles allowed to use it. A convenience: the
  * database refuses the same people anyway.
  */
-function RequireRole({ role, children }: { role: StaffRole; children: ReactNode }) {
+function RequireRole({ role, children }: { role: StaffRole | StaffRole[]; children: ReactNode }) {
   const auth = useAuth()
-  if (auth.hasRole(role)) return children
+  const roles = Array.isArray(role) ? role : [role]
+  if (roles.some(auth.hasRole)) return children
   return (
     <Notice tone="error" title="You don’t have access to this section">
-      It needs the {ROLE_LABELS[role]} role. Ask a super admin if you need it.
+      It needs the {roles.map((r) => ROLE_LABELS[r]).join(' or ')} role. Ask a super admin if you
+      need it.
     </Notice>
   )
 }
 
-const guarded = (role: StaffRole, el: ReactNode) => <RequireRole role={role}>{el}</RequireRole>
+const guarded = (role: StaffRole | StaffRole[], el: ReactNode) => (
+  <RequireRole role={role}>{el}</RequireRole>
+)
+const offlineReaders: StaffRole[] = ['order_operator', 'finance_operator']
 
 function AdminNotFound() {
   return <Notice title="Page not found">This admin page does not exist.</Notice>
@@ -47,14 +52,14 @@ export default function AdminApp() {
         <Route index element={<AdminDashboard />} />
         <Route path="orders" element={guarded('order_operator', <AdminOrders />)} />
         <Route path="orders/:orderId" element={guarded('order_operator', <AdminOrderDetail />)} />
-        <Route path="offline-sales" element={guarded('order_operator', <AdminOfflineSales />)} />
+        <Route path="offline-sales" element={guarded(offlineReaders, <AdminOfflineSales />)} />
         <Route
           path="offline-sales/new"
           element={guarded('order_operator', <AdminOfflineSaleNew />)}
         />
         <Route
           path="offline-sales/:saleId"
-          element={guarded('order_operator', <AdminOfflineSaleDetail />)}
+          element={guarded(offlineReaders, <AdminOfflineSaleDetail />)}
         />
         <Route path="wholesale" element={guarded('order_operator', <AdminWholesale />)} />
         <Route path="products" element={guarded('catalogue_manager', <AdminProducts />)} />

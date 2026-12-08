@@ -235,6 +235,17 @@ Applied to the development project only (dry run clean; additive: new types, tab
 - **Accounts:** a guest row is linked to the account with the same email (at sign-up, and by any later subscribe). A new account is subscribed only if its sign-up metadata says `marketing_opt_in = true` **and** no row exists for that email, so earlier opt-outs are never overridden.
 - **Sending:** `claim_notification_events()` marks queued marketing events for non-subscribers `skipped` (`not_subscribed`) before claiming, so an unsubscribe applies even to queued messages. `send-notifications` still skips all marketing email (not enabled). Transactional email is independent of these preferences.
 
+### Availability models, offline orders, application emails (`20261213120000`, `20261213130000`)
+
+Applied to the development project only (dry runs clean). Additive: new types, columns and functions; two rules were relaxed (no data changed): `inventory_movements.inventory_manual_reason_note` (adjustment notes are optional) and `offline_sale_items (sale_id, product_id)` uniqueness widened to `(sale_id, product_id, option_key)`.
+
+- **`products.availability_model`** (`stock_tracked`, `procure_to_order`, `made_to_order`; null for bundles). Trigger `products_sync_availability` keeps `track_inventory = (availability_model = 'stock_tracked')`, so every stock function keeps reading `track_inventory`. Beans (the product with the `bean_type` option) became `procure_to_order`, Kitchen Power `made_to_order`, the rest `stock_tracked`.
+- **Varieties:** `offline_sale_items.selected_options` and `option_key`, filled by `resolve_line_options` with the same rules as checkout (required options, active values). `order_items` already had both. Future variety stock: key the ledger and `order_stock_requirements` by `(product, option_key, location)` and switch Beans back to `stock_tracked`; history already carries the variety.
+- **Offline orders:** `offline_sales.fulfilment_status` (`recorded` … `completed`, existing rows `completed`), moved forward only by `admin_set_offline_fulfilment`; `admin_record_offline_payment` adds money received (status follows the amount; overpayment refused). Customer name required by `admin_record_offline_sale` and kept by `admin_correct_offline_sale`. All changes in `admin_audit_log`.
+- **Affiliate applications:** `affiliate_profiles.primary_platform`, `primary_platform_other`, `primary_profile_url`, `audience_size`, `promotion_plan`, `additional_channels`, written by `submit_affiliate_application(p)`; `apply_as_affiliate` remains for older clients.
+- **Application emails:** triggers on `affiliate_profiles` and `business_applications` call `queue_notification` (idempotency key per event and timestamp) into `notification_events` with a recipient-safe payload. `claim_notification_events` (used by the deployed sender) leaves application events queued; `claim_notification_batch` (used by the updated sender) returns them with their payload.
+- **Hardening:** `admin_adjust_stock` and six older staff functions are no longer executable by `anon`.
+
 ### Affiliate operations (Phase 2, increment 3)
 
 - **Affiliate dashboard:** `my_affiliate_dashboard()` returns the caller's status, codes, recorded referral visits, credited orders (number, date, stage, per-line commission and bucket), adjustments, balances and whether withdrawals are open. Nothing about the customer.

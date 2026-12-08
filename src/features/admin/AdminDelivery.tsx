@@ -117,6 +117,9 @@ function useAsk(): [ReactNode, AskFn] {
       open={ask !== null}
       title={ask?.title ?? ''}
       confirmLabel={ask?.confirmLabel}
+      destructive={['Stop using fee', 'Stop offering', 'Remove exception'].includes(
+        ask?.confirmLabel ?? '',
+      )}
       onCancel={() => {
         setAsk(null)
       }}

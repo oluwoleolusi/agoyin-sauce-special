@@ -204,6 +204,7 @@ export function AdminPod() {
         open={confirm !== null}
         title={confirm?.restricted ? 'Restrict Pay on Delivery?' : 'Reinstate Pay on Delivery?'}
         confirmLabel={confirm?.restricted ? 'Restrict' : 'Reinstate'}
+        destructive={confirm?.restricted === true}
         onCancel={() => {
           setConfirm(null)
         }}

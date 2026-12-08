@@ -330,3 +330,169 @@ ${contact.map((c) => `<p style="margin:0 0 4px">${escapeHtml(c)}</p>`).join('')}
 
   return { subject, html, text }
 }
+
+// ---------------------------------------------------------------------------
+// Affiliate and wholesale application emails. They carry no order: content
+// comes from the event payload, which the database fills with only what each
+// recipient may see (applicants get their name, business name and the
+// reason or message an admin wrote for them, nothing internal).
+// ---------------------------------------------------------------------------
+export const APPLICATION_EVENTS = [
+  'affiliate_application_received', // business inbox
+  'affiliate_application_approved',
+  'affiliate_application_rejected',
+  'business_application_received', // business inbox
+  'business_application_approved',
+  'business_application_rejected',
+  'business_application_more_info_requested',
+] as const
+
+const PLATFORM_LABELS: Record<string, string> = {
+  youtube: 'YouTube',
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+  facebook: 'Facebook',
+  website: 'Website or blog',
+  whatsapp: 'WhatsApp',
+  email_list: 'Email list',
+  other: 'Other',
+}
+
+type Payload = Record<string, unknown>
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null)
+
+function channelText(platform: unknown, url: unknown, other: unknown): string {
+  const p = str(platform) ?? ''
+  const label =
+    p === 'other' ? `Other: ${str(other) ?? '(not described)'}` : (PLATFORM_LABELS[p] ?? p)
+  return str(url) ? `${label} (${String(url)})` : label
+}
+
+function applicationBody(
+  event: string,
+  d: Payload,
+  site: string,
+): { subject: string; paragraphs: string[]; internal: boolean } | null {
+  const hello = str(d.name) ? `Hello ${String(d.name)},` : 'Hello,'
+  const message = str(d.message)
+  const business = str(d.business_name) ?? 'your business'
+  switch (event) {
+    case 'affiliate_application_received': {
+      const extras = Array.isArray(d.additional_channels)
+        ? (d.additional_channels as Payload[]).map((c) => channelText(c.platform, c.url, c.other))
+        : []
+      return {
+        subject: `New affiliate application: ${str(d.name) ?? str(d.email) ?? 'applicant'}`,
+        internal: true,
+        paragraphs: [
+          `New affiliate application from ${str(d.name) ?? '(no name on account)'} · ${str(d.email) ?? 'no email'}.`,
+          `Main channel: ${channelText(d.primary_platform, d.primary_profile_url, d.primary_platform_other)}`,
+          `Audience: ${typeof d.audience_size === 'number' ? d.audience_size.toLocaleString('en-NG') : 'not given'}`,
+          `How they will promote: ${str(d.promotion_plan) ?? '(not given)'}`,
+          ...(extras.length ? [`Other channels: ${extras.join('; ')}`] : []),
+          ...(str(d.requested_code) ? [`Requested code: ${String(d.requested_code)}`] : []),
+          `Review it in Admin → Affiliates: ${site}/admin/affiliates`,
+        ],
+      }
+    }
+    case 'affiliate_application_approved':
+      return {
+        subject: 'Your affiliate application has been approved',
+        internal: false,
+        paragraphs: [
+          hello,
+          'Your application to join the Agoyin Sauce Special affiliate programme has been approved.',
+          `Your referral link is in your account: ${site}/account/affiliate`,
+        ],
+      }
+    case 'affiliate_application_rejected':
+      return {
+        subject: 'About your affiliate application',
+        internal: false,
+        paragraphs: [
+          hello,
+          'Thank you for applying to the affiliate programme. We could not approve your application this time.',
+          ...(message ? [`Reason: ${message}`] : []),
+          `You can update your details and apply again from your account: ${site}/account/affiliate`,
+        ],
+      }
+    case 'business_application_received':
+      return {
+        subject: `${d.resubmitted === true ? 'Updated' : 'New'} wholesale application: ${business}`,
+        internal: true,
+        paragraphs: [
+          `${d.resubmitted === true ? 'An updated' : 'A new'} wholesale business application is waiting for review.`,
+          `Business: ${business} (${str(d.business_type) ?? 'type not given'}, ${str(d.state) ?? 'state not given'})`,
+          `Applicant: ${str(d.name) ?? '(no name)'} · ${str(d.phone) ?? 'no phone'} · ${str(d.email) ?? 'no email'}`,
+          ...(str(d.expected_volume) ? [`Expected volume: ${String(d.expected_volume)}`] : []),
+          `Review it in Admin → Wholesale: ${site}/admin/wholesale`,
+        ],
+      }
+    case 'business_application_approved':
+      return {
+        subject: 'Your business account is approved',
+        internal: false,
+        paragraphs: [
+          hello,
+          `Your wholesale application for ${business} has been approved. You can now see wholesale prices and order from your business account.`,
+          `Your business account: ${site}/account/business`,
+        ],
+      }
+    case 'business_application_rejected':
+      return {
+        subject: 'About your wholesale application',
+        internal: false,
+        paragraphs: [
+          hello,
+          `Thank you for applying for a wholesale account for ${business}. We could not approve it this time.`,
+          ...(message ? [`Reason: ${message}`] : []),
+          `Your business account page: ${site}/account/business`,
+        ],
+      }
+    case 'business_application_more_info_requested':
+      return {
+        subject: 'We need a little more information for your wholesale application',
+        internal: false,
+        paragraphs: [
+          hello,
+          `Thank you for applying for a wholesale account for ${business}. Before we can decide, we need a little more information.`,
+          ...(message ? [`Our message: ${message}`] : []),
+          `Please update your application here: ${site}/account/business`,
+        ],
+      }
+    default:
+      return null
+  }
+}
+
+/** Renders an application email from its payload, or null for other events. */
+export function renderApplicationEmail(
+  event: string,
+  payload: Payload | null,
+  ctx: EmailContext,
+): RenderedEmail | null {
+  const content = applicationBody(event, payload ?? {}, ctx.siteUrl.replace(/\/$/, ''))
+  if (!content) return null
+  const contact = content.internal ? [] : contactLines(ctx)
+  const text = [
+    ...content.paragraphs,
+    ...(content.internal ? [] : ['', 'Questions? Reply to this email or contact us:', ...contact]),
+    '',
+    ctx.businessName,
+    ctx.siteUrl,
+  ].join('\n')
+  const p = (s: string) => `<p style="margin:0 0 14px">${escapeHtml(s)}</p>`
+  const html = `<!doctype html><html><body style="margin:0;background:#faf6f0;font-family:Arial,Helvetica,sans-serif;color:#221d18">
+<div style="max-width:560px;margin:0 auto;padding:24px">
+<p style="font-size:20px;font-weight:700;margin:0 0 20px">${escapeHtml(ctx.businessName)}</p>
+${content.paragraphs.map(p).join('\n')}
+${
+  content.internal
+    ? ''
+    : `<p style="margin:24px 0 6px">Questions? Reply to this email or contact us:</p>
+${contact.map((c) => `<p style="margin:0 0 4px">${escapeHtml(c)}</p>`).join('')}`
+}
+<p style="margin:24px 0 0;font-size:13px;color:#6b6157"><a href="${escapeHtml(ctx.siteUrl)}" style="color:#6b6157">${escapeHtml(ctx.siteUrl)}</a></p>
+</div></body></html>`
+  return { subject: content.subject, html, text }
+}

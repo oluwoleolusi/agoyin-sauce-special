@@ -305,3 +305,14 @@ describe('order status workflow', () => {
     expect(level.rows[0]?.on_hand).toBe(5)
   })
 })
+
+describe('staff functions', () => {
+  it('cannot be executed by anonymous visitors at all', async () => {
+    const { rows } = await db.query<{ proname: string }>(
+      `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and left(p.proname, 6) = 'admin_'
+          and has_function_privilege('anon', p.oid, 'execute')`,
+    )
+    expect(rows.map((r) => r.proname)).toEqual([])
+  })
+})

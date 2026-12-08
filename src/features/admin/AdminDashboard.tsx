@@ -2,12 +2,13 @@ import { Link } from 'react-router'
 import { useAsync, type AsyncState } from '../../hooks/useAsync'
 import { formatLagosDateTime } from '../../lib/dates'
 import { formatNaira } from '../../lib/money'
-import { callRpc, requireSupabase } from '../../lib/supabase'
+import { callRpc, requireSupabase, rowsOf } from '../../lib/supabase'
 import { useAuth } from '../auth/auth-context'
 import type { OrderStatus } from '../orders/status'
 import { AdminSection, AdminTitle, DataTable } from './admin-ui'
 import { STOCK_STATE_LABELS, loadStockStatus, needsRestock } from './stock-status'
 import { describeEvent, type AuditEvent } from './audit-format'
+import { FULFILMENT_LABELS } from './offline-sale-form'
 
 async function countOrders(statuses: OrderStatus[] | null, attention = false): Promise<number> {
   let q = requireSupabase().from('orders').select('id', { count: 'exact', head: true })
@@ -61,6 +62,82 @@ function OrderTiles() {
         <Tile label="To prepare" state={prepare} to="/admin/orders" hint="Paid or in production" />
         <Tile label="Ready or out for delivery" state={transit} to="/admin/orders" />
       </div>
+    </AdminSection>
+  )
+}
+
+interface OpenOfflineOrder {
+  id: string
+  reference: string
+  customer_name: string | null
+  fulfilment_status: string
+  payment_status: string
+  total_kobo: number
+  amount_paid_kobo: number
+  sold_at: string
+}
+
+/** Offline orders not yet completed, and offline money still owed (voided sales excluded). */
+function OfflineOrders() {
+  const open = useAsync(
+    () =>
+      rowsOf<OpenOfflineOrder>(
+        requireSupabase()
+          .from('offline_sales')
+          .select(
+            'id, reference, customer_name, fulfilment_status, payment_status, total_kobo, amount_paid_kobo, sold_at',
+          )
+          .eq('status', 'completed')
+          .or('fulfilment_status.neq.completed,payment_status.neq.paid')
+          .order('sold_at')
+          .limit(50),
+      ),
+    [],
+  )
+  if (open.status !== 'ready' || open.data.length === 0) return null
+  return (
+    <AdminSection
+      title="Outstanding offline orders"
+      description="Orders from WhatsApp, Instagram, walk-in and other channels that are not completed or not fully paid, oldest first."
+      action={
+        <Link
+          to="/admin/offline-sales"
+          className="text-sm font-semibold underline underline-offset-4"
+        >
+          All offline sales
+        </Link>
+      }
+    >
+      <DataTable
+        label="Outstanding offline orders"
+        rows={open.data}
+        rowKey={(o) => o.id}
+        columns={[
+          {
+            header: 'Order',
+            primary: true,
+            cell: (o) => (
+              <Link
+                to={`/admin/offline-sales/${o.id}`}
+                className="font-semibold underline underline-offset-4"
+              >
+                {o.reference}
+              </Link>
+            ),
+          },
+          { header: 'Customer', cell: (o) => o.customer_name ?? '—' },
+          { header: 'Sold', cell: (o) => formatLagosDateTime(o.sold_at) },
+          { header: 'Status', cell: (o) => FULFILMENT_LABELS[o.fulfilment_status] ?? '—' },
+          {
+            header: 'Balance due',
+            align: 'right',
+            cell: (o) =>
+              o.total_kobo > o.amount_paid_kobo
+                ? formatNaira(o.total_kobo - o.amount_paid_kobo)
+                : 'Paid',
+          },
+        ]}
+      />
     </AdminSection>
   )
 }
@@ -260,6 +337,7 @@ export function AdminDashboard() {
         Dashboard
       </AdminTitle>
       {auth.hasRole('order_operator') && <OrderTiles />}
+      {auth.hasRole('order_operator') && <OfflineOrders />}
       {(auth.hasRole('catalogue_manager') || auth.hasRole('order_operator')) && (
         <StockAlerts canManage={auth.hasRole('catalogue_manager')} />
       )}

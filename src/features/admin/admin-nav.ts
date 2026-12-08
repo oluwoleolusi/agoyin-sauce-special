@@ -3,8 +3,8 @@ import type { StaffRole } from '../auth/auth-context'
 export interface AdminNavItem {
   to: string
   label: string
-  /** Minimum role ('staff' = any staff role); super_admin implies every role. */
-  role: StaffRole | 'staff'
+  /** Role needed ('staff' = any staff role; a list = any of them); super_admin implies every role. */
+  role: StaffRole | StaffRole[] | 'staff'
   end?: boolean
 }
 
@@ -22,7 +22,12 @@ export const ADMIN_NAV: { label: string; items: AdminNavItem[] }[] = [
     items: [
       { to: '/admin/orders', label: 'Orders', role: 'order_operator' },
       { to: '/admin/wholesale', label: 'Wholesale', role: 'order_operator' },
-      { to: '/admin/offline-sales', label: 'Offline Sales', role: 'order_operator' },
+      // Finance may read sales and payments; only order operators change them.
+      {
+        to: '/admin/offline-sales',
+        label: 'Offline Sales',
+        role: ['order_operator', 'finance_operator'],
+      },
     ],
   },
   {
@@ -85,5 +90,6 @@ export function canOpen(
   roles: readonly StaffRole[],
   hasRole: (r: StaffRole) => boolean,
 ): boolean {
-  return item.role === 'staff' ? roles.length > 0 : hasRole(item.role)
+  if (item.role === 'staff') return roles.length > 0
+  return Array.isArray(item.role) ? item.role.some(hasRole) : hasRole(item.role)
 }

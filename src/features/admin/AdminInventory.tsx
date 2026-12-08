@@ -162,7 +162,7 @@ export function AdminInventory() {
     if (!level) return 'Choose the product and where the stock is.'
     if (!(amount > 0)) return 'Enter how many, as a whole number above 0.'
     if (after < 0) return `You can’t remove more than the ${String(level.on_hand)} on hand.`
-    if (note.trim().length < 3) return 'Add a short note explaining the change.'
+    if (!reason) return 'Choose a reason for the change.'
     return null
   }
 
@@ -174,7 +174,7 @@ export function AdminInventory() {
       p_location_id: level.location_id,
       p_quantity_delta: delta,
       p_reason: reason,
-      p_note: note,
+      p_note: note.trim() || null,
     })
     if (error) {
       setMessage({ ok: false, text: `Stock was not changed: ${error.message}` })
@@ -199,7 +199,7 @@ export function AdminInventory() {
   return (
     <div className="space-y-8">
       <AdminTitle
-        description="How much of each product you have, and where. Products appear here when “Track stock” is on."
+        description="How much of each stock-tracked product you have, and where. Products procured to order (Beans) or made to order (Kitchen Power) hold no finished stock, so they are not listed; change a product’s supply type in Products."
         action={
           <a href="#adjust" className={buttonClasses('primary', 'md')}>
             Record stock adjustment
@@ -405,7 +405,7 @@ export function AdminInventory() {
                 </Select>
               </AdminField>
               <div className="sm:col-span-2">
-                <AdminField label="Note (required)">
+                <AdminField label="Note (optional)">
                   <TextInput
                     value={note}
                     placeholder="e.g. Delivery from the kitchen, batch 12"
@@ -588,6 +588,7 @@ export function AdminInventory() {
             </p>
             <p>
               On hand: {level.on_hand} → <strong>{after}</strong>. Reason: {REASON_LABELS[reason]}.
+              {note.trim() && ` Note: “${note.trim()}”.`}
             </p>
           </>
         )}

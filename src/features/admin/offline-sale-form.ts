@@ -28,11 +28,29 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
   unpaid: 'Not paid yet',
 }
 
+/** Fulfilment stages of an offline order, in order (they only move forward). */
+export const FULFILMENT_LABELS: Record<string, string> = {
+  recorded: 'Recorded, awaiting processing',
+  preparing: 'Preparing',
+  ready_for_dispatch: 'Ready for dispatch',
+  dispatched: 'Dispatched',
+  delivered: 'Delivered',
+  completed: 'Completed',
+}
+
 export interface SaleLineInput {
   productId: string
   quantity: string
   /** Naira, as typed. */
   unitPrice: string
+  /** Chosen option values by option code, e.g. { bean_type: 'drum' }. */
+  options?: Record<string, string>
+}
+
+/** A product option the staff member must choose (e.g. the Beans variety). */
+export interface RequiredOption {
+  code: string
+  label: string
 }
 
 export interface SaleFormInput {
@@ -49,6 +67,8 @@ export interface SaleFormInput {
   customerPhone: string
   customerEmail: string
   note: string
+  /** Defaults to 'recorded'. */
+  fulfilmentStatus?: string
   lines: SaleLineInput[]
 }
 
@@ -62,7 +82,13 @@ export interface SalePayload {
   amount_paid_kobo?: number
   customer: { name: string; phone: string; email: string }
   note: string
-  items: { product_id: string; quantity: number; unit_price_kobo: number }[]
+  fulfilment_status: string
+  items: {
+    product_id: string
+    quantity: number
+    unit_price_kobo: number
+    options?: Record<string, string>
+  }[]
 }
 
 /** Lagos is UTC+1 all year (no daylight saving). */
@@ -89,21 +115,34 @@ export function buildSalePayload(
   f: SaleFormInput,
   key: string,
   now = new Date(),
+  requiredOptions: (productId: string) => RequiredOption[] = () => [],
 ): { ok: true; payload: SalePayload; totalKobo: number } | { ok: false; error: string } {
   const lines = f.lines.filter((l) => l.productId)
   if (lines.length === 0) return { ok: false, error: 'Add at least one product.' }
-  if (new Set(lines.map((l) => l.productId)).size !== lines.length) {
+  const lineKey = (l: SaleLineInput) =>
+    `${l.productId}|${JSON.stringify(Object.entries(l.options ?? {}).sort())}`
+  if (new Set(lines.map(lineKey)).size !== lines.length) {
     return { ok: false, error: 'A product is listed twice. Combine the quantities on one line.' }
   }
   const items: SalePayload['items'] = []
   for (const l of lines) {
+    const missing = requiredOptions(l.productId).find((o) => !l.options?.[o.code])
+    if (missing) {
+      return { ok: false, error: `Choose the ${missing.label.toLowerCase()} for each line.` }
+    }
     const quantity = /^\d+$/.test(l.quantity.trim()) ? Number(l.quantity.trim()) : NaN
     if (!(quantity >= 1 && quantity <= 100000)) {
       return { ok: false, error: 'Enter each quantity as a whole number above 0.' }
     }
     const price = parseNairaToKobo(l.unitPrice)
     if (price === null) return { ok: false, error: 'Enter the price each product was sold at.' }
-    items.push({ product_id: l.productId, quantity, unit_price_kobo: price })
+    const options = Object.fromEntries(Object.entries(l.options ?? {}).filter(([, v]) => v))
+    items.push({
+      product_id: l.productId,
+      quantity,
+      unit_price_kobo: price,
+      ...(Object.keys(options).length > 0 && { options }),
+    })
   }
   const totalKobo = items.reduce((t, i) => t + i.quantity * i.unit_price_kobo, 0)
   if (!f.locationId) return { ok: false, error: 'Choose where the stock came from.' }
@@ -126,6 +165,7 @@ export function buildSalePayload(
     }
     amountPaid = paid
   }
+  if (!f.customerName.trim()) return { ok: false, error: 'Enter the customer’s name.' }
   const email = f.customerEmail.trim()
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return { ok: false, error: 'Check the customer’s email address, or leave it empty.' }
@@ -143,6 +183,7 @@ export function buildSalePayload(
       ...(amountPaid !== undefined && { amount_paid_kobo: amountPaid }),
       customer: { name: f.customerName.trim(), phone: f.customerPhone.trim(), email },
       note: f.note.trim(),
+      fulfilment_status: f.fulfilmentStatus ?? 'recorded',
       items,
     },
   }

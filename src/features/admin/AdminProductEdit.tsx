@@ -10,6 +10,7 @@ import { formatNaira, parseNairaToKobo } from '../../lib/money'
 import { requireSupabase, rowsOf } from '../../lib/supabase'
 import { imageUrl, PRODUCT_IMAGE_BUCKET } from '../catalogue/catalogue-api'
 import type {
+  AvailabilityModel,
   CategoryRow,
   ProductKind,
   ProductOptionRow,
@@ -18,6 +19,7 @@ import type {
 import { ProductStatus } from './AdminProducts'
 import { Select, TextArea, TextInput, Toggle } from './admin-ui'
 import {
+  AVAILABILITY_LABELS,
   KIND_LABELS,
   emptyForm,
   formFromRow,
@@ -869,15 +871,26 @@ function Editor({ loaded, onReload }: { loaded: Loaded; onReload: () => void }) 
               </p>
             ) : (
               <>
-                <ToggleRow
-                  label="Track stock"
-                  hint="On: it can only be ordered while stock is available."
-                  checked={f.track_inventory}
-                  onChange={(v) => {
-                    set({ track_inventory: v })
-                  }}
-                />
-                {f.track_inventory && !isNew && product.track_inventory && (
+                <Field
+                  id="p-availability"
+                  label="How it is supplied"
+                  hint={AVAILABILITY_LABELS[f.availability_model].hint}
+                >
+                  <Select
+                    id="p-availability"
+                    value={f.availability_model}
+                    onChange={(e) => {
+                      set({ availability_model: e.target.value as AvailabilityModel })
+                    }}
+                  >
+                    {(Object.keys(AVAILABILITY_LABELS) as AvailabilityModel[]).map((m) => (
+                      <option key={m} value={m}>
+                        {AVAILABILITY_LABELS[m].label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                {f.availability_model === 'stock_tracked' && !isNew && product.track_inventory && (
                   <p className="text-sm">
                     <strong>{totalAvailable}</strong> available to sell.{' '}
                     <Link
@@ -888,11 +901,12 @@ function Editor({ loaded, onReload }: { loaded: Loaded; onReload: () => void }) 
                     </Link>
                   </p>
                 )}
-                {f.track_inventory && (isNew || !product.track_inventory) && (
-                  <p className="text-sm text-warning">
-                    After saving, add stock on the Inventory page; until then it can’t be ordered.
-                  </p>
-                )}
+                {f.availability_model === 'stock_tracked' &&
+                  (isNew || !product.track_inventory) && (
+                    <p className="text-sm text-warning">
+                      After saving, add stock on the Inventory page; until then it can’t be ordered.
+                    </p>
+                  )}
                 <Field
                   id="p-weight"
                   label={litre ? 'Shipping weight per litre (kg)' : 'Shipping weight (kg)'}
@@ -1065,6 +1079,7 @@ function Editor({ loaded, onReload }: { loaded: Loaded; onReload: () => void }) 
         open={blocker.state === 'blocked'}
         title="Leave without saving?"
         confirmLabel="Leave and discard"
+        destructive
         onCancel={() => {
           blocker.reset?.()
         }}
@@ -1078,6 +1093,7 @@ function Editor({ loaded, onReload }: { loaded: Loaded; onReload: () => void }) 
         open={confirmDelete}
         title={`Delete “${product?.name ?? ''}”?`}
         confirmLabel="Delete permanently"
+        destructive
         onCancel={() => {
           setConfirmDelete(false)
         }}

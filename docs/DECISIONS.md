@@ -473,6 +473,16 @@ The owner confirmed the following directly. They **supersede the master plan whe
 - Each record still stores whether the box was pre-ticked, so history stays accurate.
 - Double opt-in is not built: it needs customer email delivery (launch domain). See M2.
 
+### D66. Availability models, offline orders and application emails
+
+- **Availability model** is a product attribute, not a product kind: `track_inventory` is derived from it, so checkout, offline sales, bundles and stock status needed no change. Beans are procured to order (owner clarification, 2026-12-13); Kitchen Power made to order.
+- **Varieties stay on lines, not as products:** the customer-facing Beans product keeps its `bean_type` option; every order and offline sale line stores the chosen variety. Separate variety stock later is a ledger key change, not a catalogue redesign.
+- **Offline orders extend `offline_sales` rather than `orders`.** `orders` is built around online checkout (required email, phone and address, guest token, Paystack/POD payment enums, reservations, commission and affiliate-level triggers, customer emails). Staff orders already had their own record with stock, payments, returns, voids and audit, so fulfilment status and payments were added there, with the same stage names as the order lifecycle. This keeps online checkout untouched and keeps offline sales out of affiliate commission and qualifying sales. The Orders page still lists only website orders; offline orders are on Offline Sales and the Dashboard.
+- **Payments vs fulfilment:** independent fields; money received is recorded, never assumed; no credit, deposit or due-date rules (W3 open).
+- **Emails** reuse `notification_events` and the Resend sender; they are queued by database triggers so they exist only if the change commits. The deployed sender cannot render them, so they wait in the queue until the updated `send-notifications` is deployed.
+- **Enter key:** handled once in `ConfirmDialog`; destructive dialogs opt out with `destructive`.
+- **Permissions:** where intent was unclear, the stricter rule was kept (see OWNER_DECISIONS_REQUIRED P1–P3).
+
 ### D65. Wholesale (Phase 3)
 
 - **Pricing:** wholesale keeps the retail unit price on each line and records the tier discount (`discount_kobo`, `price_source = 'wholesale'`); `price_line` stays the only pricing point. A tier discount must stay below the retail price.

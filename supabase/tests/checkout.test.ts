@@ -715,11 +715,30 @@ describe('stock handling', () => {
   const oilOrder = (quantity: number) =>
     checkoutPayload({ items: [{ product_id: PRODUCT.oil, quantity }] })
 
-  it('tracks the 800g sauce, beans and oil; bundles and made-to-order sauce hold no stock', async () => {
-    const { rows } = await db.query<{ sku: string }>(
+  it('tracks the 800g sauce and oil; beans are procured to order; bundles and Kitchen Power hold no stock', async () => {
+    const { rows } = await db.query<{ sku: string; availability_model: string | null }>(
+      'select sku, availability_model from public.products order by sku',
+    )
+    expect(Object.fromEntries(rows.map((r) => [r.sku, r.availability_model]))).toMatchObject({
+      'SAUCE-800G': 'stock_tracked',
+      'OIL-1L': 'stock_tracked',
+      'BEANS-3KG': 'procure_to_order',
+      'SAUCE-LITRE': 'made_to_order',
+    })
+    const tracked = await db.query<{ sku: string }>(
       'select sku from public.products where track_inventory order by sku',
     )
-    expect(rows.map((r) => r.sku)).toEqual(['BEANS-3KG', 'OIL-1L', 'SAUCE-800G'])
+    expect(tracked.rows.map((r) => r.sku)).toEqual(['OIL-1L', 'SAUCE-800G'])
+    // track_inventory always follows the model.
+    await db.query(
+      `update public.products set availability_model = 'stock_tracked' where id = $1`,
+      [PRODUCT.beans],
+    )
+    const beans = await db.query<{ track_inventory: boolean }>(
+      'select track_inventory from public.products where id = $1',
+      [PRODUCT.beans],
+    )
+    expect(beans.rows[0]?.track_inventory).toBe(true)
     await expect(
       db.query('update public.products set track_inventory = true where id = $1', [
         PRODUCT.tasteOfHome,
@@ -779,26 +798,47 @@ describe('stock handling', () => {
   })
 
   it('counts a product and the bundles containing it together in one cart', async () => {
-    await setLagosStock(db, PRODUCT.beans, 3)
+    await setLagosStock(db, PRODUCT.sauce800g, 5)
     const q = await quote(
       checkoutPayload({
         items: [
-          { product_id: PRODUCT.beans, quantity: 2, options: { bean_type: 'drum' } },
+          { product_id: PRODUCT.sauce800g, quantity: 2 },
+          { product_id: PRODUCT.threeJarBundle, quantity: 1 },
           { product_id: PRODUCT.survivalBundle, quantity: 1, options: { bean_type: 'oloyin' } },
-          { product_id: PRODUCT.completeBundle, quantity: 1, options: { bean_type: 'drum' } },
         ],
       }),
     )
     expect(q.errors).toEqual([
       expect.objectContaining({
         code: 'insufficient_stock',
-        product_id: PRODUCT.beans,
-        available: 3,
+        product_id: PRODUCT.sauce800g,
+        available: 5,
       }),
     ])
   })
 
-  it('shows bundles as out of stock when a component runs out', async () => {
+  it('sells procure-to-order beans (and bundles with them) with no finished-stock balance', async () => {
+    await setLagosStock(db, PRODUCT.beans, 0)
+    const q = await quote(
+      checkoutPayload({
+        items: [
+          { product_id: PRODUCT.beans, quantity: 3, options: { bean_type: 'drum' } },
+          { product_id: PRODUCT.beans, quantity: 1, options: { bean_type: 'oloyin' } },
+          { product_id: PRODUCT.survivalBundle, quantity: 1, options: { bean_type: 'oloyin' } },
+        ],
+      }),
+    )
+    expect(q.errors).toEqual([])
+    // The variety stays on each line.
+    expect(q.lines.map((l) => l.options.map((o) => o.value).join())).toEqual([
+      'drum',
+      'oloyin',
+      'oloyin',
+    ])
+  })
+
+  it('shows bundles as out of stock when a stock-tracked component runs out', async () => {
+    await setLagosStock(db, PRODUCT.oil, 0)
     await setLagosStock(db, PRODUCT.beans, 0)
     const { rows } = await as(db, anon, (tx) =>
       tx.query<{ product_id: string; in_stock: boolean }>(
@@ -806,11 +846,12 @@ describe('stock handling', () => {
       ),
     )
     const inStock = new Map(rows.map((r) => [r.product_id, r.in_stock]))
-    expect(inStock.get(PRODUCT.beans)).toBe(false)
-    expect(inStock.get(PRODUCT.survivalBundle)).toBe(false)
+    expect(inStock.get(PRODUCT.oil)).toBe(false)
     expect(inStock.get(PRODUCT.completeBundle)).toBe(false)
-    expect(inStock.get(PRODUCT.tasteOfHome)).toBe(true)
+    expect(inStock.get(PRODUCT.tasteOfHome)).toBe(false)
+    expect(inStock.get(PRODUCT.survivalBundle)).toBe(true) // sauce + procure-to-order beans
     expect(inStock.get(PRODUCT.threeJarBundle)).toBe(true)
+    expect(inStock.has(PRODUCT.beans)).toBe(false) // procured to order: not stock-limited
     expect(inStock.has(PRODUCT.sauceLitre)).toBe(false) // made to order: not stock-limited
   })
 
@@ -854,7 +895,7 @@ describe('stock handling', () => {
     }>('select quantity, expires_at, status from public.stock_reservations where order_id = $1', [
       order.order_id,
     ])
-    expect(reservations.rows).toHaveLength(3)
+    expect(reservations.rows).toHaveLength(2) // sauce and oil; beans are procured to order
     expect(reservations.rows.every((r) => r.expires_at === null && r.status === 'active')).toBe(
       true,
     )
@@ -873,14 +914,14 @@ describe('stock handling', () => {
         'Packed and sent',
       ])
     }
-    expect(await moved()).toBe(3)
+    expect(await moved()).toBe(2)
     const loc = await lagosId()
     const left = await db.query<{ sauce: number; beans: number; oil: number }>(
       `select public.available_stock($1, $4) as sauce, public.available_stock($2, $4) as beans,
               public.available_stock($3, $4) as oil`,
       [PRODUCT.sauce800g, PRODUCT.beans, PRODUCT.oil, loc],
     )
-    expect(left.rows[0]).toEqual({ sauce: 98, beans: 98, oil: 98 })
+    expect(left.rows[0]).toEqual({ sauce: 98, beans: 0, oil: 98 }) // beans: no stock held or moved
   })
 
   it('frees stock when an unpaid reservation expires', async () => {
@@ -904,9 +945,33 @@ describe('stock handling', () => {
     const loc = await lagosId()
     const manager = await createUser(db, { roles: ['catalogue_manager'] })
     const customer = await createUser(db)
+    // The reason is required; the note is optional and kept in the audit record.
     await expect(
-      rpc(db, user(manager), 'admin_adjust_stock', [PRODUCT.oil, loc, -1, 'damage', '']),
+      rpc(db, user(manager), 'admin_adjust_stock', [PRODUCT.oil, loc, -1, null, 'Dropped']),
     ).rejects.toThrow(/reason/)
+    await rpc(db, user(manager), 'admin_adjust_stock', [PRODUCT.oil, loc, -1, 'damage', ''])
+    await rpc(db, user(manager), 'admin_adjust_stock', [
+      PRODUCT.oil,
+      loc,
+      -1,
+      'damage',
+      'Lid cracked',
+    ])
+    const audit = await db.query<{
+      after_data: { reason: string; note: string | null }
+      reason: string | null
+    }>(
+      `select after_data, reason from public.admin_audit_log where action = 'stock_adjustment' order by id`,
+    )
+    expect(audit.rows.map((r) => [r.after_data.reason, r.after_data.note, r.reason])).toEqual([
+      ['damage', null, null],
+      ['damage', 'Lid cracked', 'Lid cracked'],
+    ])
+    await expect(
+      as(db, anon, (tx) =>
+        tx.query(`select public.admin_adjust_stock($1, $2, 1, 'restock', 'x')`, [PRODUCT.oil, loc]),
+      ),
+    ).rejects.toThrow(/permission denied/)
     await expect(
       rpc(db, user(customer), 'admin_adjust_stock', [PRODUCT.oil, loc, 10, 'restock', 'Delivery']),
     ).rejects.toThrow(/Not authorised/)

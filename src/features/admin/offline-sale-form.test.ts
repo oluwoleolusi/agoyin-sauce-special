@@ -63,6 +63,36 @@ describe('offline sale form', () => {
     expect(err({ soldDate: '' })).toMatch(/date and time/)
     expect(err({ paymentStatus: 'part_paid', amountPaid: '50000' })).toMatch(/part payment/)
     expect(err({ customerEmail: 'not-an-email' })).toMatch(/email/)
+    expect(err({ customerName: '  ' })).toMatch(/customer’s name/)
+  })
+
+  it('requires the Beans variety and keeps varieties as separate lines', () => {
+    const beans = (productId: string) =>
+      productId === 'beans' ? [{ code: 'bean_type', label: 'Bean type' }] : []
+    const build = (lines: SaleFormInput['lines']) =>
+      buildSalePayload(form({ lines }), 'k', NOW, beans)
+    const missing = build([{ productId: 'beans', quantity: '1', unitPrice: '9000' }])
+    expect(missing.ok ? null : missing.error).toMatch(/bean type/)
+    const both = build([
+      { productId: 'beans', quantity: '2', unitPrice: '9000', options: { bean_type: 'oloyin' } },
+      { productId: 'beans', quantity: '1', unitPrice: '9000', options: { bean_type: 'drum' } },
+    ])
+    expect(both.ok && both.payload.items.map((i) => i.options)).toEqual([
+      { bean_type: 'oloyin' },
+      { bean_type: 'drum' },
+    ])
+    const twice = build([
+      { productId: 'beans', quantity: '2', unitPrice: '9000', options: { bean_type: 'drum' } },
+      { productId: 'beans', quantity: '1', unitPrice: '9000', options: { bean_type: 'drum' } },
+    ])
+    expect(twice.ok ? null : twice.error).toMatch(/listed twice/)
+  })
+
+  it('records the order status, defaulting to awaiting processing', () => {
+    const r = buildSalePayload(form(), 'k', NOW)
+    expect(r.ok && r.payload.fulfilment_status).toBe('recorded')
+    const walkIn = buildSalePayload(form({ fulfilmentStatus: 'completed' }), 'k', NOW)
+    expect(walkIn.ok && walkIn.payload.fulfilment_status).toBe('completed')
   })
 
   it('sends part payments in kobo', () => {

@@ -1,5 +1,5 @@
 import { parseNairaToKobo } from '../../lib/money'
-import type { ProductKind, ProductRow } from '../catalogue/types'
+import type { AvailabilityModel, ProductKind, ProductRow } from '../catalogue/types'
 
 /** Product fields as the editor holds them: text in, parsed on save. */
 export interface ProductForm {
@@ -21,7 +21,7 @@ export interface ProductForm {
   lead_max: string
   is_active: boolean
   is_available: boolean
-  track_inventory: boolean
+  availability_model: AvailabilityModel
   pod_allowed: boolean
   price_confirmed: boolean
   bundle_contents_confirmed: boolean
@@ -32,6 +32,21 @@ export interface ProductForm {
 export interface AdminProductRow extends ProductRow {
   price_confirmed: boolean
   updated_at: string
+}
+
+export const AVAILABILITY_LABELS: Record<AvailabilityModel, { label: string; hint: string }> = {
+  stock_tracked: {
+    label: 'Stock tracked',
+    hint: 'Finished stock is counted; it can only be ordered while stock is available.',
+  },
+  procure_to_order: {
+    label: 'Procured to order',
+    hint: 'Sourced after an order is placed (e.g. Beans): orderable with no stock balance.',
+  },
+  made_to_order: {
+    label: 'Made to order',
+    hint: 'Produced after an order is placed (e.g. Kitchen Power): no finished stock.',
+  },
 }
 
 export const KIND_LABELS: Record<ProductKind, string> = {
@@ -65,7 +80,8 @@ export function formFromRow(p: AdminProductRow): ProductForm {
       p.production_lead_time_max_days === null ? '' : String(p.production_lead_time_max_days),
     is_active: p.is_active,
     is_available: p.is_available,
-    track_inventory: p.track_inventory,
+    availability_model:
+      p.availability_model ?? (p.track_inventory ? 'stock_tracked' : 'made_to_order'),
     pod_allowed: p.pod_allowed,
     price_confirmed: p.price_confirmed,
     bundle_contents_confirmed: p.bundle_contents_confirmed,
@@ -98,8 +114,8 @@ export function emptyForm(kind: ProductKind): ProductForm {
     lead_max: '',
     is_active: false,
     is_available: false,
-    // Matches the existing single products; bundles never hold stock.
-    track_inventory: kind === 'standard',
+    // Bundles ignore this: they follow their components.
+    availability_model: kind === 'custom_litre' ? 'made_to_order' : 'stock_tracked',
     pod_allowed: true,
     price_confirmed: true,
     bundle_contents_confirmed: false,
@@ -200,7 +216,8 @@ export function toProductRow(
     production_lead_time_max_days: leadMax,
     is_active: f.is_active,
     is_available: f.is_available,
-    track_inventory: f.kind === 'bundle' ? false : f.track_inventory,
+    availability_model: f.kind === 'bundle' ? null : f.availability_model,
+    track_inventory: f.kind !== 'bundle' && f.availability_model === 'stock_tracked',
     pod_allowed: f.pod_allowed,
     price_confirmed: f.price_confirmed,
     bundle_contents_confirmed: f.kind === 'bundle' ? f.bundle_contents_confirmed : false,

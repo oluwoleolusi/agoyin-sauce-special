@@ -384,6 +384,8 @@ function ApplicationCard({
         open={confirm !== null}
         title={confirm?.title ?? ''}
         confirmLabel={confirm?.label}
+        // Rejecting and suspending are never confirmed by Enter.
+        destructive={['Reject application', 'Suspend'].includes(confirm?.label ?? '')}
         onCancel={() => {
           setConfirm(null)
         }}
@@ -586,6 +588,7 @@ function QuoteCard({
         open={closing}
         title={`Close ${q.quote_number}?`}
         confirmLabel="Close quotation"
+        destructive
         onCancel={() => {
           setClosing(false)
         }}
@@ -680,7 +683,14 @@ function QuoteEditor({
   }
 
   return (
-    <div className="space-y-3 rounded-xl bg-cream p-4">
+    <form
+      className="space-y-3 rounded-xl bg-cream p-4"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        save()
+      }}
+    >
       <p className="font-semibold">
         Price each line. These exact prices are kept for the order; delivery is added at checkout.
         Outside the Lagos delivery area, orders above 8 kg cannot be checked out online (they need a
@@ -790,14 +800,14 @@ function QuoteEditor({
         </p>
       )}
       <div className="flex gap-2">
-        <Button size="sm" onClick={save}>
+        <Button size="sm" type="submit">
           Send quotation
         </Button>
         <Button size="sm" variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
       </div>
-    </div>
+    </form>
   )
 }
 
@@ -902,7 +912,15 @@ function CategoryEditor({
   }
 
   return (
-    <section className="space-y-3 rounded-2xl bg-surface p-5 text-sm ring-1 ring-ink/10">
+    <form
+      className="space-y-3 rounded-2xl bg-surface p-5 text-sm ring-1 ring-ink/10"
+      noValidate
+      onSubmit={(e) => {
+        // Enter in a field reviews the change; saving still needs the confirmation.
+        e.preventDefault()
+        if (canEdit) review()
+      }}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-base font-bold">{c.products?.name ?? c.name}</h2>
         <StatusBadge tone={c.is_enabled ? 'success' : 'neutral'}>
@@ -1036,7 +1054,7 @@ function CategoryEditor({
               />
             </AdminField>
           </div>
-          <Button size="sm" onClick={review}>
+          <Button size="sm" type="submit">
             Save pricing
           </Button>
           {error && (
@@ -1073,6 +1091,6 @@ function CategoryEditor({
         </p>
         <p>Reason: “{reason.trim()}”</p>
       </ConfirmDialog>
-    </section>
+    </form>
   )
 }

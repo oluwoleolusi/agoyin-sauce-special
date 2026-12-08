@@ -37,6 +37,7 @@ interface Line {
   product_id: string
   quantity: number
   unit_price_kobo: number
+  options?: Record<string, string>
 }
 
 function sale(items: Line[], overrides: Record<string, unknown> = {}) {
@@ -47,16 +48,18 @@ function sale(items: Line[], overrides: Record<string, unknown> = {}) {
     channel: 'whatsapp',
     payment_method: 'bank_transfer',
     payment_status: 'paid',
+    customer: { name: 'TEST Customer' },
     items,
     ...overrides,
   }
 }
 
-const line = (product_id: string, quantity: number, unit_price_kobo = 1_000_000): Line => ({
-  product_id,
-  quantity,
-  unit_price_kobo,
-})
+const line = (
+  product_id: string,
+  quantity: number,
+  unit_price_kobo = 1_000_000,
+  options?: Record<string, string>,
+): Line => ({ product_id, quantity, unit_price_kobo, ...(options ? { options } : {}) })
 
 async function record(p: Record<string, unknown>, actor = operator) {
   return rpc<{ id: string; reference: string; duplicate: boolean }>(
@@ -212,7 +215,7 @@ describe('recording offline sales', () => {
       /price/,
     )
     await expect(record(sale([line(PRODUCT.oil, 1), line(PRODUCT.oil, 2)]))).rejects.toThrow(
-      /only once/,
+      /appears twice/,
     )
     await expect(record(sale([line(PRODUCT.oil, 1)], { channel: 'fax' }))).rejects.toThrow(
       /how the sale was made/,
@@ -282,16 +285,18 @@ describe('returns, voids and corrections', () => {
   })
 
   it('voids a sale: kept on record, stock restored exactly, no second void', async () => {
-    const s = await record(sale([line(PRODUCT.completeBundle, 1), line(PRODUCT.oil, 2)]))
-    const before = {
-      sauce: await available(PRODUCT.sauce800g),
-      beans: await available(PRODUCT.beans),
-    }
-    expect(before.sauce).toBeLessThan(TEST_OPENING_STOCK)
+    const s = await record(
+      sale([
+        line(PRODUCT.completeBundle, 1, 1_000_000, { bean_type: 'drum' }),
+        line(PRODUCT.oil, 2),
+      ]),
+    )
+    expect(await available(PRODUCT.sauce800g)).toBeLessThan(TEST_OPENING_STOCK)
     await rpc(db, user(operator), 'admin_void_offline_sale', [s.id, 'Entered twice by mistake'])
-    for (const p of [PRODUCT.sauce800g, PRODUCT.beans, PRODUCT.oil]) {
+    for (const p of [PRODUCT.sauce800g, PRODUCT.oil]) {
       expect(await available(p)).toBe(TEST_OPENING_STOCK)
     }
+    expect(await available(PRODUCT.beans)).toBe(0) // procured to order: never moved
     const row = await saleRow(s.id)
     expect(row.status).toBe('voided')
     expect(row.void_reason).toBe('Entered twice by mistake')
@@ -300,7 +305,7 @@ describe('returns, voids and corrections', () => {
       'select count(*)::int as n from public.inventory_movements where offline_sale_id = $1',
       [s.id],
     )
-    expect(rows[0]?.n).toBe(6)
+    expect(rows[0]?.n).toBe(4) // sauce and oil, each sold then reversed
     await expect(
       rpc(db, user(operator), 'admin_void_offline_sale', [s.id, 'Again']),
     ).rejects.toThrow(/already voided/)
@@ -451,6 +456,178 @@ async function status(productId: string, locationId = lagos): Promise<StockStatu
 
 const setThreshold = (productId: string, low: number | null, to: number | null, loc = lagos) =>
   rpc(db, user(catalogue), 'admin_set_stock_threshold', [productId, loc, low, to])
+
+describe('availability models, varieties and customer details', () => {
+  it('requires the customer name; phone and email stay optional', async () => {
+    await expect(
+      record(sale([line(PRODUCT.oil, 1)], { customer: { name: '  ' } })),
+    ).rejects.toThrow(/customer's name/)
+    await expect(record(sale([line(PRODUCT.oil, 1)], { customer: undefined }))).rejects.toThrow(
+      /customer's name/,
+    )
+    const s = await record(sale([line(PRODUCT.oil, 1)], { customer: { name: 'Ada' } }))
+    const row = await saleRow(s.id)
+    expect(row).toMatchObject({ customer_name: 'Ada', customer_phone: null, customer_email: null })
+    await expect(
+      rpc(db, user(operator), 'admin_correct_offline_sale', [s.id, { customer_name: '' }, 'Typo']),
+    ).rejects.toThrow(/customer's name/)
+  })
+
+  it('requires a Beans variety and keeps Honey and Drum Beans as separate lines', async () => {
+    await expect(record(sale([line(PRODUCT.beans, 2)]))).rejects.toThrow(/Choose the bean type/)
+    await expect(
+      record(sale([line(PRODUCT.beans, 2, 900_000, { bean_type: 'kidney' })])),
+    ).rejects.toThrow(/not available/)
+    await expect(
+      record(sale([line(PRODUCT.survivalBundle, 1)])), // bundles containing beans too
+    ).rejects.toThrow(/Choose the bean type/)
+    const s = await record(
+      sale([
+        line(PRODUCT.beans, 2, 900_000, { bean_type: 'oloyin' }),
+        line(PRODUCT.beans, 1, 900_000, { bean_type: 'drum' }),
+      ]),
+    )
+    const { rows } = await db.query<{
+      option_key: string
+      quantity: number
+      selected_options: unknown
+    }>(
+      'select option_key, quantity, selected_options from public.offline_sale_items where sale_id = $1 order by option_key',
+      [s.id],
+    )
+    expect(rows.map((r) => [r.option_key, r.quantity])).toEqual([
+      ['bean_type=drum', 1],
+      ['bean_type=oloyin', 2],
+    ])
+    expect(rows[1]?.selected_options).toEqual([
+      {
+        code: 'bean_type',
+        label: 'Bean type',
+        value: 'oloyin',
+        value_label: 'Oloyin (Honey) Beans',
+      },
+    ])
+    const audit = await db.query<{ after_data: { items: { options: unknown[] }[] } }>(
+      `select after_data from public.admin_audit_log where action = 'offline_sale_recorded' and entity_id = $1`,
+      [s.id],
+    )
+    expect(audit.rows[0]?.after_data.items.every((i) => i.options.length === 1)).toBe(true)
+    await expect(
+      record(
+        sale([
+          line(PRODUCT.beans, 1, 900_000, { bean_type: 'drum' }),
+          line(PRODUCT.beans, 1, 900_000, { bean_type: 'drum' }),
+        ]),
+      ),
+    ).rejects.toThrow(/appears twice/)
+  })
+
+  it('sells procure-to-order beans at zero stock but refuses stock-tracked products at zero', async () => {
+    expect(await available(PRODUCT.beans)).toBe(0)
+    const s = await record(sale([line(PRODUCT.beans, 5, 900_000, { bean_type: 'drum' })]))
+    expect(await available(PRODUCT.beans)).toBe(0)
+    const moves = await db.query<{ n: number }>(
+      'select count(*)::int as n from public.inventory_movements where offline_sale_id = $1',
+      [s.id],
+    )
+    expect(moves.rows[0]?.n).toBe(0)
+
+    await setLagosStock(db, PRODUCT.oil, 0)
+    await expect(record(sale([line(PRODUCT.oil, 1)]))).rejects.toThrow(/Not enough stock/)
+    const none = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.offline_sales s
+         join public.offline_sale_items i on i.sale_id = s.id where i.product_id = $1`,
+      [PRODUCT.oil],
+    )
+    expect(none.rows[0]?.n).toBe(0) // nothing half-recorded
+  })
+})
+
+describe('offline order fulfilment and payments', () => {
+  it('moves an order forward through fulfilment independently of payment', async () => {
+    const s = await record(
+      sale([line(PRODUCT.sauceLitre, 4, 1_565_000)], {
+        payment_status: 'unpaid',
+        fulfilment_status: 'recorded',
+        channel: 'instagram',
+      }),
+    )
+    expect((await saleRow(s.id)).fulfilment_status).toBe('recorded')
+    const move = (to: string) =>
+      rpc(db, user(operator), 'admin_set_offline_fulfilment', [s.id, to, null])
+    await move('preparing')
+    await move('ready_for_dispatch')
+    await expect(move('preparing')).rejects.toThrow(/only move forward/)
+    await expect(move('shipped')).rejects.toThrow(/Unknown order status/)
+    await move('delivered') // dispatched may be skipped
+    const row = await saleRow(s.id)
+    expect(row).toMatchObject({ fulfilment_status: 'delivered', payment_status: 'unpaid' })
+    const { rows } = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.admin_audit_log
+        where action = 'offline_fulfilment_changed' and entity_id = $1`,
+      [s.id],
+    )
+    expect(rows[0]?.n).toBe(3)
+  })
+
+  it('records walk-in sales as completed at once; older sales count as completed', async () => {
+    const s = await record(
+      sale([line(PRODUCT.oil, 1)], { channel: 'walk_in', fulfilment_status: 'completed' }),
+    )
+    expect((await saleRow(s.id)).fulfilment_status).toBe('completed')
+    await expect(
+      rpc(db, user(operator), 'admin_set_offline_fulfilment', [s.id, 'completed', null]),
+    ).rejects.toThrow(/only move forward/)
+  })
+
+  it('records part payments towards the balance without allowing overpayment', async () => {
+    const s = await record(sale([line(PRODUCT.oil, 2, 750_000)], { payment_status: 'unpaid' }))
+    const pay = (kobo: number) =>
+      rpc(db, user(operator), 'admin_record_offline_payment', [s.id, kobo, 'cash', 'Deposit'])
+    await pay(500_000)
+    expect(await saleRow(s.id)).toMatchObject({
+      payment_status: 'part_paid',
+      amount_paid_kobo: 500_000,
+    })
+    await expect(pay(1_000_001)).rejects.toThrow(/more than the balance/)
+    await expect(pay(0)).rejects.toThrow(/amount received/)
+    await pay(1_000_000)
+    expect(await saleRow(s.id)).toMatchObject({
+      payment_status: 'paid',
+      amount_paid_kobo: 1_500_000,
+      payment_method: 'cash',
+      fulfilment_status: 'recorded',
+    })
+  })
+
+  it('refuses fulfilment and payment changes to voided sales and to other roles', async () => {
+    const s = await record(sale([line(PRODUCT.oil, 1)], { payment_status: 'unpaid' }))
+    for (const role of [
+      catalogue,
+      await createUser(db, { roles: ['finance_operator'] }),
+      await createUser(db),
+    ]) {
+      await expect(
+        rpc(db, user(role), 'admin_set_offline_fulfilment', [s.id, 'preparing', null]),
+      ).rejects.toThrow(/Not authorised/)
+      await expect(
+        rpc(db, user(role), 'admin_record_offline_payment', [s.id, 100, 'cash', null]),
+      ).rejects.toThrow(/Not authorised/)
+    }
+    await expect(
+      as(db, anon, (tx) =>
+        tx.query(`select public.admin_set_offline_fulfilment($1, 'preparing', null)`, [s.id]),
+      ),
+    ).rejects.toThrow(/permission denied|Not authorised/)
+    await rpc(db, user(operator), 'admin_void_offline_sale', [s.id, 'Wrong customer'])
+    await expect(
+      rpc(db, user(operator), 'admin_set_offline_fulfilment', [s.id, 'preparing', null]),
+    ).rejects.toThrow(/voided/)
+    await expect(
+      rpc(db, user(operator), 'admin_record_offline_payment', [s.id, 100, 'cash', null]),
+    ).rejects.toThrow(/voided/)
+  })
+})
 
 describe('stock thresholds', () => {
   it('classifies healthy, low and out-of-stock against available stock', async () => {

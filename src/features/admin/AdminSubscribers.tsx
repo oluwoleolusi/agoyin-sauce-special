@@ -211,6 +211,7 @@ export function AdminSubscribers() {
         open={confirmFor !== null}
         title={`Unsubscribe ${confirmFor?.address ?? ''}?`}
         confirmLabel="Unsubscribe"
+        destructive
         onCancel={() => {
           setConfirmFor(null)
         }}

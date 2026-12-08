@@ -158,3 +158,74 @@ function within(root: HTMLElement, name: string) {
   if (!b) throw new Error(`no button ${name}`)
   return b
 }
+
+describe('Enter key', () => {
+  function Harness({
+    destructive = false,
+    onConfirm,
+  }: {
+    destructive?: boolean
+    onConfirm: () => unknown
+  }) {
+    return (
+      <ConfirmDialog
+        open
+        title="Save?"
+        confirmLabel="Save"
+        destructive={destructive}
+        onCancel={() => undefined}
+        onConfirm={onConfirm}
+      >
+        <input aria-label="Amount" />
+        <textarea aria-label="Note" />
+      </ConfirmDialog>
+    )
+  }
+
+  it('confirms from a text field (the caller still validates)', () => {
+    const onConfirm = vi.fn()
+    render(<Harness onConfirm={onConfirm} />)
+    fireEvent.keyDown(screen.getByLabelText('Amount'), { key: 'Enter' })
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves Enter in a textarea for new lines', () => {
+    const onConfirm = vi.fn()
+    render(<Harness onConfirm={onConfirm} />)
+    const note = screen.getByLabelText('Note')
+    const event = fireEvent.keyDown(note, { key: 'Enter' })
+    expect(event).toBe(true) // default (new line) not prevented
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('never confirms a destructive dialog on Enter', () => {
+    const onConfirm = vi.fn()
+    render(<Harness destructive onConfirm={onConfirm} />)
+    fireEvent.keyDown(screen.getByLabelText('Amount'), { key: 'Enter' })
+    expect(onConfirm).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores repeated confirms while an async confirm is running', async () => {
+    let finish: () => void = () => undefined
+    const onConfirm = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    render(<Harness onConfirm={onConfirm} />)
+    const amount = screen.getByLabelText('Amount')
+    fireEvent.keyDown(amount, { key: 'Enter' })
+    fireEvent.keyDown(amount, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      finish()
+      await Promise.resolve()
+    })
+    fireEvent.keyDown(amount, { key: 'Enter' })
+    expect(onConfirm).toHaveBeenCalledTimes(2)
+  })
+})

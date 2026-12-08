@@ -9,9 +9,19 @@ import { formatLagosDateTime } from '../../lib/dates'
 import { formatNaira, parseNairaToKobo } from '../../lib/money'
 import { callRpc, requireSupabase, rowsOf } from '../../lib/supabase'
 import { useAuth } from '../auth/auth-context'
-import { AdminField, AdminTitle, DataTable, Select, TextArea, TextInput, Toggle } from './admin-ui'
+import {
+  AdminField,
+  AdminFieldset,
+  AdminTitle,
+  DataTable,
+  Select,
+  TextArea,
+  TextInput,
+  Toggle,
+} from './admin-ui'
 import {
   CHANNEL_LABELS,
+  FULFILMENT_LABELS,
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
   buildSalePayload,
@@ -30,6 +40,8 @@ interface SaleSummary {
   channel: string
   payment_status: string
   total_kobo: number
+  amount_paid_kobo: number
+  fulfilment_status: string
   status: 'completed' | 'voided'
   customer_name: string | null
   location_name: string
@@ -44,9 +56,19 @@ function options(labels: Record<string, string>) {
   ))
 }
 
-function StatusText({ s }: { s: Pick<SaleSummary, 'status' | 'payment_status'> }) {
+function PaymentText({
+  s,
+}: {
+  s: Pick<SaleSummary, 'status' | 'payment_status' | 'total_kobo' | 'amount_paid_kobo'>
+}) {
   if (s.status === 'voided') return <span className="font-semibold text-brand-deep">Voided</span>
-  return <>{PAYMENT_STATUS_LABELS[s.payment_status] ?? s.payment_status}</>
+  const owed = s.total_kobo - s.amount_paid_kobo
+  return (
+    <>
+      {PAYMENT_STATUS_LABELS[s.payment_status] ?? s.payment_status}
+      {owed > 0 && <span className="block text-xs text-ink-muted">{formatNaira(owed)} due</span>}
+    </>
+  )
 }
 
 /** Sales made outside the website, newest first. */
@@ -61,7 +83,7 @@ export function AdminOfflineSales() {
   return (
     <div className="space-y-6">
       <AdminTitle
-        description="Sales made on WhatsApp, Instagram, in person and elsewhere. Recording one takes the stock out, exactly as an online order does."
+        description="Sales and orders taken on WhatsApp, Instagram, in person and elsewhere. Recording one takes stock-tracked products out, exactly as an online order does; orders can then be moved through preparation, dispatch and delivery."
         action={
           auth.hasRole('order_operator') && (
             <ButtonLink to="/admin/offline-sales/new">Record offline sale</ButtonLink>
@@ -123,7 +145,12 @@ export function AdminOfflineSales() {
             { header: 'Customer', cell: (s) => s.customer_name ?? '—' },
             { header: 'From', cell: (s) => s.location_name },
             { header: 'Total', align: 'right', cell: (s) => formatNaira(s.total_kobo) },
-            { header: 'Status', cell: (s) => <StatusText s={s} /> },
+            { header: 'Payment', cell: (s) => <PaymentText s={s} /> },
+            {
+              header: 'Order status',
+              cell: (s) =>
+                s.status === 'voided' ? '—' : (FULFILMENT_LABELS[s.fulfilment_status] ?? '—'),
+            },
           ]}
         />
       )}
@@ -138,29 +165,62 @@ interface SellableProduct {
   unit_price_kobo: number
   unit_label: string
   track_inventory: boolean
+  availability_model: string | null
 }
 
-const blankLine = (): SaleLineInput => ({ productId: '', quantity: '1', unitPrice: '' })
+interface ProductOption {
+  id: string
+  product_id: string
+  code: string
+  label: string
+  is_required: boolean
+  product_option_values: { code: string; label: string; is_active: boolean; sort_order: number }[]
+}
+
+const SUPPLY_NOTE: Record<string, string> = {
+  procure_to_order: ' (procured to order)',
+  made_to_order: ' (made to order)',
+}
+
+const blankLine = (): SaleLineInput => ({
+  productId: '',
+  quantity: '1',
+  unitPrice: '',
+  options: {},
+})
 const toNaira = (kobo: number) => String(kobo / 100)
 
-/** The form for recording a sale made outside the website. */
+/** The form for recording a sale or order taken outside the website. */
 export function AdminOfflineSaleNew() {
   const navigate = useNavigate()
   const ref = useAsync(async () => {
     const c = requireSupabase()
-    const [products, locations] = await Promise.all([
+    const [products, locations, productOptions, stock] = await Promise.all([
       rowsOf<SellableProduct>(
         c
           .from('products')
-          .select('id, name, kind, unit_price_kobo, unit_label, track_inventory')
+          .select(
+            'id, name, kind, unit_price_kobo, unit_label, track_inventory, availability_model',
+          )
           .eq('is_active', true)
           .order('sort_order'),
       ),
       rowsOf<{ id: string; name: string; code: string }>(
         c.from('inventory_locations').select('id, name, code').eq('is_active', true).order('name'),
       ),
+      rowsOf<ProductOption>(
+        c
+          .from('product_options')
+          .select(
+            'id, product_id, code, label, is_required, product_option_values (code, label, is_active, sort_order)',
+          )
+          .order('sort_order'),
+      ),
+      callRpc<{ product_id: string; location_id: string; available: number }[] | null>(
+        'admin_stock_status',
+      ).then((r) => r ?? []),
     ])
-    return { products, locations }
+    return { products, locations, productOptions, stock }
   }, [])
   const now = lagosNow()
   const [f, setF] = useState<SaleFormInput>({
@@ -175,6 +235,7 @@ export function AdminOfflineSaleNew() {
     customerPhone: '',
     customerEmail: '',
     note: '',
+    fulfilmentStatus: 'recorded',
     lines: [blankLine()],
   })
   // One key per form: a retried submit returns the same sale, never a second one.
@@ -194,8 +255,19 @@ export function AdminOfflineSaleNew() {
   const lagosId = ref.data?.locations.find((l) => l.code === 'lagos')?.id ?? ''
   const locationId = f.locationId === '' ? lagosId : f.locationId
   const form = { ...f, locationId }
-  const built = buildSalePayload(form, key)
+  const optionsOf = (productId: string) =>
+    (ref.data?.productOptions ?? []).filter((o) => o.product_id === productId)
+  const built = buildSalePayload(form, key, new Date(), (id) =>
+    optionsOf(id).filter((o) => o.is_required),
+  )
   const product = (id: string) => products.find((p) => p.id === id)
+  const availableHere = (id: string) =>
+    ref.data?.stock.find((r) => r.product_id === id && r.location_id === locationId)?.available ?? 0
+  const optionText = (productId: string, chosen?: Record<string, string>) =>
+    optionsOf(productId)
+      .map((o) => o.product_option_values.find((v) => v.code === chosen?.[o.code])?.label)
+      .filter(Boolean)
+      .join(', ')
 
   async function save() {
     if (!built.ok) return
@@ -206,6 +278,7 @@ export function AdminOfflineSaleNew() {
     } catch (e: unknown) {
       setConfirming(false)
       setError(`The sale was not recorded: ${e instanceof Error ? e.message : 'unknown error'}`)
+      ref.reload() // fresh stock figures after a refusal
     } finally {
       setSaving(false)
     }
@@ -216,22 +289,23 @@ export function AdminOfflineSaleNew() {
 
   return (
     <div className="space-y-6">
-      <AdminTitle description="Record a sale made outside the website. Stock is taken from the place you choose, in the same way as an online order; the sale is refused if there is not enough.">
+      <AdminTitle description="Record a sale or order taken outside the website. Stock-tracked products are taken from the place you choose, as an online order does, and the sale is refused if there is not enough. Beans (procured to order) and Kitchen Power (made to order) take no finished stock.">
         Record offline sale
       </AdminTitle>
       <form
         className="space-y-6"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault()
           if (built.ok) setConfirming(true)
           else setError(built.error)
         }}
       >
-        <fieldset className="space-y-3 rounded-2xl bg-surface p-5 ring-1 ring-ink/10">
-          <legend className="px-1 text-base font-bold text-ink">Products</legend>
+        <AdminFieldset title="Products" className="space-y-3">
           {f.lines.map((l, i) => {
             const p = product(l.productId)
             const total = lineTotalKobo(l)
+            const opts = optionsOf(l.productId)
             return (
               <div
                 key={i}
@@ -245,6 +319,7 @@ export function AdminOfflineSaleNew() {
                       setLine(i, {
                         productId: e.target.value,
                         unitPrice: next ? toNaira(next.unit_price_kobo) : '',
+                        options: {},
                       })
                     }}
                   >
@@ -252,7 +327,7 @@ export function AdminOfflineSaleNew() {
                     {products.map((x) => (
                       <option key={x.id} value={x.id}>
                         {x.name}
-                        {x.kind === 'custom_litre' ? ' (made to order)' : ''}
+                        {SUPPLY_NOTE[x.availability_model ?? ''] ?? ''}
                       </option>
                     ))}
                   </Select>
@@ -294,6 +369,37 @@ export function AdminOfflineSaleNew() {
                 ) : (
                   <span />
                 )}
+                {opts.map((o) => (
+                  <div key={o.id} className="sm:col-span-2">
+                    <AdminField label={`${o.label}${o.is_required ? ' (required)' : ''}`}>
+                      <Select
+                        value={l.options?.[o.code] ?? ''}
+                        required={o.is_required}
+                        aria-invalid={
+                          o.is_required && !l.options?.[o.code] && error ? true : undefined
+                        }
+                        onChange={(e) => {
+                          setLine(i, { options: { ...l.options, [o.code]: e.target.value } })
+                        }}
+                      >
+                        <option value="">Choose…</option>
+                        {o.product_option_values
+                          .filter((v) => v.is_active)
+                          .sort((a, b) => a.sort_order - b.sort_order)
+                          .map((v) => (
+                            <option key={v.code} value={v.code}>
+                              {v.label}
+                            </option>
+                          ))}
+                      </Select>
+                    </AdminField>
+                  </div>
+                ))}
+                {p?.track_inventory && (
+                  <p className="text-xs text-ink-muted sm:col-span-5">
+                    Stock tracked: {availableHere(p.id)} available at the chosen place.
+                  </p>
+                )}
               </div>
             )
           })}
@@ -315,13 +421,12 @@ export function AdminOfflineSaleNew() {
             </p>
           </div>
           <p className="text-xs text-ink-muted">
-            Bundles take stock from the products inside them. Kitchen Power is made to order, so it
-            takes no stock.
+            Bundles take stock from the stock-tracked products inside them. For Beans, choose Honey
+            (Oloyin) or Drum Beans on each line; add a second line for the other variety.
           </p>
-        </fieldset>
+        </AdminFieldset>
 
-        <fieldset className="grid gap-4 rounded-2xl bg-surface p-5 ring-1 ring-ink/10 sm:grid-cols-2 lg:grid-cols-3">
-          <legend className="px-1 text-base font-bold text-ink">Sale</legend>
+        <AdminFieldset title="Sale" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <AdminField label="Date of sale">
             <TextInput
               type="date"
@@ -359,10 +464,24 @@ export function AdminOfflineSaleNew() {
             <Select
               value={f.channel}
               onChange={(e) => {
-                set({ channel: e.target.value })
+                // A walk-in sale is usually handed over at once.
+                set({
+                  channel: e.target.value,
+                  ...(e.target.value === 'walk_in' && { fulfilmentStatus: 'completed' }),
+                })
               }}
             >
               {options(CHANNEL_LABELS)}
+            </Select>
+          </AdminField>
+          <AdminField label="Order status">
+            <Select
+              value={f.fulfilmentStatus}
+              onChange={(e) => {
+                set({ fulfilmentStatus: e.target.value })
+              }}
+            >
+              {options(FULFILMENT_LABELS)}
             </Select>
           </AdminField>
           <AdminField label="Payment method">
@@ -396,20 +515,21 @@ export function AdminOfflineSaleNew() {
               />
             </AdminField>
           )}
-        </fieldset>
+        </AdminFieldset>
 
-        <fieldset className="grid gap-4 rounded-2xl bg-surface p-5 ring-1 ring-ink/10 sm:grid-cols-3">
-          <legend className="px-1 text-base font-bold text-ink">Customer (optional)</legend>
-          <AdminField label="Name">
+        <AdminFieldset title="Customer" className="grid gap-4 sm:grid-cols-3">
+          <AdminField label="Name (required)">
             <TextInput
               value={f.customerName}
               autoComplete="off"
+              required
+              aria-invalid={error && !f.customerName.trim() ? true : undefined}
               onChange={(e) => {
                 set({ customerName: e.target.value })
               }}
             />
           </AdminField>
-          <AdminField label="Phone">
+          <AdminField label="Phone (optional)">
             <TextInput
               type="tel"
               value={f.customerPhone}
@@ -419,7 +539,7 @@ export function AdminOfflineSaleNew() {
               }}
             />
           </AdminField>
-          <AdminField label="Email">
+          <AdminField label="Email (optional)">
             <TextInput
               type="email"
               value={f.customerEmail}
@@ -440,7 +560,7 @@ export function AdminOfflineSaleNew() {
               />
             </AdminField>
           </div>
-        </fieldset>
+        </AdminFieldset>
 
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit">Review sale</Button>
@@ -465,23 +585,24 @@ export function AdminOfflineSaleNew() {
         onCancel={() => {
           setConfirming(false)
         }}
-        onConfirm={() => {
-          if (!saving) void save()
-        }}
+        onConfirm={save}
       >
         {built.ok && (
           <>
             <ul className="list-disc pl-5">
-              {built.payload.items.map((i) => (
-                <li key={i.product_id}>
-                  {i.quantity} × {product(i.product_id)?.name} at {formatNaira(i.unit_price_kobo)}
+              {built.payload.items.map((i, n) => (
+                <li key={n}>
+                  {i.quantity} × {product(i.product_id)?.name}
+                  {i.options && ` (${optionText(i.product_id, i.options)})`} at{' '}
+                  {formatNaira(i.unit_price_kobo)}
                 </li>
               ))}
             </ul>
             <p>
-              Total <strong>{formatNaira(built.totalKobo)}</strong>, sold{' '}
-              {formatLagosDateTime(built.payload.sold_at)}. Stock comes out of{' '}
-              {ref.data.locations.find((l) => l.id === locationId)?.name}.
+              Total <strong>{formatNaira(built.totalKobo)}</strong> for{' '}
+              {built.payload.customer.name}, sold {formatLagosDateTime(built.payload.sold_at)}.
+              Status: {FULFILMENT_LABELS[built.payload.fulfilment_status]}. Stock-tracked products
+              come out of {ref.data.locations.find((l) => l.id === locationId)?.name}.
             </p>
           </>
         )}
@@ -498,6 +619,7 @@ interface SaleItem {
   unit_price_kobo: number
   line_total_kobo: number
   returned_quantity: number
+  selected_options: { label: string; value_label: string }[]
 }
 
 interface SaleDetail extends Omit<SaleSummary, 'items'> {
@@ -533,6 +655,8 @@ interface SaleDetail extends Omit<SaleSummary, 'items'> {
 
 const ACTION_LABELS: Record<string, string> = {
   offline_sale_recorded: 'Recorded',
+  offline_fulfilment_changed: 'Order status changed',
+  offline_payment_recorded: 'Payment received',
   offline_sale_corrected: 'Details corrected',
   offline_sale_return: 'Return recorded',
   offline_sale_voided: 'Voided',
@@ -548,6 +672,7 @@ const FIELD_LABELS: Record<string, string> = {
   customer_email: 'Customer email',
   note: 'Note',
   sold_at: 'Date of sale',
+  fulfilment_status: 'Order status',
 }
 
 function fieldValue(k: string, v: unknown): string {
@@ -558,6 +683,7 @@ function fieldValue(k: string, v: unknown): string {
   if (k === 'channel') return CHANNEL_LABELS[v] ?? v
   if (k === 'payment_method') return PAYMENT_METHOD_LABELS[v] ?? v
   if (k === 'payment_status') return PAYMENT_STATUS_LABELS[v] ?? v
+  if (k === 'fulfilment_status') return FULFILMENT_LABELS[v] ?? v
   return v
 }
 
@@ -570,7 +696,15 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-type Dialog = { kind: 'return'; item: SaleItem } | { kind: 'void' } | { kind: 'correct' } | null
+type Dialog =
+  | { kind: 'return'; item: SaleItem }
+  | { kind: 'void' }
+  | { kind: 'correct' }
+  | { kind: 'fulfilment' }
+  | { kind: 'payment' }
+  | null
+
+const FULFILMENT_ORDER = Object.keys(FULFILMENT_LABELS)
 
 /** One sale: what was sold, its stock movements, returns, corrections and voiding. */
 export function AdminOfflineSaleDetail() {
@@ -590,11 +724,25 @@ export function AdminOfflineSaleDetail() {
   const [restock, setRestock] = useState(true)
   const [refund, setRefund] = useState('0')
   const [edit, setEdit] = useState<Record<string, string>>({})
+  const optionProducts = useAsync(
+    async () =>
+      new Set(
+        (
+          await rowsOf<{ product_id: string }>(
+            requireSupabase().from('product_options').select('product_id'),
+          )
+        ).map((r) => r.product_id),
+      ),
+    [],
+  )
 
   if (sale.status === 'loading') return <Spinner label="Loading sale" />
   if (sale.status === 'error') return <Notice tone="error">{sale.error}</Notice>
   const s = sale.data
   const open = s.status === 'completed'
+  const hasReturns = s.returns.length > 0
+  const owed = s.total_kobo - s.amount_paid_kobo
+  const nextStages = FULFILMENT_ORDER.slice(FULFILMENT_ORDER.indexOf(s.fulfilment_status) + 1)
 
   function start(d: Exclude<Dialog, null>) {
     setReason('')
@@ -603,6 +751,8 @@ export function AdminOfflineSaleDetail() {
     setRefund('0')
     setDialogError(null)
     setMessage(null)
+    if (d.kind === 'fulfilment') setEdit({ to: nextStages[0] ?? '' })
+    if (d.kind === 'payment') setEdit({ amount: String(owed / 100), method: s.payment_method })
     if (d.kind === 'correct') {
       const sold = new Date(new Date(s.sold_at).getTime() + 3_600_000).toISOString()
       setEdit({
@@ -632,13 +782,40 @@ export function AdminOfflineSaleDetail() {
     }
   }
 
-  function confirm() {
+  async function confirm() {
+    if (dialog?.kind === 'fulfilment') {
+      if (!edit.to) return
+      await run(
+        'admin_set_offline_fulfilment',
+        { p_sale_id: s.id, p_status: edit.to, p_note: reason.trim() || null },
+        `Order status: ${FULFILMENT_LABELS[edit.to] ?? edit.to}.`,
+      )
+      return
+    }
+    if (dialog?.kind === 'payment') {
+      const kobo = parseNairaToKobo(edit.amount ?? '')
+      if (kobo === null || kobo <= 0 || kobo > owed) {
+        setDialogError(`Enter an amount above ₦0 and up to ${formatNaira(owed)}.`)
+        return
+      }
+      await run(
+        'admin_record_offline_payment',
+        {
+          p_sale_id: s.id,
+          p_amount_kobo: kobo,
+          p_payment_method: edit.method,
+          p_note: reason.trim() || null,
+        },
+        kobo === owed ? 'Payment recorded: paid in full.' : 'Part payment recorded.',
+      )
+      return
+    }
     if (reason.trim().length < 3) {
       setDialogError('Add a short reason (at least 3 characters).')
       return
     }
     if (dialog?.kind === 'void') {
-      void run(
+      await run(
         'admin_void_offline_sale',
         { p_sale_id: s.id, p_reason: reason },
         'Sale voided; its stock is back.',
@@ -655,7 +832,7 @@ export function AdminOfflineSaleDetail() {
         setDialogError('Enter the refund in naira, or 0.')
         return
       }
-      void run(
+      await run(
         'admin_return_offline_sale_item',
         {
           p_sale_item_id: dialog.item.id,
@@ -698,7 +875,7 @@ export function AdminOfflineSaleDetail() {
         setDialogError('Nothing has changed.')
         return
       }
-      void run(
+      await run(
         'admin_correct_offline_sale',
         { p_sale_id: s.id, p_changes: changes, p_reason: reason },
         'Sale details corrected.',
@@ -754,14 +931,16 @@ export function AdminOfflineSaleDetail() {
               >
                 Correct details
               </Button>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  start({ kind: 'void' })
-                }}
-              >
-                Void sale
-              </Button>
+              {!hasReturns && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    start({ kind: 'void' })
+                  }}
+                >
+                  Void sale
+                </Button>
+              )}
             </div>
           )
         }
@@ -782,7 +961,26 @@ export function AdminOfflineSaleDetail() {
             rows={s.items}
             rowKey={(i) => i.id}
             columns={[
-              { header: 'Product', primary: true, cell: (i) => i.product_name },
+              {
+                header: 'Product',
+                primary: true,
+                cell: (i) => (
+                  <>
+                    {i.product_name}
+                    {i.selected_options.length > 0 ? (
+                      <span className="block text-xs text-ink-muted">
+                        {i.selected_options.map((o) => `${o.label}: ${o.value_label}`).join(', ')}
+                      </span>
+                    ) : (
+                      optionProducts.data?.has(i.product_id) && (
+                        <span className="block text-xs text-ink-muted">
+                          Variety not recorded (sold before varieties were captured)
+                        </span>
+                      )
+                    )}
+                  </>
+                ),
+              },
               { header: 'Qty', align: 'right', cell: (i) => i.quantity },
               { header: 'Price each', align: 'right', cell: (i) => formatNaira(i.unit_price_kobo) },
               { header: 'Total', align: 'right', cell: (i) => formatNaira(i.line_total_kobo) },
@@ -859,6 +1057,48 @@ export function AdminOfflineSaleDetail() {
           </Panel>
         </div>
         <div className="min-w-0 space-y-5">
+          {open && (
+            <Panel title="Order status">
+              <p className="text-base font-semibold">
+                {FULFILMENT_LABELS[s.fulfilment_status] ?? s.fulfilment_status}
+              </p>
+              {canEdit && nextStages.length > 0 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    start({ kind: 'fulfilment' })
+                  }}
+                >
+                  Update order status
+                </Button>
+              )}
+            </Panel>
+          )}
+          {open && (
+            <Panel title="Payment">
+              <p>
+                Paid {formatNaira(s.amount_paid_kobo)} of {formatNaira(s.total_kobo)}
+                {owed > 0 && (
+                  <>
+                    {' '}
+                    · <strong>{formatNaira(owed)} outstanding</strong>
+                  </>
+                )}
+              </p>
+              {canEdit && owed > 0 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    start({ kind: 'payment' })
+                  }}
+                >
+                  Record payment received
+                </Button>
+              )}
+            </Panel>
+          )}
           <Panel title="Sale">
             <dl className="space-y-1">
               {(
@@ -924,19 +1164,28 @@ export function AdminOfflineSaleDetail() {
 
       <ConfirmDialog
         open={dialog !== null}
+        destructive={dialog?.kind === 'void'}
         title={
           dialog?.kind === 'void'
             ? `Void ${s.reference}?`
             : dialog?.kind === 'return'
               ? `Return of ${dialog.item.product_name}`
-              : 'Correct sale details'
+              : dialog?.kind === 'fulfilment'
+                ? `Update ${s.reference}`
+                : dialog?.kind === 'payment'
+                  ? `Payment for ${s.reference}`
+                  : 'Correct sale details'
         }
         confirmLabel={
           dialog?.kind === 'void'
             ? 'Void sale'
             : dialog?.kind === 'return'
               ? 'Record return'
-              : 'Save correction'
+              : dialog?.kind === 'fulfilment'
+                ? 'Update status'
+                : dialog?.kind === 'payment'
+                  ? 'Record payment'
+                  : 'Save correction'
         }
         onCancel={() => {
           setDialog(null)
@@ -982,6 +1231,33 @@ export function AdminOfflineSaleDetail() {
                 onChange={setRestock}
               />
             </div>
+          </div>
+        )}
+        {dialog?.kind === 'fulfilment' && (
+          <>
+            {editField(
+              'to',
+              'Move to',
+              <Select
+                value={edit.to ?? ''}
+                onChange={(e) => {
+                  setEdit({ ...edit, to: e.target.value })
+                }}
+              >
+                {nextStages.map((st) => (
+                  <option key={st} value={st}>
+                    {FULFILMENT_LABELS[st]}
+                  </option>
+                ))}
+              </Select>,
+            )}
+            <p className="text-xs">Stages can be skipped but not undone. Payment is unaffected.</p>
+          </>
+        )}
+        {dialog?.kind === 'payment' && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {editField('amount', `Amount received (₦, up to ${formatNaira(owed)})`)}
+            {editField('method', 'Paid by', editSelect('method', PAYMENT_METHOD_LABELS))}
           </div>
         )}
         {dialog?.kind === 'correct' && (
@@ -1031,7 +1307,11 @@ export function AdminOfflineSaleDetail() {
           </div>
         )}
         <label className="block">
-          <span className="mb-1 block font-semibold text-ink">Reason (required)</span>
+          <span className="mb-1 block font-semibold text-ink">
+            {dialog?.kind === 'fulfilment' || dialog?.kind === 'payment'
+              ? 'Note (optional)'
+              : 'Reason (required)'}
+          </span>
           <TextInput
             value={reason}
             aria-invalid={dialogError ? true : undefined}

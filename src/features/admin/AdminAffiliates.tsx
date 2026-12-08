@@ -12,6 +12,7 @@ import { formatNaira } from '../../lib/money'
 import { callRpc } from '../../lib/supabase'
 import { useAuth } from '../auth/auth-context'
 import { AdminField, AdminTitle, TextInput } from './admin-ui'
+import { PLATFORMS } from '../affiliate/affiliate-platforms'
 
 interface AffiliateRow {
   id: string
@@ -23,6 +24,12 @@ interface AffiliateRow {
   applied_at: string | null
   application_note: string | null
   requested_code: string | null
+  primary_platform: string | null
+  primary_platform_other: string | null
+  primary_profile_url: string | null
+  audience_size: number | null
+  promotion_plan: string | null
+  additional_channels: { platform: string; url: string | null; other: string | null }[]
   review_note: string | null
   approved_at: string | null
   created_at: string
@@ -262,9 +269,7 @@ function AffiliateCard({
           </div>
         )}
       </dl>
-      {a.application_note && (
-        <p className="rounded-lg bg-cream p-3 whitespace-pre-line">{a.application_note}</p>
-      )}
+      <ApplicationDetails a={a} />
       {a.status === 'active' && (
         <LevelPanel affiliate={a} canManage={canManage} onLevel={onLevel} />
       )}
@@ -390,6 +395,8 @@ function AffiliateCard({
         open={confirm !== null}
         title={confirm?.title ?? ''}
         confirmLabel={confirm?.label}
+        // Only rejecting, suspending and ending use this dialog: never confirmed by Enter.
+        destructive
         onCancel={() => {
           setConfirm(null)
         }}
@@ -519,5 +526,75 @@ function LevelPanel({
         <p>Reason: “{reason.trim()}”</p>
       </ConfirmDialog>
     </details>
+  )
+}
+
+const platformLabel = (platform: string | null, other: string | null) =>
+  platform === 'other'
+    ? `Other: ${other ?? '(not described)'}`
+    : (PLATFORMS.find((p) => p.value === platform)?.label ?? platform ?? '')
+
+function ChannelLink({ url }: { url: string | null }) {
+  if (!url) return null
+  return (
+    <>
+      {' · '}
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        className="font-semibold break-all underline underline-offset-4"
+      >
+        {url}
+      </a>
+    </>
+  )
+}
+
+/** What the applicant told us (older applications have only a note). */
+function ApplicationDetails({ a }: { a: AffiliateRow }) {
+  if (!a.primary_platform && !a.application_note) return null
+  return (
+    <div className="space-y-1 rounded-lg bg-cream p-3">
+      {a.primary_platform && (
+        <dl className="space-y-1">
+          <div>
+            <dt className="inline font-semibold">Main platform: </dt>
+            <dd className="inline">
+              {platformLabel(a.primary_platform, a.primary_platform_other)}
+              <ChannelLink url={a.primary_profile_url} />
+            </dd>
+          </div>
+          <div>
+            <dt className="inline font-semibold">Audience: </dt>
+            <dd className="inline">
+              {a.audience_size === null ? 'not given' : a.audience_size.toLocaleString('en-NG')}
+            </dd>
+          </div>
+          {a.additional_channels.length > 0 && (
+            <div>
+              <dt className="font-semibold">Other platforms:</dt>
+              <dd>
+                <ul className="list-disc pl-5">
+                  {a.additional_channels.map((c, i) => (
+                    <li key={i}>
+                      {platformLabel(c.platform, c.other)}
+                      <ChannelLink url={c.url} />
+                    </li>
+                  ))}
+                </ul>
+              </dd>
+            </div>
+          )}
+          {a.promotion_plan && (
+            <div>
+              <dt className="font-semibold">How they will promote us:</dt>
+              <dd className="whitespace-pre-line">{a.promotion_plan}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {a.application_note && <p className="whitespace-pre-line">{a.application_note}</p>}
+    </div>
   )
 }

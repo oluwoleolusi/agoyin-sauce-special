@@ -785,6 +785,7 @@ function Quotations() {
             : `Decline quotation ${deciding?.q.quote_number ?? ''}?`
         }
         confirmLabel={deciding?.accept ? 'Accept' : 'Decline'}
+        destructive={deciding?.accept === false}
         onCancel={() => {
           setDeciding(null)
         }}

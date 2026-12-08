@@ -674,6 +674,14 @@ export function AdminOrderDetail() {
               : 'Record failed collection?'
         }
         confirmLabel={typeof action === 'object' && action ? action.label : 'Record'}
+        // Cancelling, refunding and moving an order back are never confirmed by Enter.
+        destructive={
+          typeof action === 'object' &&
+          action !== null &&
+          (action.label === 'Cancel order' ||
+            action.label === 'Record refund' ||
+            action.label.startsWith('Move back'))
+        }
         onCancel={() => {
           setAction(null)
         }}

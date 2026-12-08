@@ -75,7 +75,9 @@ export function AdminProducts() {
 
   function stock(p: AdminProductRow) {
     if (p.kind === 'bundle') return <span className="text-ink-muted">From its items</span>
-    if (!p.track_inventory) return <span className="text-ink-muted">Not tracked</span>
+    if (p.availability_model === 'procure_to_order')
+      return <span className="text-ink-muted">Procured to order</span>
+    if (!p.track_inventory) return <span className="text-ink-muted">Made to order</span>
     const own = data.data?.levels.filter((l) => l.product_id === p.id) ?? []
     const available = own.reduce((n, l) => n + l.on_hand - l.reserved, 0)
     return (

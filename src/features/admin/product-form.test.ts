@@ -13,7 +13,8 @@ describe('product form', () => {
   it('starts new products hidden and not for sale', () => {
     const f = emptyForm('standard')
     expect([f.is_active, f.is_available]).toEqual([false, false])
-    expect(emptyForm('bundle').track_inventory).toBe(false)
+    expect(emptyForm('standard').availability_model).toBe('stock_tracked')
+    expect(emptyForm('custom_litre').availability_model).toBe('made_to_order')
   })
 
   it('converts naira to kobo and empty text to null', () => {
@@ -30,13 +31,23 @@ describe('product form', () => {
     const bundle = toProductRow({
       ...valid(),
       kind: 'bundle',
-      track_inventory: true,
+      availability_model: 'stock_tracked',
       weight_kg: '2',
     })
     expect(bundle.ok && [bundle.row.track_inventory, bundle.row.shipping_weight_grams]).toEqual([
       false,
       null,
     ])
+  })
+
+  it('keeps track_inventory in step with the availability model', () => {
+    const beans = toProductRow({ ...valid(), availability_model: 'procure_to_order' })
+    expect(beans.ok && [beans.row.availability_model, beans.row.track_inventory]).toEqual([
+      'procure_to_order',
+      false,
+    ])
+    const jar = toProductRow(valid())
+    expect(jar.ok && jar.row.track_inventory).toBe(true)
   })
 
   it('explains invalid fields', () => {

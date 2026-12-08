@@ -111,6 +111,8 @@ const ACTION_TEXT: Record<string, string> = {
   offline_sale_recorded: 'Offline sale recorded',
   offline_sale_return: 'Offline sale return recorded',
   offline_sale_voided: 'Offline sale voided',
+  offline_fulfilment_changed: 'Offline order status changed',
+  offline_payment_recorded: 'Offline order payment received',
   order_status_change: 'Order status changed',
   pod_collection: 'Pay on Delivery collection recorded',
   stock_adjustment: 'Stock adjusted',
