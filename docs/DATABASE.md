@@ -150,7 +150,7 @@ Restrictions and reinstatements are recorded with actor, time, reason and previo
 - **Bundles cannot hold stock** (`products_bundle_no_own_stock`). `order_stock_requirements(lines)` turns quote lines into per-product requirements: tracked products directly, plus each bundle's components × bundle quantity, summed.
 - Every stock check, lock, reservation and deduction uses `order_stock_requirements`, so selling a bundle draws down its components, and selling a component reduces what bundles can be sold.
 - `create_order` takes a per-product/location advisory lock (in product-id order), re-checks availability and inserts reservations in the same transaction, so concurrent orders cannot oversell.
-- **Online payment:** reservations expire after `checkout_reservation_minutes` (60, owner-approved). They are committed (an `order_commit` movement) when payment is verified. A late payment is committed if stock allows; otherwise the order is flagged `stock_shortfall`.
+- **Online payment:** reservations expire after `checkout_reservation_minutes` (60, owner-approved). When payment is verified the hold loses its expiry; stock is committed (an `order_commit` movement) only once staff choose the supplying Lagos place and it has the stock (migration `20261213150000`; until then the order is flagged `location_needed`). A late payment is committed if stock allows; otherwise the order is flagged `stock_shortfall`.
 - **POD:** reservations do not expire and are committed at `dispatched`.
 - **Cancelling or refunding before dispatch** releases reservations and returns committed stock.
 - `public_stock_status()` reports bundles as in stock only if every tracked component is available. `admin_bundle_availability()` gives staff the sellable count and the limiting item.

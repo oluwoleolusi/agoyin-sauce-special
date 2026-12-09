@@ -55,6 +55,15 @@ npx supabase secrets set --env-file supabase/functions/.env
 
 The functions pick up the new secret without redeploying. `APP_BASE_URL` on dev points at `http://localhost:5173`, so test payments return to a local `npm run dev`.
 
+### Production status found on 2026-12-09
+
+- **Supabase:** no production project. The account has two active projects (`calorie-tracker-dev`, `agoyin-sauce-special-dev`); a third free project is normally not allowed, so the owner either upgrades the organisation to Pro (recommended for a live store: no auto-pause after a week idle, daily backups) or pauses another project themselves.
+- **Migrations:** 29 files; they create schema, catalogue, prices, delivery rates and settings only. No orders, payments, stock or users are inserted, so production starts clean with zero stock. Scripts in `supabase/scripts/` are development-only and must never be run on production. `email_delivery` starts un-paused on a new project, and it has no backlog.
+- **Paystack:** dev test payment AGY-100010 verified end to end (signature valid, `applied_success`, ₦17,530, one success, no duplicates). The fee setting must also be checked in **Live** mode ("Pass transaction fees to customers" unticked); otherwise the webhook flags a paid order `payment_amount_mismatch` and leaves it unpaid.
+- **Netlify:** no Netlify CLI or linked site in the repo; `netlify.toml` is ready (build, SPA redirect, headers). `main` is 12 commits ahead of GitHub. If the Netlify site deploys from GitHub `main`, pushing publishes the site.
+- **Domain/email:** no domain bought yet (P7). Without it, customers get no order emails; the site can run on the `*.netlify.app` address meanwhile.
+- **Production secrets file:** `supabase/functions/.env.production` is gitignored; set with `npx supabase secrets set --env-file supabase/functions/.env.production`.
+
 ### Production deployment checklist (each step needs owner approval)
 
 1. **Supabase production project:** create it (separate from dev); enable `pg_cron` and `pg_net` _before_ migrations (the abandoned-cart schedule is created only if `pg_cron` exists); `npx supabase link`, `npx supabase db push --dry-run`, then `db push`; create the first super admin (OPERATIONS.md "First administrator").
