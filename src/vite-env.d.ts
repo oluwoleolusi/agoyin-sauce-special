@@ -5,6 +5,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string
   readonly VITE_SUPABASE_ANON_KEY?: string
   readonly VITE_APP_BASE_URL?: string
+  /** Development only: "true" lets the dev server use the production project. */
+  readonly VITE_ALLOW_PRODUCTION_BACKEND?: string
 }
 
 interface ImportMeta {

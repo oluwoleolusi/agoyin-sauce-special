@@ -16,9 +16,23 @@ function read(value: string | undefined): string | undefined {
   return trimmed === '' ? undefined : trimmed
 }
 
+/** The live shop's Supabase project (D75). */
+export const PRODUCTION_SUPABASE_REF = 'wvuhqfafhytcdixvjzwy'
+
 export function parsePublicEnv(source: ImportMetaEnv): PublicEnv {
+  let supabaseUrl = read(source.VITE_SUPABASE_URL)
+  // The dev server never talks to the live shop by accident: it would create
+  // real orders. Opt in explicitly with VITE_ALLOW_PRODUCTION_BACKEND=true.
+  if (
+    source.DEV &&
+    supabaseUrl?.includes(PRODUCTION_SUPABASE_REF) &&
+    source.VITE_ALLOW_PRODUCTION_BACKEND !== 'true'
+  ) {
+    console.warn('Production Supabase ignored in development; running in preview mode.')
+    supabaseUrl = undefined
+  }
   return {
-    supabaseUrl: read(source.VITE_SUPABASE_URL),
+    supabaseUrl,
     supabaseAnonKey: read(source.VITE_SUPABASE_ANON_KEY),
     appBaseUrl: read(source.VITE_APP_BASE_URL),
   }
