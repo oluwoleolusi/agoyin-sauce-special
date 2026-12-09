@@ -4,6 +4,12 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Production conversion — 2026-12-09
+
+- The Agoyin Supabase project becomes production (D75). Test and operational records removed by `supabase/scripts/2026-12-09_production_cleanup.sql` after a verified, restore-tested backup; catalogue, prices, bundles, options, wholesale tiers, delivery, inventory locations, commission rules and settings kept. Order numbers restart at AGY-100001.
+- `.github/workflows/backup-keepalive.yml`: daily encrypted database backup and keep-alive (needs repository secrets; runs once pushed).
+- Development-only scripts marked retired.
+
 ### Launch readiness sprint — 2026-12-09
 
 - `checkout` and `paystack-webhook` Edge Functions deployed to the **development** project (first deployment); live checks recorded in LAUNCH_CHECKLIST §0.

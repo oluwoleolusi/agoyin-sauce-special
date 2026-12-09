@@ -1,0 +1,89 @@
+# Free daily backup and keep-alive for the production Supabase project.
+# Runs only after it is pushed to GitHub and these repository secrets exist:
+#   SUPABASE_URL          https://wvuhqfafhytcdixvjzwy.supabase.co
+#   SUPABASE_ANON_KEY     the public anon key (same value as VITE_SUPABASE_ANON_KEY)
+#   SUPABASE_DB_URL       Session pooler connection string (Dashboard → Connect), with the DB password
+#   BACKUP_PASSPHRASE     a long passphrase only the owner keeps; needed to open backups
+# The repository is public, so backups are encrypted before upload.
+# Until those secrets exist, scheduled runs skip both jobs (no failures). A manual
+# run (Actions → Run workflow) always runs them, so missing setup shows as an error.
+name: Backup and keep-alive
+
+on:
+  schedule:
+    - cron: '0 2 * * *' # 03:00 Lagos time, daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  configured:
+    runs-on: ubuntu-latest
+    outputs:
+      keepalive: ${{ steps.check.outputs.keepalive }}
+      backup: ${{ steps.check.outputs.backup }}
+    steps:
+      - id: check
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          ka=false; bk=false
+          [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ] && ka=true
+          [ -n "$SUPABASE_DB_URL" ] && [ -n "$BACKUP_PASSPHRASE" ] && bk=true
+          echo "keepalive=$ka" >> "$GITHUB_OUTPUT"
+          echo "backup=$bk" >> "$GITHUB_OUTPUT"
+          echo "keep-alive configured: $ka, backup configured: $bk"
+
+  keepalive:
+    needs: configured
+    if: github.event_name == 'workflow_dispatch' || needs.configured.outputs.keepalive == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Touch the database through the public API
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/products?select=id&limit=1")
+          echo "status $code"
+          test "$code" = 200
+
+  backup:
+    needs: configured
+    if: github.event_name == 'workflow_dispatch' || needs.configured.outputs.backup == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Dump roles, schema and data
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          mkdir backup
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f backup/data.sql --use-copy --data-only
+          test -s backup/schema.sql && test -s backup/data.sql
+      - name: Encrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          test -n "$BACKUP_PASSPHRASE"
+          name="agoyin-$(date -u +%Y-%m-%dT%H%M)"
+          tar -czf "$name.tar.gz" backup
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
+            --symmetric --cipher-algo AES256 -o "$name.tar.gz.gpg" "$name.tar.gz"
+          rm -rf backup "$name.tar.gz"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: ${{ env.NAME }}.tar.gz.gpg
+          retention-days: 30

@@ -559,6 +559,10 @@ The owner confirmed the following directly. They **supersede the master plan whe
 
 **Accepted.** Migration versions since `20261213120000` are later than today's date. They are ordering keys only; the applied ones are not renamed (renaming would desynchronise the remote history). New migrations continue after the latest version.
 
+### D75. The Agoyin project becomes production ($0 hosting)
+
+**Owner decision (2026-12-09).** No paid backend plan. The free plan allows two active projects and both are in use, so `wvuhqfafhytcdixvjzwy` (formerly "dev") is the production project. All test data was removed (`supabase/scripts/2026-12-09_production_cleanup.sql`, after a verified backup); configuration kept. Development continues locally (PGlite tests, preview mode); no test orders or test payments on this project any more. Free-plan risks handled by `.github/workflows/backup-keepalive.yml`: daily encrypted backup (no backups on the free plan) and a daily API call (free projects pause after 7 days of low activity). `.env.local` points at production: a local `npm run dev` creates real records.
+
 ### D74. 24-hour retail launch; later phases frozen
 
 **Owner instruction (2026-12-09).** Launch the existing retail store within 24 hours. Launch scope: retail checkout (guest, registered, affiliate-attributed), Pay on Delivery where eligible, Paystack online payment, order management, inventory, transactional email. Frozen until after launch (code kept, not removed): Phase 4 Loyalty, Phase 5 Ambassador, Phase 6 Reviews and marketing automation, affiliate payout automation and automatic level progression (switches stay off), abandoned-cart emails, new wholesale features. Phase 1b copy/photo/Lighthouse work and policy refinement are no longer launch blockers. Wholesale stays as built (applications, approval, tier prices, server-side pricing) but is kept out of launch messaging until its delivery and payment terms are decided.

@@ -1,3 +1,5 @@
+-- ⚠️ RETIRED 2026-12-09: wvuhqfafhytcdixvjzwy is now the PRODUCTION project (D75).
+-- DO NOT RUN. Kept only as a record of what was run during development.
 -- DEVELOPMENT ONLY (wvuhqfafhytcdixvjzwy): labelled test stock for launch
 -- testing. Never run against production; production stock is entered by the
 -- owner from a real count. Adds stock only where the balance is zero.

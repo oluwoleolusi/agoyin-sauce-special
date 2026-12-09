@@ -55,6 +55,16 @@ npx supabase secrets set --env-file supabase/functions/.env
 
 The functions pick up the new secret without redeploying. `APP_BASE_URL` on dev points at `http://localhost:5173`, so test payments return to a local `npm run dev`.
 
+### Production project (D75, 2026-12-09)
+
+`wvuhqfafhytcdixvjzwy` is now production. Cleaned 2026-12-09 at about 21:20 UTC (22:20 Lagos) after two verified backups (kept by the owner outside the repository, restore-tested: all 60 application tables identical after restore). Result: 0 operational rows in 37 tables; 21 configuration tables identical to the backup; stock zero (no movements, no holds); one account (owner, super admin); order numbers restart at AGY-100001; append-only guards and both cron jobs in place; RLS on all 60 tables. Steps still to do on it:
+
+1. **Paystack:** replace the test key with the live key (owner's terminal: `PAYSTACK_SECRET_KEY=sk_live_…` in `supabase/functions/.env.production`, then `npx supabase secrets set --env-file supabase/functions/.env.production`). Live Webhook URL: `https://wvuhqfafhytcdixvjzwy.supabase.co/functions/v1/paystack-webhook`. Live mode: "Pass transaction fees to customers" unticked. Until then the test key is live on the production database: place no more test orders.
+2. **Site address:** `APP_BASE_URL=https://<domain>` and `ALLOWED_ORIGINS=https://<domain>,https://www.<domain>` (same file and command); Auth → URL configuration: Site URL and redirect URLs on the domain.
+3. **Email:** verify the domain in Resend, set `EMAIL_FROM`, then resume in Settings → Email delivery (the queue is empty). Auth SMTP through Resend.
+4. **Backups/keep-alive:** add the four repository secrets listed in the workflow file, push (approval), run it once by hand and check the artifact opens with the passphrase. GitHub disables scheduled workflows after 60 days without repository activity; re-enable from the Actions tab if warned.
+5. **Opening stock** per location, then Netlify variables, domain, publish (approval), one small live payment and refund.
+
 ### Production status found on 2026-12-09
 
 - **Supabase:** no production project. The account has two active projects (`calorie-tracker-dev`, `agoyin-sauce-special-dev`); a third free project is normally not allowed, so the owner either upgrades the organisation to Pro (recommended for a live store: no auto-pause after a week idle, daily backups) or pauses another project themselves.

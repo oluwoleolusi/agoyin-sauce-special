@@ -1,3 +1,5 @@
+-- ⚠️ RETIRED 2026-12-09: wvuhqfafhytcdixvjzwy is now the PRODUCTION project (D75).
+-- DO NOT RUN. Kept only as a record of what was run during development.
 -- One-off, DEVELOPMENT ONLY (wvuhqfafhytcdixvjzwy), 2026-12-09.
 -- Pre-launch: no real stock is tracked yet, so every non-zero balance is
 -- brought to zero with a correcting movement and an audit entry. History is
