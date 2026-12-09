@@ -159,6 +159,18 @@ These are not part of the retail launch approval. Commission is estimated on ord
 | F4  | **Online partial returns.** Deferred (2026-12-09): website partial returns and refunds will be designed with the completed Paystack integration, using actual payment records and Paystack refund behaviour. Offline returns and refunds are unaffected. Original question: Website orders keep the existing cancel/refund only; partial returns and refund records are for offline orders. Extend to online orders? |
 | F5  | **Staff invitation delivery.** Until the sending domain is verified, invitation emails reach only the business inbox; invite colleagues after the domain is set up, or tell them to sign in directly (the invitation still works when they sign in).                                                                                                                                                                 |
 
+## Launch (2026-12-09, D74) 🔴 Needed for launch
+
+| #   | Action                                                                                                                                                          |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| G1  | Set the Paystack **test** secret on dev from your own terminal and the test webhook URL (LAUNCH_CHECKLIST §0), then make one test-card payment.                 |
+| G2  | Verify a sending domain in Resend and approve resuming email (without the backlog). Or decide to launch with email paused and confirm orders by phone/WhatsApp. |
+| G3  | Approve production: create the project, migrations, functions, live Paystack key, Netlify variables, domain (LAUNCH_CHECKLIST §0 steps 1–9).                    |
+| G4  | Count and enter real opening stock per location on production.                                                                                                  |
+| G5  | Test one checkout on a real Android phone and an iPhone.                                                                                                        |
+
+Everything else in this file can be decided after launch.
+
 ## Lost demand and email (2026-12-09) 🔵 For confirmation
 
 | #   | Decision                                                                                                                                                                                                                                                      |

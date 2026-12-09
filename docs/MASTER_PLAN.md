@@ -705,6 +705,8 @@ Use separate admin permissions where practical (e.g. order operator, content edi
 
 ## 16. Phased implementation roadmap
 
+> **2026-12-09 (D74): launch scope changed.** The existing retail store launches now; this roadmap's gating (Phase 1b sign-off before launch) no longer applies. Phases 4–6, affiliate payout automation and level progression, abandoned-cart emails and new wholesale features are post-launch work. See LAUNCH_CHECKLIST.md §0 for the remaining launch steps.
+
 ### Phase 0 — Repository, architecture and project foundation
 Deliver:
 - GitHub repo initialised with main branch and development workflow.

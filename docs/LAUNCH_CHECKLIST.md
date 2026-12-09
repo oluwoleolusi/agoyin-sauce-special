@@ -25,7 +25,49 @@ This reminder is also tracked as item R12 in OWNER_DECISIONS_REQUIRED.md. **Do n
 
 ---
 
-## 1. Owner decisions still needed before launch
+## 0. 24-hour launch path (2026-12-09, D74) — this section supersedes the gating below
+
+The owner decided to launch the existing retail store now. Sections 1 and 5 (owner copy, photographs, Phase 1b refinement, Lighthouse) are **not** launch blockers any more; they continue after launch.
+
+### Verified on development (`wvuhqfafhytcdixvjzwy`), 2026-12-09
+
+- `checkout` (v1, JWT check on) and `paystack-webhook` (v1, `--no-verify-jwt`) deployed; `send-notifications` v4.
+- Live calls to the deployed checkout: guest Pay on Delivery order created (AGY-100007), server price used (a client-sent price of 1 kobo was ignored: ₦12,530 + ₦5,000 Yaba delivery); the same checkout key returned the same order; over-stock refused (`insufficient_stock`); Kitchen Power with POD refused (`pod_not_available`); affiliate code `WOLEI` attributed (AGY-100009) with one pending ₦1,000 commission; anonymous REST read of `orders` returns nothing; online payment returns 503 until the Paystack secret is set; the webhook refuses everything until then.
+- Not yet verified for real: a Paystack test-card payment and webhook delivery (needs the owner's test secret), dispatched/delivered/cancelled/refunded emails (email paused; templates covered by automated tests), any browser or phone pass.
+
+### Remaining before launch (blockers only)
+
+1. **Owner:** set the Paystack **test** secret on dev (steps below), set the test webhook URL in Paystack, then run one test-card order and one abandoned payment; the developer verifies stock, status and the webhook record.
+2. **Owner:** verify a sending domain in Resend (SPF/DKIM) and set `EMAIL_FROM` to it. Until then customers receive no email (the test sender reaches only the business inbox). If this cannot be done in time, launch with email paused and confirm orders by WhatsApp/phone (staff see every order in Admin → Orders).
+3. **Owner:** one checkout on a real Android phone and one on an iPhone against the deployed site.
+4. **Owner:** real opening stock per location (Admin → Inventory) on production. Dev test stock (`DEV TEST STOCK`) must never be copied.
+
+### Setting the Paystack test secret on dev (owner's own terminal; never paste it into chat)
+
+```
+# 1. Put the key in the gitignored file supabase/functions/.env:
+#      PAYSTACK_SECRET_KEY=sk_test_...
+# 2. Then:
+npx supabase secrets set --env-file supabase/functions/.env
+# 3. Paystack dashboard (Test mode) → Settings → API Keys & Webhooks → Test Webhook URL:
+#      https://wvuhqfafhytcdixvjzwy.supabase.co/functions/v1/paystack-webhook
+```
+
+The functions pick up the new secret without redeploying. `APP_BASE_URL` on dev points at `http://localhost:5173`, so test payments return to a local `npm run dev`.
+
+### Production deployment checklist (each step needs owner approval)
+
+1. **Supabase production project:** create it (separate from dev); enable `pg_cron` and `pg_net` _before_ migrations (the abandoned-cart schedule is created only if `pg_cron` exists); `npx supabase link`, `npx supabase db push --dry-run`, then `db push`; create the first super admin (OPERATIONS.md "First administrator").
+2. **Auth:** Site URL and redirect URLs = `https://<domain>` (and `https://www.<domain>`); SMTP through Resend on the verified domain.
+3. **Edge Functions:** `functions deploy checkout`, `functions deploy paystack-webhook --no-verify-jwt`, `functions deploy send-notifications --no-verify-jwt` (add `--use-api` without Docker). If the production project only issues `sb_publishable_…` keys (not JWTs), deploy `checkout` with `--no-verify-jwt` too; it identifies signed-in users itself.
+4. **Secrets (production, owner's terminal):** `PAYSTACK_SECRET_KEY` (live `sk_live_…`, only after a successful test run), `APP_BASE_URL=https://<domain>`, `ALLOWED_ORIGINS=https://<domain>,https://www.<domain>`, `RESEND_API_KEY`, `EMAIL_FROM` (verified domain), `EMAIL_REPLY_TO`, `SUPPORT_PHONE`, `NOTIFICATIONS_CRON_SECRET`; then the email cron job (EMAIL_SETUP.md).
+5. **Paystack live:** business activated for live payments; Live Webhook URL `https://<prod-ref>.supabase.co/functions/v1/paystack-webhook`.
+6. **Netlify:** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (production public key), `VITE_APP_BASE_URL=https://<domain>`; build `npm run build`, publish `dist` (netlify.toml already has the SPA redirect and security headers). No server secrets in Netlify.
+7. **Domain/DNS:** custom domain on Netlify with HTTPS; Resend DNS records on the same domain.
+8. **Store data:** real opening stock per location; Settings → New-order email address; Abuja POD stays off.
+9. **Smoke test on production:** one small live card payment end to end, then refund it from the Paystack dashboard and record the refund in Admin.
+
+## 1. Owner decisions still needed before launch (post-launch since D74, except where listed in §0)
 
 See OWNER_DECISIONS_REQUIRED.md for details.
 

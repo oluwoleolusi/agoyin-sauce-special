@@ -4,6 +4,12 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Launch readiness sprint — 2026-12-09
+
+- `checkout` and `paystack-webhook` Edge Functions deployed to the **development** project (first deployment); live checks recorded in LAUNCH_CHECKLIST §0.
+- Development test stock (`supabase/scripts/2026-12-09_dev_test_stock.sql`, labelled `DEV TEST STOCK`): sauce 20 and oil 10 at Lagos Mainland.
+- Docs: 24-hour launch path, production deployment checklist (LAUNCH_CHECKLIST §0), D74 scope freeze, owner launch actions G1–G5.
+
 ### Final operational adjustments — 2026-12-09
 
 - **Development inventory reset to zero** at Lagos Mainland, Lagos Island, Lagos (unassigned) and Abuja: four correcting movements ("Pre-launch testing: inventory reset") with audit entries; history kept (`supabase/scripts/2026-12-09_dev_inventory_reset.sql`).
