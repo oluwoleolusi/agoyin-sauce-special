@@ -894,7 +894,7 @@ function Editor({ loaded, onReload }: { loaded: Loaded; onReload: () => void }) 
                   <p className="text-sm">
                     <strong>{totalAvailable}</strong> available to sell.{' '}
                     <Link
-                      to="/admin/inventory"
+                      to={`/admin/inventory?product=${encodeURIComponent(product.id)}#adjust`}
                       className="font-semibold underline underline-offset-4"
                     >
                       Record stock

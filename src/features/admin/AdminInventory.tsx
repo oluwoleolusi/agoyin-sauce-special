@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '../../components/Button'
 import { Notice } from '../../components/Notice'
 import { Spinner } from '../../components/Spinner'
@@ -8,7 +8,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { buttonClasses } from '../../components/buttonClasses'
 import { formatLagosDateTime } from '../../lib/dates'
 import { callRpc, requireSupabase, rowsOf } from '../../lib/supabase'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { AdminField, AdminTitle, DataTable, Select, TextInput } from './admin-ui'
 import { STOCK_STATE_LABELS, loadStockStatus, needsRestock, type StockStatus } from './stock-status'
 
@@ -160,9 +160,10 @@ export function AdminInventory() {
       loadStockStatus(),
       callRpc<Shortfall[] | null>('admin_stock_shortfalls').then((r) => r ?? []),
     ])
-    // Not-stocked rows are noise in the table, but stay choosable in the forms.
-    const levels = statuses.filter((r) => r.stock_state !== 'not_stocked' || r.on_hand !== 0)
-    return { levels, locations, movements, statuses, shortfalls }
+    // Every stock-tracked product is listed at every place, including places it
+    // has never been stocked (zero, "Not stocked here"), so opening stock can be
+    // recorded on a new shop.
+    return { levels: statuses, locations, movements, statuses, shortfalls }
   }, [])
   const [thTarget, setThTarget] = useState('')
   const [thLow, setThLow] = useState('')
@@ -201,14 +202,35 @@ export function AdminInventory() {
     data.reload()
   }
   const [target, setTarget] = useState('')
+  // From a product page: ?product=<id>#adjust narrows the form to that product.
+  const [params, setParams] = useSearchParams()
+  const onlyProduct = params.get('product')
   const [direction, setDirection] = useState<'add' | 'remove'>('add')
   const [qty, setQty] = useState('')
   const [reason, setReason] = useState<string>('restock')
   const [confirming, setConfirming] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
+  const adjustChoices =
+    data.data?.statuses.filter(
+      (l) =>
+        !(direction === 'add' && l.holds_unassigned) &&
+        (!onlyProduct || l.product_id === onlyProduct),
+    ) ?? []
+  const onlyChoice = onlyProduct && adjustChoices.length === 1 ? adjustChoices[0] : undefined
+  // A product with a single place is preselected; otherwise the place is chosen deliberately.
+  const chosen = target || (onlyChoice ? `${onlyChoice.product_id}|${onlyChoice.location_id}` : '')
+  // The form renders after data loads, so jump to it then (a plain #adjust link
+  // from another page has nothing to scroll to on arrival).
+  const loaded = data.status === 'ready'
+  useEffect(() => {
+    if (loaded && window.location.hash === '#adjust') {
+      document.getElementById('adjust')?.scrollIntoView({ behavior: 'smooth' })
+    }
+  }, [loaded])
+
   const place = (id: string) => data.data?.locations.find((l) => l.id === id)?.name ?? ''
-  const level = data.data?.statuses.find((l) => `${l.product_id}|${l.location_id}` === target)
+  const level = data.data?.statuses.find((l) => `${l.product_id}|${l.location_id}` === chosen)
   const amount = /^\d+$/.test(qty.trim()) ? Number(qty.trim()) : NaN
   const delta = direction === 'add' ? amount : -amount
   const after = level ? level.on_hand + delta : NaN
@@ -342,88 +364,93 @@ export function AdminInventory() {
       {data.status === 'loading' && <Spinner label="Loading stock" />}
       {data.status === 'error' && <Notice tone="error">{data.error}</Notice>}
       {data.data?.levels.length === 0 && (
-        <EmptyState title="No products are tracking stock">
-          Turn on “Track stock” on a product to count it here.
+        <EmptyState title="No product is set to “Stock tracked”">
+          Products procured or made to order hold no stock. To count a product here, set its supply
+          type to “Stock tracked” in Products.
         </EmptyState>
       )}
-      {data.data && data.data.levels.length > 0 && (
+      {data.data && (
         <>
-          <DataTable
-            label="Stock levels"
-            rows={data.data.levels}
-            rowKey={(l) => `${l.product_id}${l.location_id}`}
-            columns={[
-              {
-                header: 'Product',
-                primary: true,
-                cell: (l) => (
-                  <>
-                    {l.product_name}
-                    <span className="block text-xs font-normal text-ink-muted">
-                      {place(l.location_id)}
-                    </span>
-                  </>
-                ),
-              },
-              { header: 'On hand', align: 'right', cell: (l) => l.on_hand },
-              { header: 'Held for orders', align: 'right', cell: (l) => l.reserved },
-              {
-                header: 'Available',
-                align: 'right',
-                cell: (l) => {
-                  const a = l.available
-                  return (
-                    <strong className={a > 0 ? 'text-ink' : 'text-brand-deep'}>
-                      {a > 0 ? a : a === 0 ? '0 (sold out)' : `Short by ${String(-a)}`}
-                    </strong>
-                  )
-                },
-              },
-              {
-                header: 'Status',
-                cell: (l) => {
-                  const s = l
-                  return (
+          {data.data.levels.length > 0 && (
+            <DataTable
+              label="Stock levels"
+              rows={data.data.levels}
+              rowKey={(l) => `${l.product_id}${l.location_id}`}
+              columns={[
+                {
+                  header: 'Product',
+                  primary: true,
+                  cell: (l) => (
                     <>
-                      <span className={needsRestock(s) ? 'font-semibold text-brand-deep' : ''}>
-                        {STOCK_STATE_LABELS[s.stock_state]}
+                      {l.product_name}
+                      <span className="block text-xs font-normal text-ink-muted">
+                        {place(l.location_id)}
                       </span>
-                      {s.holds_unassigned && (
-                        <span className="block text-xs text-ink-muted">
-                          Available is for all of Lagos
-                        </span>
-                      )}
-                      {s.low_stock_level !== null && (
-                        <span className="block text-xs text-ink-muted">
-                          Low at {s.low_stock_level} · restock to {s.restock_to_level}
-                          {s.recommended_restock ? ` · order ${String(s.recommended_restock)}` : ''}
-                        </span>
-                      )}
                     </>
-                  )
+                  ),
                 },
-              },
-              {
-                header: 'Change',
-                align: 'right',
-                cell: (l) => (
-                  <button
-                    type="button"
-                    className="text-sm font-semibold underline underline-offset-4"
-                    onClick={() => {
-                      startAdjust(l)
-                    }}
-                  >
-                    Adjust
-                    <span className="sr-only">
-                      {' '}
-                      {l.product_name} in {place(l.location_id)}
-                    </span>
-                  </button>
-                ),
-              },
-            ]}
-          />
+                { header: 'On hand', align: 'right', cell: (l) => l.on_hand },
+                { header: 'Held for orders', align: 'right', cell: (l) => l.reserved },
+                {
+                  header: 'Available',
+                  align: 'right',
+                  cell: (l) => {
+                    const a = l.available
+                    return (
+                      <strong className={a > 0 ? 'text-ink' : 'text-brand-deep'}>
+                        {a > 0 ? a : a === 0 ? '0 (sold out)' : `Short by ${String(-a)}`}
+                      </strong>
+                    )
+                  },
+                },
+                {
+                  header: 'Status',
+                  cell: (l) => {
+                    const s = l
+                    return (
+                      <>
+                        <span className={needsRestock(s) ? 'font-semibold text-brand-deep' : ''}>
+                          {STOCK_STATE_LABELS[s.stock_state]}
+                        </span>
+                        {s.holds_unassigned && (
+                          <span className="block text-xs text-ink-muted">
+                            Available is for all of Lagos
+                          </span>
+                        )}
+                        {s.low_stock_level !== null && (
+                          <span className="block text-xs text-ink-muted">
+                            Low at {s.low_stock_level} · restock to {s.restock_to_level}
+                            {s.recommended_restock
+                              ? ` · order ${String(s.recommended_restock)}`
+                              : ''}
+                          </span>
+                        )}
+                      </>
+                    )
+                  },
+                },
+                {
+                  header: 'Change',
+                  align: 'right',
+                  cell: (l) => (
+                    <button
+                      type="button"
+                      className="text-sm font-semibold underline underline-offset-4"
+                      onClick={() => {
+                        startAdjust(l)
+                      }}
+                    >
+                      Adjust
+                      <span className="sr-only">
+                        {' '}
+                        {l.product_name} in {place(l.location_id)}
+                      </span>
+                    </button>
+                  ),
+                },
+              ]}
+            />
+          )}
 
           <section
             id="adjust"
@@ -451,24 +478,34 @@ export function AdminInventory() {
             >
               <AdminField label="Product and place">
                 <Select
-                  value={target}
+                  value={chosen}
                   onChange={(e) => {
                     setTarget(e.target.value)
                     setMessage(null)
                   }}
                 >
                   <option value="">Choose…</option>
-                  {data.data.statuses
-                    .filter((l) => !(direction === 'add' && l.holds_unassigned))
-                    .map((l) => (
-                      <option
-                        key={`${l.product_id}${l.location_id}`}
-                        value={`${l.product_id}|${l.location_id}`}
-                      >
-                        {l.product_name} — {l.location_name} ({l.on_hand} on hand)
-                      </option>
-                    ))}
+                  {adjustChoices.map((l) => (
+                    <option
+                      key={`${l.product_id}${l.location_id}`}
+                      value={`${l.product_id}|${l.location_id}`}
+                    >
+                      {l.product_name} — {l.location_name} ({l.on_hand} on hand)
+                    </option>
+                  ))}
                 </Select>
+                {onlyProduct && (
+                  <button
+                    type="button"
+                    className="mt-1 text-xs font-semibold underline underline-offset-4"
+                    onClick={() => {
+                      setParams({}, { replace: true })
+                      setTarget('')
+                    }}
+                  >
+                    Show all products
+                  </button>
+                )}
               </AdminField>
               <fieldset>
                 <legend className="mb-1 block text-xs font-semibold text-ink-muted uppercase">
