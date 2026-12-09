@@ -45,6 +45,8 @@ const ENTITY_LABELS: Record<string, string> = {
   withdrawal_requests: 'Withdrawal',
   app_settings: 'Setting',
   user_roles: 'Staff role',
+  staff: 'Team member',
+  staff_suspensions: 'Staff suspension',
 }
 
 /** Filter categories → the entity types they cover. */
@@ -98,7 +100,11 @@ export const AUDIT_CATEGORIES: { value: string; label: string; types: string[] }
       'wholesale_tiers',
     ],
   },
-  { value: 'access', label: 'Settings and staff access', types: ['app_settings', 'user_roles'] },
+  {
+    value: 'access',
+    label: 'Settings and staff access',
+    types: ['app_settings', 'user_roles', 'staff', 'staff_suspensions'],
+  },
 ]
 
 const ACTION_TEXT: Record<string, string> = {
@@ -113,6 +119,17 @@ const ACTION_TEXT: Record<string, string> = {
   offline_sale_voided: 'Offline sale voided',
   offline_fulfilment_changed: 'Offline order status changed',
   offline_payment_recorded: 'Offline order payment received',
+  offline_payment_voided: 'Offline order payment cancelled',
+  offline_refund_recorded: 'Offline order refund paid',
+  offline_location_changed: 'Offline sale stock location corrected',
+  order_location_set: 'Order supply place chosen',
+  stock_transfer: 'Stock moved between places',
+  staff_invited: 'Team member invited',
+  staff_invitation_revoked: 'Team invitation withdrawn',
+  staff_invitation_accepted: 'Team invitation accepted',
+  staff_roles_changed: 'Team member roles changed',
+  staff_suspended: 'Team member suspended',
+  staff_reinstated: 'Team member reinstated',
   order_status_change: 'Order status changed',
   pod_collection: 'Pay on Delivery collection recorded',
   stock_adjustment: 'Stock adjusted',

@@ -17,6 +17,7 @@ import { AdminProductEdit } from './AdminProductEdit'
 import { AdminProducts } from './AdminProducts'
 import { AdminSettings } from './AdminSettings'
 import { AdminSubscribers } from './AdminSubscribers'
+import { AdminTeam } from './AdminTeam'
 import { ROLE_LABELS } from './admin-nav'
 
 /**
@@ -74,6 +75,7 @@ export default function AdminApp() {
         <Route path="commissions" element={guarded('finance_operator', <AdminCommissions />)} />
         <Route path="subscribers" element={guarded('super_admin', <AdminSubscribers />)} />
         <Route path="settings" element={guarded('super_admin', <AdminSettings />)} />
+        <Route path="settings/team" element={guarded('super_admin', <AdminTeam />)} />
         <Route path="audit" element={guarded('finance_operator', <AdminAuditLog />)} />
         <Route path="*" element={<AdminNotFound />} />
       </Route>

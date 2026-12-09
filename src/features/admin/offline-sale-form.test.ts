@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { buildSalePayload, lagosNow, lagosToIso, type SaleFormInput } from './offline-sale-form'
+import {
+  buildSalePayload,
+  lagosNow,
+  lagosToIso,
+  offlineOrderState,
+  overpaymentMessage,
+  type OfflineOrderFigures,
+  type SaleFormInput,
+} from './offline-sale-form'
 
 const NOW = new Date('2026-12-07T12:00:00Z') // 13:00 in Lagos
 
@@ -61,7 +69,18 @@ describe('offline sale form', () => {
     ).toMatch(/listed twice/)
     expect(err({ soldDate: '2026-12-08' })).toMatch(/future/)
     expect(err({ soldDate: '' })).toMatch(/date and time/)
-    expect(err({ paymentStatus: 'part_paid', amountPaid: '50000' })).toMatch(/part payment/)
+    expect(err({ paymentStatus: 'part_paid', amountPaid: '50000' })).toBe(
+      'The customer has paid ₦18,149.50 more than the order total of ₦31,850.50. Please check the amount entered.',
+    )
+    expect(err({ paymentStatus: 'part_paid', amountPaid: '31850.50' })).toMatch(
+      /choose Paid in full/,
+    )
+    expect(err({ paymentStatus: 'part_paid', amountPaid: '' })).toMatch(/paid so far/)
+    expect(err({ paymentStatus: 'paid', paymentMethod: '' })).toMatch(/how the customer paid/)
+    expect(err({ paymentStatus: 'unpaid', fulfilmentStatus: 'completed' })).toMatch(
+      /only be completed once it is fully paid/,
+    )
+    expect(err({ allowShortfall: true, shortfallReason: ' ' })).toMatch(/reason/)
     expect(err({ customerEmail: 'not-an-email' })).toMatch(/email/)
     expect(err({ customerName: '  ' })).toMatch(/customer’s name/)
   })
@@ -104,5 +123,113 @@ describe('offline sale form', () => {
     expect(lagosToIso('2026-12-07', '00:30')).toBe('2026-12-06T23:30:00.000Z')
     expect(lagosToIso('2026-13-07', '00:30')).toBeNull()
     expect(lagosNow(NOW)).toEqual({ date: '2026-12-07', time: '13:00' })
+  })
+})
+
+describe('offline payments', () => {
+  it('records no payment method for unpaid orders, and the method and reference when paid', () => {
+    const unpaid = buildSalePayload(
+      form({ paymentStatus: 'unpaid', paymentMethod: 'cash' }),
+      'k',
+      NOW,
+    )
+    expect(unpaid.ok && unpaid.payload).not.toHaveProperty('payment_method')
+    const paid = buildSalePayload(form({ paymentReference: ' TRF-12 ' }), 'k', NOW)
+    expect(paid.ok && paid.payload).toMatchObject({
+      payment_method: 'cash',
+      payment_reference: 'TRF-12',
+    })
+  })
+
+  it('names the excess amount', () => {
+    expect(overpaymentMessage(2_200_000, 2_000_000)).toBe(
+      'The customer has paid ₦2,000 more than the outstanding balance of ₦20,000. Please check the amount entered.',
+    )
+  })
+
+  it('sends the shortfall decision with its reason', () => {
+    const r = buildSalePayload(
+      form({ allowShortfall: true, shortfallReason: ' Paid order first ' }),
+      'k',
+      NOW,
+    )
+    expect(r.ok && r.payload).toMatchObject({
+      allow_shortfall: true,
+      shortfall_reason: 'Paid order first',
+    })
+  })
+})
+
+describe('offline order status', () => {
+  const base: OfflineOrderFigures = {
+    status: 'completed',
+    payment_status: 'unpaid',
+    fulfilment_status: 'recorded',
+    total_kobo: 3_000_000,
+    amount_paid_kobo: 0,
+    sold_quantity: 3,
+    returned_quantity: 0,
+    refund_owed_kobo: 0,
+    refunded_kobo: 0,
+    waiting_stock: 0,
+  }
+  const state = (o: Partial<OfflineOrderFigures>) => offlineOrderState({ ...base, ...o })
+
+  it('says what needs to happen before fulfilment starts', () => {
+    expect(state({}).label).toBe('Awaiting payment')
+    expect(state({ payment_status: 'part_paid', amount_paid_kobo: 1_000_000 })).toMatchObject({
+      label: 'Part-paid',
+      payment: 'Part-paid (₦20,000 due)',
+    })
+    expect(state({ payment_status: 'paid', amount_paid_kobo: 3_000_000 }).label).toBe(
+      'Awaiting processing',
+    )
+  })
+
+  it('never shows an unpaid delivered order as completed', () => {
+    expect(state({ fulfilment_status: 'delivered' })).toMatchObject({
+      label: 'Delivered — payment outstanding',
+      group: 'delivered_payment_due',
+    })
+    expect(
+      state({ fulfilment_status: 'delivered', payment_status: 'paid', amount_paid_kobo: 3_000_000 })
+        .label,
+    ).toBe('Delivered, ready to complete')
+    expect(
+      state({ fulfilment_status: 'completed', payment_status: 'paid', amount_paid_kobo: 3_000_000 })
+        .label,
+    ).toBe('Completed')
+  })
+
+  it('shows returns and refunds instead of an ordinary completed order', () => {
+    const paidDone = {
+      fulfilment_status: 'completed',
+      payment_status: 'paid',
+      amount_paid_kobo: 3_000_000,
+    }
+    expect(state({ ...paidDone, returned_quantity: 1, refund_owed_kobo: 1_000_000 })).toMatchObject(
+      {
+        label: 'Partially returned',
+        flags: ['Refund due ₦10,000'],
+      },
+    )
+    expect(
+      state({
+        ...paidDone,
+        returned_quantity: 1,
+        refund_owed_kobo: 1_000_000,
+        refunded_kobo: 1_000_000,
+      }).flags,
+    ).toEqual(['Partially refunded'])
+    expect(
+      state({
+        ...paidDone,
+        returned_quantity: 3,
+        refund_owed_kobo: 3_000_000,
+        refunded_kobo: 3_000_000,
+      }),
+    ).toMatchObject({ label: 'Returned', flags: ['Refunded'] })
+    expect(state({ status: 'voided' }).label).toBe('Voided')
+    expect(state({ waiting_stock: 2 }).flags).toContain('Waiting for stock')
   })
 })

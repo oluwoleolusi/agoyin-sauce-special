@@ -538,6 +538,27 @@ The owner confirmed the following directly. They **supersede the master plan whe
 - **Kitchen Power description:** the purchasing conditions (lead time, minimum) live only in "More information"; the description keeps the audience paragraph.
 - **Affiliate terms:** a draft page states approved rules only and marks every open provision; acceptance is not required.
 
+### D67. Lagos places, allocations and controlled overselling
+
+**Implemented (2026-12-09).**
+
+- Lagos is a **region** with two physical places (Mainland, Island) and one non-physical holder, "Lagos (unassigned)" (the old `lagos` row, kept so its history and the delivery zones stay valid). The holder holds legacy stock and the reservations of orders without a chosen place. Its "available" is the whole region's.
+- Staff choose the place manually (no address classification). Stock leaves the shelf only at a physical place that physically has it; otherwise the order keeps its allocation and is flagged `location_needed` or `stock_shortfall`. Dispatch is refused until the stock is taken.
+- Overselling is a **staff decision** on offline sales only (tick + reason, audited). Customer checkout still refuses what the region cannot supply. Paid orders take priority by being allowed to take the shelf; the displaced unpaid orders stay visible as shortfalls. No automatic cancellation or notification (not decided by the owner).
+- Narrow race accepted: `create_payment_attempt` locks on (product, reservation place), as before.
+
+### D68. Offline payments, statuses, returns and refunds
+
+**Implemented (2026-12-09).** Payments and refunds are append-only records; the sale's totals are derived from them. Payment method lives on the payment. "Completed" requires fully paid (constraint; existing violations were moved to "delivered" with an audit row — none existed on dev). The refund owed defaults to `qty × price × paid / total`, capped by what remains paid and unrefunded. Online orders keep their existing cancel/refund statuses (no partial returns online).
+
+### D69. Team & Permissions
+
+**Implemented (2026-12-09).** Built on the existing four roles; no per-person overrides. Super admins only, enforced in the database. Invitations use the existing email sign-in: roles are granted by `accept_staff_invitations()` when a confirmed address with an open, unexpired invitation signs in. Suspension is a separate table (history kept); `has_role`/`is_staff`/`my_roles` ignore suspended users. A trigger keeps at least one active super admin. Every change is audited; nothing is deleted.
+
+### D70. Migration version numbers ahead of the calendar
+
+**Accepted.** Migration versions since `20261213120000` are later than today's date. They are ordering keys only; the applied ones are not renamed (renaming would desynchronise the remote history). New migrations continue after the latest version.
+
 ### D51. Migrations still edited in place
 
 **Accepted.** D36 still applies:

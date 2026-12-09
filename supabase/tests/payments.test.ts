@@ -12,6 +12,7 @@ import {
   setLagosStock,
   service,
   user,
+  supplyFrom,
 } from './helpers/db'
 
 let db: PGlite
@@ -96,11 +97,14 @@ describe('payment verification', () => {
   it('confirms the order on verified success', async () => {
     const { order, reference } = await orderWithPayment()
     expect(await verify(reference, 'success', 3006000)).toBe('applied_success')
+    // Paid, but stock waits until staff choose Lagos Mainland or Island.
     expect(await orderState(order.order_id)).toEqual({
       status: 'payment_confirmed',
       payment_status: 'paid',
-      needs_attention: null,
+      needs_attention: 'location_needed',
     })
+    await supplyFrom(db, order.order_id)
+    expect((await orderState(order.order_id))?.needs_attention).toBeNull()
     const history = await db.query<{ to_status: string; actor_type: string }>(
       'select to_status, actor_type from public.order_status_history where order_id = $1 order by id',
       [order.order_id],
@@ -178,12 +182,14 @@ describe('payment verification', () => {
 
   it('commits reserved stock exactly once on payment', async () => {
     await setLagosStock(db, PRODUCT.sauce800g, 10)
-    const { reference } = await orderWithPayment()
+    const { reference, order } = await orderWithPayment()
+    // Lagos orders are deducted at the place staff choose (here, before payment).
+    await supplyFrom(db, order.order_id)
     await verify(reference, 'success', 3006000)
     await verify(reference, 'success', 3006000)
     const level = await db.query<{ on_hand: number; reserved: number }>(
       'select on_hand, reserved from public.inventory_levels where product_id = $1 and location_code = $2',
-      [PRODUCT.sauce800g, 'lagos'],
+      [PRODUCT.sauce800g, 'lagos_mainland'],
     )
     expect(level.rows[0]).toEqual({ on_hand: 8, reserved: 0 })
   })

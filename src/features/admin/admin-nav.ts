@@ -55,7 +55,8 @@ export const ADMIN_NAV: { label: string; items: AdminNavItem[] }[] = [
   {
     label: 'Administration',
     items: [
-      { to: '/admin/settings', label: 'Settings', role: 'super_admin' },
+      { to: '/admin/settings', label: 'Settings', role: 'super_admin', end: true },
+      { to: '/admin/settings/team', label: 'Team & Permissions', role: 'super_admin' },
       { to: '/admin/audit', label: 'Audit log', role: 'finance_operator' },
     ],
   },

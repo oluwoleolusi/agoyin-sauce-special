@@ -1,4 +1,4 @@
-import { parseNairaToKobo } from '../../lib/money'
+import { formatNaira, parseNairaToKobo } from '../../lib/money'
 
 /** Offline sales: labels and the checks run before a sale is sent to the database. */
 
@@ -30,7 +30,7 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
 
 /** Fulfilment stages of an offline order, in order (they only move forward). */
 export const FULFILMENT_LABELS: Record<string, string> = {
-  recorded: 'Recorded, awaiting processing',
+  recorded: 'Not started',
   preparing: 'Preparing',
   ready_for_dispatch: 'Ready for dispatch',
   dispatched: 'Dispatched',
@@ -59,10 +59,16 @@ export interface SaleFormInput {
   soldDate: string
   soldTime: string
   channel: string
+  /** Only when money was received with the sale. */
   paymentMethod: string
   paymentStatus: string
   /** Naira, as typed; part payments only. */
   amountPaid: string
+  /** Optional transfer or POS reference for the payment taken now. */
+  paymentReference?: string
+  /** Staff confirmed recording the sale although stock is short. */
+  allowShortfall?: boolean
+  shortfallReason?: string
   customerName: string
   customerPhone: string
   customerEmail: string
@@ -77,9 +83,12 @@ export interface SalePayload {
   location_id: string
   sold_at: string
   channel: string
-  payment_method: string
+  payment_method?: string
+  payment_reference?: string
   payment_status: string
   amount_paid_kobo?: number
+  allow_shortfall?: boolean
+  shortfall_reason?: string
   customer: { name: string; phone: string; email: string }
   note: string
   fulfilment_status: string
@@ -152,18 +161,33 @@ export function buildSalePayload(
     return { ok: false, error: 'The sale date cannot be in the future.' }
   }
   if (!f.channel) return { ok: false, error: 'Choose how the sale was made.' }
-  if (!f.paymentMethod) return { ok: false, error: 'Choose the payment method.' }
   if (!f.paymentStatus) return { ok: false, error: 'Choose the payment status.' }
+  const received = f.paymentStatus !== 'unpaid'
+  if (received && !f.paymentMethod) return { ok: false, error: 'Choose how the customer paid.' }
   let amountPaid: number | undefined
   if (f.paymentStatus === 'part_paid') {
     const paid = parseNairaToKobo(f.amountPaid)
-    if (paid === null || paid <= 0 || paid >= totalKobo) {
+    if (paid === null || paid <= 0) {
+      return { ok: false, error: 'Enter the amount the customer has paid so far.' }
+    }
+    if (paid > totalKobo) return { ok: false, error: overpaymentMessage(paid, totalKobo, 'total') }
+    if (paid === totalKobo) {
       return {
         ok: false,
-        error: 'For a part payment, enter an amount above ₦0 and below the total.',
+        error: `That is the full total of ${formatNaira(totalKobo)}; choose Paid in full.`,
       }
     }
     amountPaid = paid
+  }
+  const fulfilment = f.fulfilmentStatus ?? 'recorded'
+  if (fulfilment === 'completed' && f.paymentStatus !== 'paid') {
+    return {
+      ok: false,
+      error: 'An order can only be completed once it is fully paid. Choose another order status.',
+    }
+  }
+  if (f.allowShortfall && (f.shortfallReason ?? '').trim().length < 3) {
+    return { ok: false, error: 'Give a reason for recording this sale while stock is short.' }
   }
   if (!f.customerName.trim()) return { ok: false, error: 'Enter the customer’s name.' }
   const email = f.customerEmail.trim()
@@ -178,13 +202,146 @@ export function buildSalePayload(
       location_id: f.locationId,
       sold_at: soldAt,
       channel: f.channel,
-      payment_method: f.paymentMethod,
+      ...(received && { payment_method: f.paymentMethod }),
+      ...(received &&
+        f.paymentReference?.trim() && { payment_reference: f.paymentReference.trim() }),
       payment_status: f.paymentStatus,
       ...(amountPaid !== undefined && { amount_paid_kobo: amountPaid }),
+      ...(f.allowShortfall && {
+        allow_shortfall: true,
+        shortfall_reason: (f.shortfallReason ?? '').trim(),
+      }),
       customer: { name: f.customerName.trim(), phone: f.customerPhone.trim(), email },
       note: f.note.trim(),
-      fulfilment_status: f.fulfilmentStatus ?? 'recorded',
+      fulfilment_status: fulfilment,
       items,
     },
   }
+}
+
+/**
+ * The message staff see when an amount is more than is owed. Same wording as
+ * the database, which checks again.
+ */
+export function overpaymentMessage(
+  amountKobo: number,
+  owedKobo: number,
+  of: 'outstanding balance' | 'total' = 'outstanding balance',
+): string {
+  return `The customer has paid ${formatNaira(amountKobo - owedKobo)} more than the ${
+    of === 'total' ? 'order total' : 'outstanding balance'
+  } of ${formatNaira(owedKobo)}. Please check the amount entered.`
+}
+
+/** The figures an offline order's status is worked out from (as the database returns them). */
+export interface OfflineOrderFigures {
+  status: string
+  payment_status: string
+  fulfilment_status: string
+  total_kobo: number
+  amount_paid_kobo: number
+  sold_quantity?: number
+  returned_quantity?: number
+  refund_owed_kobo?: number
+  refunded_kobo?: number
+  waiting_stock?: number
+}
+
+export type OfflineGroup =
+  | 'awaiting_payment'
+  | 'part_paid'
+  | 'awaiting_processing'
+  | 'in_preparation'
+  | 'dispatched'
+  | 'delivered_payment_due'
+  | 'delivered'
+  | 'returns'
+  | 'done'
+
+export interface OfflineOrderState {
+  /** What staff need to know first. */
+  label: string
+  tone: 'neutral' | 'info' | 'warning' | 'success'
+  /** Money: Paid / Part-paid (₦x due) / Unpaid. */
+  payment: string
+  /** Extra flags: returns, refunds, stock still to come. */
+  flags: string[]
+  group: OfflineGroup
+}
+
+/**
+ * One status that says what needs to happen, from the independent payment,
+ * fulfilment, return and refund records. Never "Completed" with money owed.
+ */
+export function offlineOrderState(s: OfflineOrderFigures): OfflineOrderState {
+  const due = Math.max(s.total_kobo - s.amount_paid_kobo, 0)
+  const payment =
+    s.payment_status === 'paid'
+      ? 'Paid'
+      : s.payment_status === 'part_paid'
+        ? `Part-paid (${formatNaira(due)} due)`
+        : 'Unpaid'
+  const flags: string[] = []
+  const sold = s.sold_quantity ?? 0
+  const returned = s.returned_quantity ?? 0
+  const owed = s.refund_owed_kobo ?? 0
+  const refunded = s.refunded_kobo ?? 0
+  if (owed > refunded) flags.push(`Refund due ${formatNaira(owed - refunded)}`)
+  if (refunded > 0) {
+    flags.push(
+      refunded >= s.amount_paid_kobo && s.amount_paid_kobo > 0 ? 'Refunded' : 'Partially refunded',
+    )
+  }
+  if ((s.waiting_stock ?? 0) > 0) flags.push('Waiting for stock')
+
+  if (s.status === 'voided')
+    return { label: 'Voided', tone: 'neutral', payment, flags, group: 'done' }
+  if (returned > 0) {
+    const full = returned >= sold
+    return {
+      label: full ? 'Returned' : 'Partially returned',
+      tone: owed > refunded ? 'warning' : 'neutral',
+      payment,
+      flags,
+      group: owed > refunded ? 'returns' : 'done',
+    }
+  }
+  const stage = s.fulfilment_status
+  if (stage === 'recorded') {
+    if (s.payment_status === 'paid') {
+      return {
+        label: 'Awaiting processing',
+        tone: 'info',
+        payment,
+        flags,
+        group: 'awaiting_processing',
+      }
+    }
+    return s.payment_status === 'part_paid'
+      ? { label: 'Part-paid', tone: 'warning', payment, flags, group: 'part_paid' }
+      : { label: 'Awaiting payment', tone: 'warning', payment, flags, group: 'awaiting_payment' }
+  }
+  if (stage === 'preparing' || stage === 'ready_for_dispatch') {
+    return {
+      label: FULFILMENT_LABELS[stage] ?? stage,
+      tone: 'info',
+      payment,
+      flags,
+      group: 'in_preparation',
+    }
+  }
+  if (stage === 'dispatched')
+    return { label: 'Dispatched', tone: 'info', payment, flags, group: 'dispatched' }
+  if (stage === 'delivered') {
+    return s.payment_status === 'paid'
+      ? { label: 'Delivered, ready to complete', tone: 'info', payment, flags, group: 'delivered' }
+      : {
+          label: 'Delivered — payment outstanding',
+          tone: 'warning',
+          payment,
+          flags,
+          group: 'delivered_payment_due',
+        }
+  }
+  return { label: 'Completed', tone: 'success', payment, flags, group: 'done' }
 }

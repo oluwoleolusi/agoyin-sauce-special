@@ -256,6 +256,14 @@ Applied to the development project only (dry runs clean). Additive: new types, c
 
 The checkout's random UUID idempotency key doubles as the guest access token, and only its SHA-256 hash is stored. `get_order_summary(order_number, token)` returns a limited view of the order.
 
+### Lagos places, payments, refunds and team (`20261213140000`–`20261213170000`)
+
+- `inventory_locations.region` and `holds_unassigned` (one holder per region: `lagos` = "Lagos (unassigned)"); new `lagos_mainland`, `lagos_island`. Movement reasons `transfer`, `location_correction`.
+- `stock_reservations.offline_sale_id` (exactly one of order / offline sale). Helpers `location_on_hand`, `location_allocated`, region-aware `available_stock`, `sale_available_stock`, `stock_lock`. `commit_order_stock` takes stock only at a physical place with stock on hand.
+- RPCs: `admin_set_order_location`, `admin_transfer_stock`, `admin_stock_status` (adds region, holds_unassigned, shortfall; states `short`, `unassigned`), `admin_stock_shortfalls`.
+- `offline_sale_payments` and `offline_sale_refunds` (append-only; payments can be voided once). `offline_sales.payment_method` nullable; constraint `offline_sales_completed_is_paid`. RPCs: `admin_record_offline_payment` (5 args), `admin_void_offline_payment`, `admin_set_offline_location`, `admin_offline_refund_suggestion`, `admin_return_offline_sale_item` (7 args), `admin_record_offline_refund`, `admin_offline_sales(search, limit, open_only)`.
+- `staff_suspensions`, `staff_invitations`; `is_suspended`; `has_role`/`is_staff`/`my_roles` exclude suspended users; trigger `guard_last_super_admin`. RPCs: `admin_list_staff`, `admin_invite_staff`, `admin_revoke_staff_invitation`, `accept_staff_invitations`, `admin_set_staff_roles`, `admin_suspend_staff`, `admin_reinstate_staff`. `claim_events` (old sender) skips `staff_invitation`.
+
 ## Planned (not yet in the schema)
 
 | Area        | Planned tables / changes                                                                                                                                                                                        | Phase |

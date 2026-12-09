@@ -28,11 +28,14 @@ import {
   lagosNow,
   lagosToIso,
   lineTotalKobo,
+  offlineOrderState,
+  overpaymentMessage,
+  type OfflineOrderFigures,
   type SaleFormInput,
   type SaleLineInput,
 } from './offline-sale-form'
 
-interface SaleSummary {
+interface SaleSummary extends OfflineOrderFigures {
   id: string
   reference: string
   sold_at: string
@@ -43,6 +46,11 @@ interface SaleSummary {
   amount_paid_kobo: number
   fulfilment_status: string
   status: 'completed' | 'voided'
+  sold_quantity: number
+  returned_quantity: number
+  refund_owed_kobo: number
+  refunded_kobo: number
+  waiting_stock: number
   customer_name: string | null
   location_name: string
   items: string | null
@@ -56,17 +64,22 @@ function options(labels: Record<string, string>) {
   ))
 }
 
-function PaymentText({
-  s,
-}: {
-  s: Pick<SaleSummary, 'status' | 'payment_status' | 'total_kobo' | 'amount_paid_kobo'>
-}) {
-  if (s.status === 'voided') return <span className="font-semibold text-brand-deep">Voided</span>
-  const owed = s.total_kobo - s.amount_paid_kobo
+const TONE_CLASS = {
+  neutral: 'text-ink-muted',
+  info: 'text-ink',
+  warning: 'text-brand-deep',
+  success: 'text-ink',
+} as const
+
+/** The derived order status: what needs to happen, plus payment, return and stock flags. */
+function OrderState({ s }: { s: OfflineOrderFigures }) {
+  const st = offlineOrderState(s)
   return (
     <>
-      {PAYMENT_STATUS_LABELS[s.payment_status] ?? s.payment_status}
-      {owed > 0 && <span className="block text-xs text-ink-muted">{formatNaira(owed)} due</span>}
+      <span className={`font-semibold ${TONE_CLASS[st.tone]}`}>{st.label}</span>
+      {st.flags.length > 0 && (
+        <span className="block text-xs text-ink-muted">{st.flags.join(' · ')}</span>
+      )}
     </>
   )
 }
@@ -75,9 +88,17 @@ function PaymentText({
 export function AdminOfflineSales() {
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
+  const [openOnly, setOpenOnly] = useState(
+    () => new URLSearchParams(window.location.search).get('open') === '1',
+  )
   const sales = useAsync(
-    () => callRpc<SaleSummary[]>('admin_offline_sales', { p_search: query || null, p_limit: 100 }),
-    [query],
+    () =>
+      callRpc<SaleSummary[]>('admin_offline_sales', {
+        p_search: query || null,
+        p_limit: 100,
+        p_open_only: openOnly,
+      }),
+    [query, openOnly],
   )
   const auth = useAuth()
   return (
@@ -114,6 +135,13 @@ export function AdminOfflineSales() {
         <Button type="submit" variant="secondary">
           Search
         </Button>
+        <div className="pb-2">
+          <Toggle
+            label="Only orders with something outstanding"
+            checked={openOnly}
+            onChange={setOpenOnly}
+          />
+        </div>
       </form>
       {sales.status === 'loading' && <Spinner label="Loading sales" />}
       {sales.status === 'error' && <Notice tone="error">{sales.error}</Notice>}
@@ -122,7 +150,13 @@ export function AdminOfflineSales() {
           label="Offline sales"
           rows={sales.data}
           rowKey={(s) => s.id}
-          empty={query ? 'No sales match that search.' : 'No offline sales recorded yet.'}
+          empty={
+            query
+              ? 'No sales match that search.'
+              : openOnly
+                ? 'Nothing outstanding: every offline order is paid and completed.'
+                : 'No offline sales recorded yet.'
+          }
           columns={[
             {
               header: 'Sale',
@@ -145,12 +179,11 @@ export function AdminOfflineSales() {
             { header: 'Customer', cell: (s) => s.customer_name ?? '—' },
             { header: 'From', cell: (s) => s.location_name },
             { header: 'Total', align: 'right', cell: (s) => formatNaira(s.total_kobo) },
-            { header: 'Payment', cell: (s) => <PaymentText s={s} /> },
             {
-              header: 'Order status',
-              cell: (s) =>
-                s.status === 'voided' ? '—' : (FULFILMENT_LABELS[s.fulfilment_status] ?? '—'),
+              header: 'Payment',
+              cell: (s) => (s.status === 'voided' ? '—' : offlineOrderState(s).payment),
             },
+            { header: 'Status', cell: (s) => <OrderState s={s} /> },
           ]}
         />
       )}
@@ -205,8 +238,13 @@ export function AdminOfflineSaleNew() {
           .eq('is_active', true)
           .order('sort_order'),
       ),
-      rowsOf<{ id: string; name: string; code: string }>(
-        c.from('inventory_locations').select('id, name, code').eq('is_active', true).order('name'),
+      rowsOf<{ id: string; name: string; code: string; holds_unassigned: boolean }>(
+        c
+          .from('inventory_locations')
+          .select('id, name, code, holds_unassigned')
+          .eq('is_active', true)
+          .eq('holds_unassigned', false) // a sale always comes from a real place
+          .order('name'),
       ),
       rowsOf<ProductOption>(
         c
@@ -231,6 +269,9 @@ export function AdminOfflineSaleNew() {
     paymentMethod: 'bank_transfer',
     paymentStatus: 'paid',
     amountPaid: '',
+    paymentReference: '',
+    allowShortfall: false,
+    shortfallReason: '',
     customerName: '',
     customerPhone: '',
     customerEmail: '',
@@ -243,6 +284,8 @@ export function AdminOfflineSaleNew() {
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [saving, setSaving] = useState(false)
+  // Set when the database refused the sale for lack of stock: staff may then decide to record it anyway.
+  const [short, setShort] = useState<string | null>(null)
 
   const set = (patch: Partial<SaleFormInput>) => {
     setF((prev) => ({ ...prev, ...patch }))
@@ -252,8 +295,11 @@ export function AdminOfflineSaleNew() {
     set({ lines: f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) })
   }
   const products = ref.data?.products ?? []
-  const lagosId = ref.data?.locations.find((l) => l.code === 'lagos')?.id ?? ''
-  const locationId = f.locationId === '' ? lagosId : f.locationId
+  const defaultId =
+    ref.data?.locations.find((l) => l.code === 'lagos_mainland')?.id ??
+    ref.data?.locations[0]?.id ??
+    ''
+  const locationId = f.locationId === '' ? defaultId : f.locationId
   const form = { ...f, locationId }
   const optionsOf = (productId: string) =>
     (ref.data?.productOptions ?? []).filter((o) => o.product_id === productId)
@@ -277,7 +323,9 @@ export function AdminOfflineSaleNew() {
       void navigate(`/admin/offline-sales/${r.id}`)
     } catch (e: unknown) {
       setConfirming(false)
-      setError(`The sale was not recorded: ${e instanceof Error ? e.message : 'unknown error'}`)
+      const text = e instanceof Error ? e.message : 'unknown error'
+      if (text.startsWith('Not enough stock')) setShort(text)
+      setError(`The sale was not recorded: ${text}`)
       ref.reload() // fresh stock figures after a refusal
     } finally {
       setSaving(false)
@@ -397,7 +445,8 @@ export function AdminOfflineSaleNew() {
                 ))}
                 {p?.track_inventory && (
                   <p className="text-xs text-ink-muted sm:col-span-5">
-                    Stock tracked: {availableHere(p.id)} available at the chosen place.
+                    Stock tracked: {Math.max(availableHere(p.id), 0)} available at the chosen place
+                    {availableHere(p.id) < 0 && ` (already ${String(-availableHere(p.id))} short)`}.
                   </p>
                 )}
               </div>
@@ -484,16 +533,6 @@ export function AdminOfflineSaleNew() {
               {options(FULFILMENT_LABELS)}
             </Select>
           </AdminField>
-          <AdminField label="Payment method">
-            <Select
-              value={f.paymentMethod}
-              onChange={(e) => {
-                set({ paymentMethod: e.target.value })
-              }}
-            >
-              {options(PAYMENT_METHOD_LABELS)}
-            </Select>
-          </AdminField>
           <AdminField label="Payment">
             <Select
               value={f.paymentStatus}
@@ -504,6 +543,29 @@ export function AdminOfflineSaleNew() {
               {options(PAYMENT_STATUS_LABELS)}
             </Select>
           </AdminField>
+          {f.paymentStatus !== 'unpaid' && (
+            <AdminField label="Paid by">
+              <Select
+                value={f.paymentMethod}
+                onChange={(e) => {
+                  set({ paymentMethod: e.target.value })
+                }}
+              >
+                {options(PAYMENT_METHOD_LABELS)}
+              </Select>
+            </AdminField>
+          )}
+          {f.paymentStatus !== 'unpaid' && (
+            <AdminField label="Payment reference (optional)">
+              <TextInput
+                value={f.paymentReference}
+                placeholder="Transfer or POS reference"
+                onChange={(e) => {
+                  set({ paymentReference: e.target.value })
+                }}
+              />
+            </AdminField>
+          )}
           {f.paymentStatus === 'part_paid' && (
             <AdminField label="Amount paid so far (₦)">
               <TextInput
@@ -562,6 +624,34 @@ export function AdminOfflineSaleNew() {
           </div>
         </AdminFieldset>
 
+        {short && (
+          <AdminFieldset title="Not enough stock" className="space-y-3">
+            <p className="text-sm">
+              {short} You can still record the sale, for example when this customer has paid and an
+              unpaid order can wait. What is on the shelf is taken now; the rest is owed and shows
+              as a shortage until it is restocked. The order cannot be marked ready until then.
+            </p>
+            <Toggle
+              label="Record this sale although stock is short"
+              checked={f.allowShortfall ?? false}
+              onChange={(v) => {
+                set({ allowShortfall: v })
+              }}
+            />
+            {f.allowShortfall && (
+              <AdminField label="Reason (required, kept in the audit log)">
+                <TextInput
+                  value={f.shortfallReason}
+                  placeholder="e.g. Paid in full; the Pay on Delivery order can wait"
+                  onChange={(e) => {
+                    set({ shortfallReason: e.target.value })
+                  }}
+                />
+              </AdminField>
+            )}
+          </AdminFieldset>
+        )}
+
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit">Review sale</Button>
           <Link
@@ -604,6 +694,12 @@ export function AdminOfflineSaleNew() {
               Status: {FULFILMENT_LABELS[built.payload.fulfilment_status]}. Stock-tracked products
               come out of {ref.data.locations.find((l) => l.id === locationId)?.name}.
             </p>
+            {built.payload.allow_shortfall && (
+              <p>
+                <strong>Stock is short.</strong> The missing quantity will show as a shortage until
+                it is restocked. Reason: “{built.payload.shortfall_reason}”.
+              </p>
+            )}
           </>
         )}
       </ConfirmDialog>
@@ -622,9 +718,31 @@ interface SaleItem {
   selected_options: { label: string; value_label: string }[]
 }
 
-interface SaleDetail extends Omit<SaleSummary, 'items'> {
+interface SalePayment {
+  id: string
+  amount_kobo: number
   payment_method: string
-  amount_paid_kobo: number
+  reference: string | null
+  note: string | null
+  received_at: string
+  recorded_by_email: string | null
+  voided_at: string | null
+  void_reason: string | null
+}
+
+interface SaleRefund {
+  id: string
+  amount_kobo: number
+  payment_method: string | null
+  reference: string | null
+  note: string | null
+  refunded_at: string
+  recorded_by_email: string | null
+}
+
+interface SaleDetail extends Omit<SaleSummary, 'items'> {
+  payment_method: string | null
+  location_id: string
   customer_phone: string | null
   customer_email: string | null
   note: string | null
@@ -632,6 +750,9 @@ interface SaleDetail extends Omit<SaleSummary, 'items'> {
   void_reason: string | null
   voided_at: string | null
   items: SaleItem[]
+  payments: SalePayment[]
+  refunds: SaleRefund[]
+  waiting: { product_name: string; quantity: number; location_name: string; on_hand: number }[]
   returns: {
     id: number
     product_name: string
@@ -642,7 +763,13 @@ interface SaleDetail extends Omit<SaleSummary, 'items'> {
     created_at: string
     actor_email: string | null
   }[]
-  movements: { id: number; product_name: string; quantity_delta: number; reason: string }[]
+  movements: {
+    id: number
+    product_name: string
+    quantity_delta: number
+    reason: string
+    location_name: string
+  }[]
   history: {
     action: string
     before: Record<string, unknown> | null
@@ -657,9 +784,18 @@ const ACTION_LABELS: Record<string, string> = {
   offline_sale_recorded: 'Recorded',
   offline_fulfilment_changed: 'Order status changed',
   offline_payment_recorded: 'Payment received',
+  offline_payment_voided: 'Payment cancelled',
   offline_sale_corrected: 'Details corrected',
   offline_sale_return: 'Return recorded',
+  offline_refund_recorded: 'Refund paid',
+  offline_location_changed: 'Stock location corrected',
   offline_sale_voided: 'Voided',
+}
+
+const MOVEMENT_LABELS: Record<string, string> = {
+  offline_sale: 'sold',
+  offline_sale_return: 'back in stock',
+  location_correction: 'location corrected',
 }
 
 const FIELD_LABELS: Record<string, string> = {
@@ -673,6 +809,7 @@ const FIELD_LABELS: Record<string, string> = {
   note: 'Note',
   sold_at: 'Date of sale',
   fulfilment_status: 'Order status',
+  location_name: 'Stock from',
 }
 
 function fieldValue(k: string, v: unknown): string {
@@ -702,11 +839,15 @@ type Dialog =
   | { kind: 'correct' }
   | { kind: 'fulfilment' }
   | { kind: 'payment' }
+  | { kind: 'void_payment'; payment: SalePayment }
+  | { kind: 'refund' }
+  | { kind: 'location' }
   | null
 
 const FULFILMENT_ORDER = Object.keys(FULFILMENT_LABELS)
+const OPTIONAL_NOTE: Exclude<Dialog, null>['kind'][] = ['fulfilment', 'payment', 'refund']
 
-/** One sale: what was sold, its stock movements, returns, corrections and voiding. */
+/** One sale: what was sold, payments, stock, returns, refunds, corrections and voiding. */
 export function AdminOfflineSaleDetail() {
   const { saleId = '' } = useParams()
   const auth = useAuth()
@@ -723,6 +864,8 @@ export function AdminOfflineSaleDetail() {
   const [qty, setQty] = useState('1')
   const [restock, setRestock] = useState(true)
   const [refund, setRefund] = useState('0')
+  const [refundMax, setRefundMax] = useState<number | null>(null)
+  const [refundPaid, setRefundPaid] = useState(false)
   const [edit, setEdit] = useState<Record<string, string>>({})
   const optionProducts = useAsync(
     async () =>
@@ -735,6 +878,18 @@ export function AdminOfflineSaleDetail() {
       ),
     [],
   )
+  const places = useAsync(
+    () =>
+      rowsOf<{ id: string; name: string }>(
+        requireSupabase()
+          .from('inventory_locations')
+          .select('id, name')
+          .eq('is_active', true)
+          .eq('holds_unassigned', false)
+          .order('name'),
+      ),
+    [],
+  )
 
   if (sale.status === 'loading') return <Spinner label="Loading sale" />
   if (sale.status === 'error') return <Notice tone="error">{sale.error}</Notice>
@@ -742,24 +897,47 @@ export function AdminOfflineSaleDetail() {
   const open = s.status === 'completed'
   const hasReturns = s.returns.length > 0
   const owed = s.total_kobo - s.amount_paid_kobo
-  const nextStages = FULFILMENT_ORDER.slice(FULFILMENT_ORDER.indexOf(s.fulfilment_status) + 1)
+  const refundDue = s.refund_owed_kobo - s.refunded_kobo
+  const state = offlineOrderState(s)
+  const nextStages = FULFILMENT_ORDER.slice(
+    FULFILMENT_ORDER.indexOf(s.fulfilment_status) + 1,
+  ).filter((st) => st !== 'completed' || s.payment_status === 'paid')
+
+  async function suggestRefund(item: SaleItem, quantity: number) {
+    try {
+      const r = await callRpc<{ suggested_kobo: number; max_kobo: number }>(
+        'admin_offline_refund_suggestion',
+        { p_sale_item_id: item.id, p_quantity: quantity },
+      )
+      setRefund(String(r.suggested_kobo / 100))
+      setRefundMax(r.max_kobo)
+    } catch {
+      setRefundMax(null) // the database still checks on save
+    }
+  }
 
   function start(d: Exclude<Dialog, null>) {
     setReason('')
     setQty('1')
     setRestock(true)
     setRefund('0')
+    setRefundMax(null)
+    setRefundPaid(false)
     setDialogError(null)
     setMessage(null)
+    setEdit({})
     if (d.kind === 'fulfilment') setEdit({ to: nextStages[0] ?? '' })
-    if (d.kind === 'payment') setEdit({ amount: String(owed / 100), method: s.payment_method })
+    if (d.kind === 'payment') setEdit({ amount: String(owed / 100), method: 'bank_transfer' })
+    if (d.kind === 'refund') setEdit({ amount: String(refundDue / 100), method: 'bank_transfer' })
+    if (d.kind === 'location') setEdit({ to: s.location_id })
+    if (d.kind === 'return') {
+      setEdit({ method: 'bank_transfer' })
+      void suggestRefund(d.item, 1)
+    }
     if (d.kind === 'correct') {
       const sold = new Date(new Date(s.sold_at).getTime() + 3_600_000).toISOString()
       setEdit({
         channel: s.channel,
-        payment_method: s.payment_method,
-        payment_status: s.payment_status,
-        amount_paid: s.payment_status === 'part_paid' ? String(s.amount_paid_kobo / 100) : '',
         customer_name: s.customer_name ?? '',
         customer_phone: s.customer_phone ?? '',
         customer_email: s.customer_email ?? '',
@@ -792,22 +970,46 @@ export function AdminOfflineSaleDetail() {
       )
       return
     }
-    if (dialog?.kind === 'payment') {
+    if (dialog?.kind === 'payment' || dialog?.kind === 'refund') {
       const kobo = parseNairaToKobo(edit.amount ?? '')
-      if (kobo === null || kobo <= 0 || kobo > owed) {
-        setDialogError(`Enter an amount above ₦0 and up to ${formatNaira(owed)}.`)
+      const limit = dialog.kind === 'payment' ? owed : refundDue
+      if (kobo === null || kobo <= 0) {
+        setDialogError('Enter an amount above ₦0.')
         return
       }
-      await run(
-        'admin_record_offline_payment',
-        {
-          p_sale_id: s.id,
-          p_amount_kobo: kobo,
-          p_payment_method: edit.method,
-          p_note: reason.trim() || null,
-        },
-        kobo === owed ? 'Payment recorded: paid in full.' : 'Part payment recorded.',
-      )
+      if (kobo > limit) {
+        setDialogError(
+          dialog.kind === 'payment'
+            ? overpaymentMessage(kobo, limit)
+            : `That is ${formatNaira(kobo - limit)} more than the refund still owed (${formatNaira(limit)}). Please check the amount entered.`,
+        )
+        return
+      }
+      if (dialog.kind === 'payment') {
+        await run(
+          'admin_record_offline_payment',
+          {
+            p_sale_id: s.id,
+            p_amount_kobo: kobo,
+            p_payment_method: edit.method,
+            p_note: reason.trim() || null,
+            p_reference: edit.reference?.trim() ? edit.reference.trim() : null,
+          },
+          kobo === owed ? 'Payment recorded: paid in full.' : 'Part payment recorded.',
+        )
+      } else {
+        await run(
+          'admin_record_offline_refund',
+          {
+            p_sale_id: s.id,
+            p_amount_kobo: kobo,
+            p_payment_method: edit.method,
+            p_reference: edit.reference?.trim() ? edit.reference.trim() : null,
+            p_note: reason.trim() || null,
+          },
+          kobo === limit ? 'Refund recorded: nothing more is owed.' : 'Part refund recorded.',
+        )
+      }
       return
     }
     if (reason.trim().length < 3) {
@@ -819,6 +1021,22 @@ export function AdminOfflineSaleDetail() {
         'admin_void_offline_sale',
         { p_sale_id: s.id, p_reason: reason },
         'Sale voided; its stock is back.',
+      )
+    } else if (dialog?.kind === 'void_payment') {
+      await run(
+        'admin_void_offline_payment',
+        { p_payment_id: dialog.payment.id, p_reason: reason },
+        'Payment cancelled; it stays on record.',
+      )
+    } else if (dialog?.kind === 'location') {
+      if (!edit.to || edit.to === s.location_id) {
+        setDialogError('Choose a different place.')
+        return
+      }
+      await run(
+        'admin_set_offline_location',
+        { p_sale_id: s.id, p_location_id: edit.to, p_reason: reason },
+        'Stock location corrected; the stock was moved between places.',
       )
     } else if (dialog?.kind === 'return') {
       const q = /^\d+$/.test(qty.trim()) ? Number(qty.trim()) : NaN
@@ -832,6 +1050,12 @@ export function AdminOfflineSaleDetail() {
         setDialogError('Enter the refund in naira, or 0.')
         return
       }
+      if (refundMax !== null && refundKobo > refundMax) {
+        setDialogError(
+          `The refund is ${formatNaira(refundKobo - refundMax)} more than the customer paid and has not already been refunded (${formatNaira(refundMax)}). Please check the amount entered.`,
+        )
+        return
+      }
       await run(
         'admin_return_offline_sale_item',
         {
@@ -840,6 +1064,8 @@ export function AdminOfflineSaleDetail() {
           p_restock: restock,
           p_refund_kobo: refundKobo,
           p_reason: reason,
+          p_refund_paid: refundPaid && refundKobo > 0,
+          p_refund_method: refundPaid && refundKobo > 0 ? edit.method : null,
         },
         restock
           ? 'Return recorded; the stock is back.'
@@ -849,22 +1075,12 @@ export function AdminOfflineSaleDetail() {
       const changes: Record<string, unknown> = {}
       const was: Record<string, unknown> = {
         channel: s.channel,
-        payment_method: s.payment_method,
         customer_name: s.customer_name ?? '',
         customer_phone: s.customer_phone ?? '',
         customer_email: s.customer_email ?? '',
         note: s.note ?? '',
       }
       for (const k of Object.keys(was)) if ((edit[k] ?? '') !== was[k]) changes[k] = edit[k]
-      const paidKobo = parseNairaToKobo(edit.amount_paid ?? '')
-      if (edit.payment_status !== s.payment_status) changes.payment_status = edit.payment_status
-      if (edit.payment_status === 'part_paid') {
-        if (paidKobo === null) {
-          setDialogError('Enter the amount paid so far.')
-          return
-        }
-        if (paidKobo !== s.amount_paid_kobo) changes.amount_paid_kobo = paidKobo
-      }
       const soldAt = lagosToIso(edit.sold_date ?? '', edit.sold_time ?? '')
       if (!soldAt) {
         setDialogError('Enter the date and time of the sale.')
@@ -883,14 +1099,17 @@ export function AdminOfflineSaleDetail() {
     }
   }
 
+  const setField = (k: string, v: string) => {
+    setEdit({ ...edit, [k]: v })
+    setDialogError(null)
+  }
   const editField = (k: string, label: string, input?: ReactNode) => (
     <AdminField label={label}>
       {input ?? (
         <TextInput
           value={edit[k] ?? ''}
           onChange={(e) => {
-            setEdit({ ...edit, [k]: e.target.value })
-            setDialogError(null)
+            setField(k, e.target.value)
           }}
         />
       )}
@@ -900,13 +1119,32 @@ export function AdminOfflineSaleDetail() {
     <Select
       value={edit[k] ?? ''}
       onChange={(e) => {
-        setEdit({ ...edit, [k]: e.target.value })
-        setDialogError(null)
+        setField(k, e.target.value)
       }}
     >
       {options(labels)}
     </Select>
   )
+  const moneyFields = (amountLabel: string) => (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {editField('amount', amountLabel)}
+      {editField('method', 'Paid by', editSelect('method', PAYMENT_METHOD_LABELS))}
+      <div className="sm:col-span-2">{editField('reference', 'Reference (optional)')}</div>
+    </div>
+  )
+  const titles: Record<Exclude<Dialog, null>['kind'], [string, string]> = {
+    void: [`Void ${s.reference}?`, 'Void sale'],
+    return: [
+      dialog?.kind === 'return' ? `Return of ${dialog.item.product_name}` : '',
+      'Record return',
+    ],
+    fulfilment: [`Update ${s.reference}`, 'Update status'],
+    payment: [`Payment for ${s.reference}`, 'Record payment'],
+    void_payment: ['Cancel this payment?', 'Cancel payment'],
+    refund: [`Refund for ${s.reference}`, 'Record refund'],
+    location: ['Correct where the stock came from', 'Move the stock'],
+    correct: ['Correct sale details', 'Save correction'],
+  }
 
   return (
     <div className="space-y-6">
@@ -935,6 +1173,16 @@ export function AdminOfflineSaleDetail() {
                 <Button
                   variant="secondary"
                   onClick={() => {
+                    start({ kind: 'location' })
+                  }}
+                >
+                  Correct stock location
+                </Button>
+              )}
+              {!hasReturns && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
                     start({ kind: 'void' })
                   }}
                 >
@@ -952,6 +1200,18 @@ export function AdminOfflineSaleDetail() {
         <Notice tone="error" title="This sale is voided">
           Voided {s.voided_at ? formatLagosDateTime(s.voided_at) : ''}: “{s.void_reason}”. Its stock
           was put back. It stays on record.
+        </Notice>
+      )}
+      {open && s.waiting.length > 0 && (
+        <Notice tone="warning" title="Waiting for stock">
+          Still to come:{' '}
+          {s.waiting
+            .map(
+              (w) =>
+                `${String(w.quantity)} × ${w.product_name} at ${w.location_name} (${String(w.on_hand)} on hand)`,
+            )
+            .join('; ')}
+          . Restock it before marking the order ready for dispatch; it is taken then.
         </Notice>
       )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -989,7 +1249,7 @@ export function AdminOfflineSaleDetail() {
                 header: 'Return',
                 align: 'right',
                 cell: (i) =>
-                  canEdit && open && i.returned_quantity < i.quantity ? (
+                  canEdit && open && s.waiting.length === 0 && i.returned_quantity < i.quantity ? (
                     <button
                       type="button"
                       className="font-semibold underline underline-offset-4"
@@ -1017,13 +1277,55 @@ export function AdminOfflineSaleDetail() {
                       {r.quantity} × {r.product_name}
                     </strong>{' '}
                     {r.restocked ? 'back in stock' : 'written off'}
-                    {r.refund_kobo > 0 && `, refunded ${formatNaira(r.refund_kobo)}`} · “{r.reason}”
+                    {r.refund_kobo > 0 && `, refund owed ${formatNaira(r.refund_kobo)}`} · “
+                    {r.reason}”
                     <span className="block text-xs text-ink-muted">
                       {formatLagosDateTime(r.created_at)} · {r.actor_email ?? 'staff'}
                     </span>
                   </li>
                 ))}
               </ul>
+            </Panel>
+          )}
+          {(s.refunds.length > 0 || refundDue > 0) && (
+            <Panel title="Refunds">
+              <p>
+                Owed {formatNaira(s.refund_owed_kobo)} · paid {formatNaira(s.refunded_kobo)}
+                {refundDue > 0 && (
+                  <>
+                    {' '}
+                    · <strong>{formatNaira(refundDue)} still to refund</strong>
+                  </>
+                )}
+              </p>
+              {s.refunds.length > 0 && (
+                <ul className="space-y-2">
+                  {s.refunds.map((r) => (
+                    <li key={r.id}>
+                      <strong>{formatNaira(r.amount_kobo)}</strong>{' '}
+                      {r.payment_method
+                        ? (PAYMENT_METHOD_LABELS[r.payment_method] ?? r.payment_method)
+                        : '(method not recorded)'}
+                      {r.reference && ` · ref ${r.reference}`}
+                      {r.note && ` · “${r.note}”`}
+                      <span className="block text-xs text-ink-muted">
+                        {formatLagosDateTime(r.refunded_at)} · {r.recorded_by_email ?? 'staff'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {canEdit && refundDue > 0 && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    start({ kind: 'refund' })
+                  }}
+                >
+                  Record refund paid
+                </Button>
+              )}
             </Panel>
           )}
           <Panel title="History">
@@ -1036,20 +1338,26 @@ export function AdminOfflineSaleDetail() {
                   <span className="block text-xs text-ink-muted">
                     {formatLagosDateTime(h.created_at)} · {h.actor_email ?? 'System'}
                   </span>
-                  {h.action === 'offline_sale_corrected' && h.before && h.after && (
-                    <ul className="mt-1 text-xs">
-                      {Object.keys(FIELD_LABELS)
-                        .filter(
-                          (k) => JSON.stringify(h.before?.[k]) !== JSON.stringify(h.after?.[k]),
-                        )
-                        .map((k) => (
-                          <li key={k}>
-                            {FIELD_LABELS[k]}: {fieldValue(k, h.before?.[k])} →{' '}
-                            {fieldValue(k, h.after?.[k])}
-                          </li>
-                        ))}
-                    </ul>
-                  )}
+                  {(h.action === 'offline_sale_corrected' ||
+                    h.action === 'offline_location_changed') &&
+                    h.before &&
+                    h.after && (
+                      <ul className="mt-1 text-xs">
+                        {Object.keys(FIELD_LABELS)
+                          .filter(
+                            (k) =>
+                              h.after !== null &&
+                              k in h.after &&
+                              JSON.stringify(h.before?.[k]) !== JSON.stringify(h.after[k]),
+                          )
+                          .map((k) => (
+                            <li key={k}>
+                              {FIELD_LABELS[k]}: {fieldValue(k, h.before?.[k])} →{' '}
+                              {fieldValue(k, h.after?.[k])}
+                            </li>
+                          ))}
+                      </ul>
+                    )}
                   {h.reason && <span className="block">“{h.reason}”</span>}
                 </li>
               ))}
@@ -1057,57 +1365,88 @@ export function AdminOfflineSaleDetail() {
           </Panel>
         </div>
         <div className="min-w-0 space-y-5">
-          {open && (
-            <Panel title="Order status">
-              <p className="text-base font-semibold">
-                {FULFILMENT_LABELS[s.fulfilment_status] ?? s.fulfilment_status}
+          <Panel title="Status">
+            <p className="text-base font-semibold">{state.label}</p>
+            {state.flags.length > 0 && <p className="text-ink-muted">{state.flags.join(' · ')}</p>}
+            {open && (
+              <p className="text-ink-muted">
+                Fulfilment: {FULFILMENT_LABELS[s.fulfilment_status] ?? s.fulfilment_status}
               </p>
-              {canEdit && nextStages.length > 0 && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    start({ kind: 'fulfilment' })
-                  }}
-                >
-                  Update order status
-                </Button>
+            )}
+            {open && canEdit && nextStages.length > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  start({ kind: 'fulfilment' })
+                }}
+              >
+                Update order status
+              </Button>
+            )}
+            {open && s.fulfilment_status !== 'completed' && s.payment_status !== 'paid' && (
+              <p className="text-xs">It can be completed once it is fully paid.</p>
+            )}
+          </Panel>
+          <Panel title="Payment">
+            <p>
+              Paid {formatNaira(s.amount_paid_kobo)} of {formatNaira(s.total_kobo)}
+              {owed > 0 && (
+                <>
+                  {' '}
+                  · <strong>{formatNaira(owed)} outstanding</strong>
+                </>
               )}
-            </Panel>
-          )}
-          {open && (
-            <Panel title="Payment">
-              <p>
-                Paid {formatNaira(s.amount_paid_kobo)} of {formatNaira(s.total_kobo)}
-                {owed > 0 && (
-                  <>
-                    {' '}
-                    · <strong>{formatNaira(owed)} outstanding</strong>
-                  </>
-                )}
-              </p>
-              {canEdit && owed > 0 && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => {
-                    start({ kind: 'payment' })
-                  }}
-                >
-                  Record payment received
-                </Button>
-              )}
-            </Panel>
-          )}
+            </p>
+            {s.payments.length === 0 ? (
+              <p className="text-ink-muted">No payment received yet.</p>
+            ) : (
+              <ul className="space-y-2">
+                {s.payments.map((p) => (
+                  <li key={p.id} className={p.voided_at ? 'text-ink-muted line-through' : ''}>
+                    <strong>{formatNaira(p.amount_kobo)}</strong>{' '}
+                    {PAYMENT_METHOD_LABELS[p.payment_method] ?? p.payment_method}
+                    {p.reference && ` · ref ${p.reference}`}
+                    <span className="block text-xs text-ink-muted no-underline">
+                      {formatLagosDateTime(p.received_at)} · {p.recorded_by_email ?? 'staff'}
+                      {p.note && ` · “${p.note}”`}
+                    </span>
+                    {p.voided_at && (
+                      <span className="block text-xs">Cancelled: “{p.void_reason}”</span>
+                    )}
+                    {canEdit && open && !p.voided_at && s.fulfilment_status !== 'completed' && (
+                      <button
+                        type="button"
+                        className="text-xs font-semibold underline underline-offset-4"
+                        onClick={() => {
+                          start({ kind: 'void_payment', payment: p })
+                        }}
+                      >
+                        Cancel this payment
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {canEdit && open && owed > 0 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  start({ kind: 'payment' })
+                }}
+              >
+                Record payment received
+              </Button>
+            )}
+          </Panel>
           <Panel title="Sale">
             <dl className="space-y-1">
               {(
                 [
                   ['sold_at', s.sold_at],
                   ['channel', s.channel],
-                  ['payment_method', s.payment_method],
-                  ['payment_status', s.payment_status],
-                  ['amount_paid_kobo', s.amount_paid_kobo],
                 ] as const
               ).map(([k, v]) => (
                 <div key={k}>
@@ -1141,7 +1480,9 @@ export function AdminOfflineSaleDetail() {
           </Panel>
           <Panel title="Stock movements">
             {s.movements.length === 0 ? (
-              <p className="text-ink-muted">None: nothing in this sale tracks stock.</p>
+              <p className="text-ink-muted">
+                None: nothing has been taken from stock for this sale.
+              </p>
             ) : (
               <ul className="space-y-1">
                 {s.movements.map((m) => (
@@ -1152,7 +1493,7 @@ export function AdminOfflineSaleDetail() {
                     {m.product_name}
                     <span className="text-ink-muted">
                       {' '}
-                      · {m.reason === 'offline_sale' ? 'sold' : 'returned to stock'}
+                      · {m.location_name} · {MOVEMENT_LABELS[m.reason] ?? m.reason}
                     </span>
                   </li>
                 ))}
@@ -1164,29 +1505,9 @@ export function AdminOfflineSaleDetail() {
 
       <ConfirmDialog
         open={dialog !== null}
-        destructive={dialog?.kind === 'void'}
-        title={
-          dialog?.kind === 'void'
-            ? `Void ${s.reference}?`
-            : dialog?.kind === 'return'
-              ? `Return of ${dialog.item.product_name}`
-              : dialog?.kind === 'fulfilment'
-                ? `Update ${s.reference}`
-                : dialog?.kind === 'payment'
-                  ? `Payment for ${s.reference}`
-                  : 'Correct sale details'
-        }
-        confirmLabel={
-          dialog?.kind === 'void'
-            ? 'Void sale'
-            : dialog?.kind === 'return'
-              ? 'Record return'
-              : dialog?.kind === 'fulfilment'
-                ? 'Update status'
-                : dialog?.kind === 'payment'
-                  ? 'Record payment'
-                  : 'Save correction'
-        }
+        destructive={dialog?.kind === 'void' || dialog?.kind === 'void_payment'}
+        title={dialog ? titles[dialog.kind][0] : ''}
+        confirmLabel={dialog ? titles[dialog.kind][1] : ''}
         onCancel={() => {
           setDialog(null)
         }}
@@ -1197,6 +1518,37 @@ export function AdminOfflineSaleDetail() {
             Use this for a sale recorded by mistake. It stays on record, marked voided, and all its
             stock goes back. To take back only some goods, record a return instead.
           </p>
+        )}
+        {dialog?.kind === 'void_payment' && (
+          <p>
+            {formatNaira(dialog.payment.amount_kobo)} by{' '}
+            {PAYMENT_METHOD_LABELS[dialog.payment.payment_method] ?? dialog.payment.payment_method}{' '}
+            will no longer count towards this order. It stays on record, marked cancelled.
+          </p>
+        )}
+        {dialog?.kind === 'location' && (
+          <>
+            {editField(
+              'to',
+              'Stock actually came from',
+              <Select
+                value={edit.to ?? ''}
+                onChange={(e) => {
+                  setField('to', e.target.value)
+                }}
+              >
+                {(places.data ?? []).map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </Select>,
+            )}
+            <p className="text-xs">
+              What this sale took is put back at {s.location_name} and taken from the new place
+              instead. Refused if the new place does not have it.
+            </p>
+          </>
         )}
         {dialog?.kind === 'return' && (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -1209,12 +1561,14 @@ export function AdminOfflineSaleDetail() {
                 onChange={(e) => {
                   setQty(e.target.value)
                   setDialogError(null)
+                  const q = Number(e.target.value)
+                  if (Number.isInteger(q) && q >= 1) void suggestRefund(dialog.item, q)
                 }}
               />,
             )}
             {editField(
               'refund',
-              'Refund given (₦)',
+              'Refund owed (₦)',
               <TextInput
                 inputMode="decimal"
                 value={refund}
@@ -1224,6 +1578,11 @@ export function AdminOfflineSaleDetail() {
                 }}
               />,
             )}
+            <p className="text-xs sm:col-span-2">
+              Suggested from what the customer actually paid for these items
+              {refundMax !== null && `; at most ${formatNaira(refundMax)} can still be refunded`}.
+              Change it if you agreed a different amount.
+            </p>
             <div className="sm:col-span-2">
               <Toggle
                 label="Put back into stock (untick if damaged or not resellable)"
@@ -1231,6 +1590,15 @@ export function AdminOfflineSaleDetail() {
                 onChange={setRestock}
               />
             </div>
+            <div className="sm:col-span-2">
+              <Toggle
+                label="The refund has been paid to the customer now"
+                checked={refundPaid}
+                onChange={setRefundPaid}
+              />
+            </div>
+            {refundPaid &&
+              editField('method', 'Refunded by', editSelect('method', PAYMENT_METHOD_LABELS))}
           </div>
         )}
         {dialog?.kind === 'fulfilment' && (
@@ -1241,7 +1609,7 @@ export function AdminOfflineSaleDetail() {
               <Select
                 value={edit.to ?? ''}
                 onChange={(e) => {
-                  setEdit({ ...edit, to: e.target.value })
+                  setField('to', e.target.value)
                 }}
               >
                 {nextStages.map((st) => (
@@ -1251,15 +1619,16 @@ export function AdminOfflineSaleDetail() {
                 ))}
               </Select>,
             )}
-            <p className="text-xs">Stages can be skipped but not undone. Payment is unaffected.</p>
+            <p className="text-xs">
+              Stages can be skipped but not undone. Payment is recorded separately; an order can be
+              completed only once it is fully paid.
+            </p>
           </>
         )}
-        {dialog?.kind === 'payment' && (
-          <div className="grid gap-3 sm:grid-cols-2">
-            {editField('amount', `Amount received (₦, up to ${formatNaira(owed)})`)}
-            {editField('method', 'Paid by', editSelect('method', PAYMENT_METHOD_LABELS))}
-          </div>
-        )}
+        {dialog?.kind === 'payment' &&
+          moneyFields(`Amount received (₦, ${formatNaira(owed)} outstanding)`)}
+        {dialog?.kind === 'refund' &&
+          moneyFields(`Amount refunded (₦, ${formatNaira(refundDue)} still owed)`)}
         {dialog?.kind === 'correct' && (
           <div className="grid gap-3 sm:grid-cols-2">
             {editField(
@@ -1269,7 +1638,7 @@ export function AdminOfflineSaleDetail() {
                 type="date"
                 value={edit.sold_date ?? ''}
                 onChange={(e) => {
-                  setEdit({ ...edit, sold_date: e.target.value })
+                  setField('sold_date', e.target.value)
                 }}
               />,
             )}
@@ -1280,35 +1649,24 @@ export function AdminOfflineSaleDetail() {
                 type="time"
                 value={edit.sold_time ?? ''}
                 onChange={(e) => {
-                  setEdit({ ...edit, sold_time: e.target.value })
+                  setField('sold_time', e.target.value)
                 }}
               />,
             )}
             {editField('channel', 'Sold through', editSelect('channel', CHANNEL_LABELS))}
-            {editField(
-              'payment_method',
-              'Payment method',
-              editSelect('payment_method', PAYMENT_METHOD_LABELS),
-            )}
-            {editField(
-              'payment_status',
-              'Payment',
-              editSelect('payment_status', PAYMENT_STATUS_LABELS),
-            )}
-            {edit.payment_status === 'part_paid' &&
-              editField('amount_paid', 'Amount paid so far (₦)')}
             {editField('customer_name', 'Customer name')}
             {editField('customer_phone', 'Customer phone')}
             {editField('customer_email', 'Customer email')}
             {editField('note', 'Note')}
             <p className="text-xs sm:col-span-2">
-              Products, quantities and prices can’t be edited: void the sale and record it again.
+              Payments are recorded or cancelled in the Payment panel. Products, quantities and
+              prices can’t be edited: void the sale and record it again.
             </p>
           </div>
         )}
         <label className="block">
           <span className="mb-1 block font-semibold text-ink">
-            {dialog?.kind === 'fulfilment' || dialog?.kind === 'payment'
+            {dialog && OPTIONAL_NOTE.includes(dialog.kind)
               ? 'Note (optional)'
               : 'Reason (required)'}
           </span>

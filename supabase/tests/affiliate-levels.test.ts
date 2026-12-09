@@ -12,6 +12,7 @@ import {
   rpc,
   service,
   user,
+  supplyFrom,
 } from './helpers/db'
 
 let db: PGlite
@@ -68,6 +69,7 @@ async function payAndComplete(o: { id: string; total: number }) {
     'ok',
     ref,
   ])
+  await supplyFrom(db, o.id)
   for (const to of ['processing', 'ready_for_dispatch', 'dispatched', 'delivered', 'completed'])
     await move(o.id, to)
 }

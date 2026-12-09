@@ -9,7 +9,7 @@ import { formatLagosDateTime } from '../../lib/dates'
 import { formatNaira } from '../../lib/money'
 import { requireSupabase } from '../../lib/supabase'
 import { ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus } from '../orders/status'
-import { NEEDS_REASON, orderActions, type Action } from './order-actions'
+import { NEEDS_REASON, attentionText, orderActions, type Action } from './order-actions'
 import { stateLabel } from '../checkout/nigerian-states'
 import { StatusBadge, type BadgeTone } from '../../components/StatusBadge'
 import { AdminField, AdminTitle, DataTable, Select, TextInput } from './admin-ui'
@@ -42,6 +42,7 @@ interface OrderRow {
   delivery_fee_kobo: number
   total_kobo: number
   needs_attention: string | null
+  fulfilment_location_id: string | null
   created_at: string
 }
 
@@ -183,7 +184,7 @@ export function AdminOrders() {
                   )}
                   {o.needs_attention && (
                     <span className="mt-1 block text-xs font-semibold text-brand-deep">
-                      Needs attention: {o.needs_attention}
+                      Needs attention: {attentionText(o.needs_attention)}
                     </span>
                   )}
                 </>
@@ -208,6 +209,7 @@ export function AdminOrders() {
 
 interface Detail {
   order: OrderRow
+  places: { id: string; name: string; holds_unassigned: boolean }[]
   items: {
     id: string
     product_name: string
@@ -301,7 +303,7 @@ export function AdminOrderDetail() {
 
   const detail = useAsync(async (): Promise<Detail> => {
     const client = requireSupabase()
-    const [order, items, history, payments, attribution] = await Promise.all([
+    const [order, items, history, payments, attribution, places] = await Promise.all([
       client.from('orders').select('*').eq('id', orderId).single(),
       client.from('order_items').select('*').eq('order_id', orderId),
       client.from('order_status_history').select('*').eq('order_id', orderId).order('id'),
@@ -311,16 +313,48 @@ export function AdminOrderDetail() {
         .select('referral_code, outcome, eligible_for_commission, source')
         .eq('order_id', orderId)
         .maybeSingle(),
+      client
+        .from('inventory_locations')
+        .select('id, name, holds_unassigned')
+        .eq('is_active', true)
+        .order('name'),
     ])
-    for (const r of [order, items, history, payments, attribution]) if (r.error) throw r.error
+    for (const r of [order, items, history, payments, attribution, places])
+      if (r.error) throw r.error
     return {
       order: order.data as OrderRow,
       items: items.data as Detail['items'],
       history: history.data as Detail['history'],
       payments: payments.data as Detail['payments'],
       attribution: attribution.data,
+      places: places.data as Detail['places'],
     }
   }, [orderId])
+  const [place, setPlace] = useState('')
+  const [placeReason, setPlaceReason] = useState('')
+  const [placeError, setPlaceError] = useState<string | null>(null)
+
+  async function savePlace(currentIsReal: boolean) {
+    if (!place) return
+    if (currentIsReal && placeReason.trim().length < 3) {
+      setPlaceError('Give a short reason for changing the place.')
+      return
+    }
+    const { error } = await requireSupabase().rpc('admin_set_order_location', {
+      p_order_id: orderId,
+      p_location_id: place,
+      p_reason: placeReason.trim() || null,
+    })
+    if (error) {
+      setPlaceError(error.message)
+      return
+    }
+    setPlace('')
+    setPlaceReason('')
+    setPlaceError(null)
+    setMessage({ ok: true, text: 'Supply place saved.' })
+    detail.reload()
+  }
 
   function open(a: Action | 'collected' | 'failed') {
     setAction(a)
@@ -384,6 +418,9 @@ export function AdminOrderDetail() {
     order.pod_collection_status !== 'collected'
   const needsNote =
     typeof action === 'object' && action !== null && NEEDS_REASON.includes(action.to)
+  const current = detail.data.places.find((p) => p.id === order.fulfilment_location_id)
+  const currentIsReal = current !== undefined && !current.holds_unassigned
+  const canPlace = !['cancelled', 'refunded'].includes(order.status)
 
   return (
     <div className="space-y-5">
@@ -415,7 +452,7 @@ export function AdminOrderDetail() {
       </AdminTitle>
       {order.needs_attention && (
         <Notice tone="error" title="Needs attention">
-          {order.needs_attention}
+          {attentionText(order.needs_attention)}
         </Notice>
       )}
       {message && (
@@ -588,6 +625,65 @@ export function AdminOrderDetail() {
         </div>
 
         <div className="min-w-0 space-y-5">
+          <Panel title="Supplied from">
+            <p className="text-base font-semibold">
+              {currentIsReal ? current.name : 'Not chosen yet'}
+            </p>
+            {canPlace && (
+              <form
+                className="space-y-2"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void savePlace(currentIsReal)
+                }}
+              >
+                <AdminField label={currentIsReal ? 'Change to' : 'Choose the place'}>
+                  <Select
+                    value={place}
+                    onChange={(e) => {
+                      setPlace(e.target.value)
+                      setPlaceError(null)
+                    }}
+                  >
+                    <option value="">Choose…</option>
+                    {detail.data.places
+                      .filter((p) => !p.holds_unassigned && p.id !== order.fulfilment_location_id)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </Select>
+                </AdminField>
+                {currentIsReal && place && (
+                  <AdminField label="Reason for the change (required)">
+                    <TextInput
+                      value={placeReason}
+                      onChange={(e) => {
+                        setPlaceReason(e.target.value)
+                        setPlaceError(null)
+                      }}
+                    />
+                  </AdminField>
+                )}
+                {place && (
+                  <Button type="submit" size="sm" variant="secondary">
+                    Save place
+                  </Button>
+                )}
+                {placeError && (
+                  <p role="alert" className="font-semibold text-brand-deep">
+                    {placeError}
+                  </p>
+                )}
+              </form>
+            )}
+            <p className="text-xs text-ink-muted">
+              Staff choose this; it is never worked out from the address. Paid orders take their
+              stock from here at once; others when dispatched. A change moves any stock already
+              taken and is kept in the audit log.
+            </p>
+          </Panel>
           <Panel title="Customer">
             <p>
               <strong className="text-ink">{order.contact_name}</strong>

@@ -13,6 +13,7 @@ import {
   setLagosStock,
   service,
   user,
+  supplyFrom,
 } from './helpers/db'
 
 let db: PGlite
@@ -233,6 +234,7 @@ describe('order status workflow', () => {
   it('walks a paid order through to completion', async () => {
     const operator = await createUser(db, { roles: ['order_operator'] })
     const orderId = await paidOrder()
+    await supplyFrom(db, orderId)
     for (const to of ['processing', 'ready_for_dispatch', 'dispatched', 'delivered', 'completed']) {
       await move(operator, orderId, to)
     }
@@ -265,6 +267,7 @@ describe('order status workflow', () => {
   it('does not complete a delivered POD order until payment is collected', async () => {
     const operator = await createUser(db, { roles: ['order_operator'] })
     const order = await createOrder(db, checkoutPayload({ payment_method: 'pay_on_delivery' }))
+    await supplyFrom(db, order.order_id)
     for (const to of ['ready_for_dispatch', 'dispatched', 'delivered']) {
       await move(operator, order.order_id, to)
     }
@@ -299,7 +302,7 @@ describe('order status workflow', () => {
     const orderId = await paidOrder()
     await move(operator, orderId, 'refunded', 'Refunded via Paystack dashboard')
     const level = await db.query<{ on_hand: number }>(
-      `select on_hand from public.inventory_levels where product_id = $1 and location_code = 'lagos'`,
+      `select on_hand from public.inventory_levels where product_id = $1 and location_code = 'lagos_mainland'`,
       [PRODUCT.sauce800g],
     )
     expect(level.rows[0]?.on_hand).toBe(5)

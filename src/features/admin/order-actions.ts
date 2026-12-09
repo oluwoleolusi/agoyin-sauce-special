@@ -69,3 +69,17 @@ export const NEEDS_REASON: OrderStatus[] = [
   'processing',
   'ready_for_dispatch',
 ]
+
+const ATTENTION_LABELS: Record<string, string> = {
+  location_needed: 'Choose where this order is supplied from (Lagos Mainland or Lagos Island).',
+  stock_shortfall: 'Not enough stock on hand at the chosen place: restock or move stock first.',
+  payment_amount_mismatch: 'The amount paid does not match the order total.',
+}
+
+/** needs_attention holds '; '-separated codes or older free text; codes get plain words. */
+export function attentionText(value: string): string {
+  return value
+    .split('; ')
+    .map((v) => ATTENTION_LABELS[v] ?? v)
+    .join(' ')
+}

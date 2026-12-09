@@ -13,13 +13,15 @@ import {
   newKey,
   rpc,
   setLagosStock,
+  supplyFrom,
   user,
 } from './helpers/db'
 
 let db: PGlite
 let operator: string
 let catalogue: string
-let lagos: string
+let lagos: string // Lagos Mainland: offline sales take stock from a physical place
+let holder: string // "Lagos (unassigned)": the old Lagos location
 let abuja: string
 
 beforeEach(async () => {
@@ -29,7 +31,8 @@ beforeEach(async () => {
   const { rows } = await db.query<{ id: string; code: string }>(
     'select id, code from public.inventory_locations',
   )
-  lagos = rows.find((r) => r.code === 'lagos')?.id ?? ''
+  lagos = rows.find((r) => r.code === 'lagos_mainland')?.id ?? ''
+  holder = rows.find((r) => r.code === 'lagos')?.id ?? ''
   abuja = rows.find((r) => r.code === 'abuja')?.id ?? ''
 })
 
@@ -164,7 +167,8 @@ describe('recording offline sales', () => {
 
   it('serialises competing sales for the last units on the shared stock lock', async () => {
     await setLagosStock(db, PRODUCT.oil, 2)
-    // The lock is the one checkout and adjustments take for this product and place.
+    // The lock is the one checkout and adjustments take for this product and
+    // region: for any Lagos place it is keyed on the region's holder.
     const locked = await as(db, user(operator), async (tx) => {
       await tx.query('select public.admin_record_offline_sale($1)', [sale([line(PRODUCT.oil, 2)])])
       const { rows } = await tx.query<{ n: number }>(
@@ -172,7 +176,7 @@ describe('recording offline sales', () => {
           where locktype = 'advisory' and pid = pg_backend_pid()
             and ((classid::bigint << 32) | objid::bigint)
                 = (hashtextextended($1::text || $2::text, 0) & x'ffffffffffffffff'::bigint)`,
-        [PRODUCT.oil, lagos],
+        [PRODUCT.oil, holder],
       )
       return rows[0]?.n ?? 0
     })
@@ -222,7 +226,10 @@ describe('recording offline sales', () => {
     )
     await expect(
       record(sale([line(PRODUCT.oil, 1)], { payment_status: 'part_paid' })),
-    ).rejects.toThrow(/part payment/)
+    ).rejects.toThrow(/amount the customer has paid/)
+    await expect(record(sale([line(PRODUCT.oil, 1)], { location_id: holder }))).rejects.toThrow(
+      /Lagos Mainland or Lagos Island/,
+    )
   })
 
   it('records part payments and unpaid sales', async () => {
@@ -330,14 +337,21 @@ describe('returns, voids and corrections', () => {
 
   it('corrects details with a reason and keeps before and after in the history', async () => {
     const s = await record(sale([line(PRODUCT.oil, 2, 500_000)], { payment_status: 'unpaid' }))
+    // Payments are records of their own now, not editable sale details.
+    await expect(
+      rpc(db, user(operator), 'admin_correct_offline_sale', [
+        s.id,
+        { payment_status: 'paid', payment_method: 'cash' },
+        'Customer paid cash on collection',
+      ]),
+    ).rejects.toThrow(/Record payment/)
     await rpc(db, user(operator), 'admin_correct_offline_sale', [
       s.id,
-      { payment_status: 'paid', payment_method: 'cash', sold_at: '2026-11-20T10:00:00+01:00' },
-      'Customer paid cash on collection',
+      { channel: 'phone', sold_at: '2026-11-20T10:00:00+01:00' },
+      'Customer phoned the order in',
     ])
     const row = await saleRow(s.id)
-    expect(row.payment_status).toBe('paid')
-    expect(Number(row.amount_paid_kobo)).toBe(1_000_000)
+    expect(row.channel).toBe('phone')
     const detail = await rpc<{
       history: { action: string; before: Record<string, unknown> | null; reason: string | null }[]
     }>(db, user(operator), 'admin_offline_sale', [s.id])
@@ -345,8 +359,8 @@ describe('returns, voids and corrections', () => {
       'offline_sale_recorded',
       'offline_sale_corrected',
     ])
-    expect(detail.history[1]?.before?.payment_status).toBe('unpaid')
-    expect(detail.history[1]?.reason).toBe('Customer paid cash on collection')
+    expect(detail.history[1]?.before?.channel).toBe('whatsapp')
+    expect(detail.history[1]?.reason).toBe('Customer phoned the order in')
     await expect(
       rpc(db, user(operator), 'admin_correct_offline_sale', [s.id, { total_kobo: 1 }, 'Cheaper']),
     ).rejects.toThrow(/cannot be corrected/)
@@ -589,15 +603,25 @@ describe('offline order fulfilment and payments', () => {
       payment_status: 'part_paid',
       amount_paid_kobo: 500_000,
     })
-    await expect(pay(1_000_001)).rejects.toThrow(/more than the balance/)
+    await expect(pay(1_000_001)).rejects.toThrow(
+      'The customer has paid ₦0.01 more than the outstanding balance of ₦10,000. Please check the amount entered.',
+    )
     await expect(pay(0)).rejects.toThrow(/amount received/)
     await pay(1_000_000)
     expect(await saleRow(s.id)).toMatchObject({
       payment_status: 'paid',
       amount_paid_kobo: 1_500_000,
-      payment_method: 'cash',
+      payment_method: null, // methods belong to the payment records
       fulfilment_status: 'recorded',
     })
+    const { rows } = await db.query<{ amount_kobo: number; payment_method: string }>(
+      'select amount_kobo, payment_method::text from public.offline_sale_payments where sale_id = $1 order by created_at',
+      [s.id],
+    )
+    expect(rows).toEqual([
+      { amount_kobo: 500_000, payment_method: 'cash' },
+      { amount_kobo: 1_000_000, payment_method: 'cash' },
+    ])
   })
 
   it('refuses fulfilment and payment changes to voided sales and to other roles', async () => {
@@ -655,6 +679,7 @@ describe('stock thresholds', () => {
       checkoutPayload({ items: [{ product_id: PRODUCT.oil, quantity: 4 }] }),
     )
     expect(order.ok).toBe(true)
+    await supplyFrom(db, order.order_id) // the order's stock is now held at Mainland
     expect(await status(PRODUCT.oil)).toMatchObject({
       on_hand: 8,
       reserved: 4,

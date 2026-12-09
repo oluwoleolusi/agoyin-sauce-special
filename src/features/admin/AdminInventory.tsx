@@ -8,17 +8,68 @@ import { EmptyState } from '../../components/EmptyState'
 import { buttonClasses } from '../../components/buttonClasses'
 import { formatLagosDateTime } from '../../lib/dates'
 import { callRpc, requireSupabase, rowsOf } from '../../lib/supabase'
+import { Link } from 'react-router'
 import { AdminField, AdminTitle, DataTable, Select, TextInput } from './admin-ui'
-import { STOCK_STATE_LABELS, loadStockStatus, needsRestock } from './stock-status'
+import { STOCK_STATE_LABELS, loadStockStatus, needsRestock, type StockStatus } from './stock-status'
 
-interface Level {
-  product_id: string
-  sku: string
+interface Shortfall {
   product_name: string
-  location_id: string
-  location_code: string
-  on_hand: number
-  reserved: number
+  location_name: string
+  holds_unassigned: boolean
+  quantity: number
+  kind: 'order' | 'offline'
+  id: string
+  reference: string
+  customer_name: string | null
+  paid: boolean
+  since: string
+}
+
+/** Orders and offline sales whose stock is not yet on the shelf, or that still need a place. */
+function Shortages({ rows }: { rows: Shortfall[] }) {
+  if (rows.length === 0) return null
+  return (
+    <section className="space-y-2">
+      <h2 className="text-base font-bold text-ink">Waiting for stock or a place</h2>
+      <p className="text-sm text-ink-muted">
+        Orders still holding stock that is not on the shelf at their place, and Lagos orders that
+        have no place chosen yet. Paid orders are listed first within each product. Nothing is
+        cancelled automatically: restock, move stock, or choose the place on the order.
+      </p>
+      <DataTable
+        label="Waiting for stock or a place"
+        rows={[...rows].sort((a, b) => Number(b.paid) - Number(a.paid))}
+        rowKey={(r) => r.id + r.product_name}
+        columns={[
+          {
+            header: 'Order',
+            primary: true,
+            cell: (r) => (
+              <>
+                <Link
+                  to={r.kind === 'order' ? `/admin/orders/${r.id}` : `/admin/offline-sales/${r.id}`}
+                  className="font-semibold underline underline-offset-4"
+                >
+                  {r.reference}
+                </Link>
+                <span className="block text-xs font-normal text-ink-muted">
+                  {r.kind === 'order' ? 'Online order' : 'Offline sale'} ·{' '}
+                  {r.customer_name ?? 'no name'}
+                </span>
+              </>
+            ),
+          },
+          { header: 'Product', cell: (r) => `${String(r.quantity)} × ${r.product_name}` },
+          {
+            header: 'Place',
+            cell: (r) => (r.holds_unassigned ? 'Not chosen yet' : r.location_name),
+          },
+          { header: 'Payment', cell: (r) => (r.paid ? 'Paid' : 'Not paid') },
+          { header: 'Since', cell: (r) => formatLagosDateTime(r.since) },
+        ]}
+      />
+    </section>
+  )
 }
 
 interface BundleAvailability {
@@ -30,7 +81,7 @@ interface BundleAvailability {
 }
 
 /** Bundles hold no stock: what can be sold is calculated from their items. */
-function BundleAvailabilityTable() {
+function BundleAvailabilityTable({ placeName }: { placeName: (code: string) => string }) {
   const rows = useAsync(async () => {
     return callRpc<BundleAvailability[] | null>('admin_bundle_availability').then((r) => r ?? [])
   }, [])
@@ -57,7 +108,7 @@ function BundleAvailabilityTable() {
             {rows.data.map((r) => (
               <tr key={r.bundle_id + r.location_code} className="border-t border-stone">
                 <td className="p-3">{r.bundle_name}</td>
-                <td className="p-3 capitalize">{r.location_code}</td>
+                <td className="p-3">{placeName(r.location_code)}</td>
                 <td className="p-3 text-right font-semibold">{r.sellable}</td>
                 <td className="p-3 text-ink-muted">{r.limited_by}</td>
               </tr>
@@ -79,6 +130,8 @@ const REASON_LABELS: Record<string, string> = {
   order_cancel_return: 'Returned from a cancelled order',
   offline_sale: 'Offline sale',
   offline_sale_return: 'Returned or voided offline sale',
+  transfer: 'Moved between places',
+  location_correction: 'Order or sale place corrected',
 }
 const ADD_REASONS = ['restock', 'opening_balance', 'correction', 'manual_adjustment'] as const
 const REMOVE_REASONS = ['damage', 'correction', 'manual_adjustment'] as const
@@ -97,15 +150,19 @@ interface Movement {
 export function AdminInventory() {
   const data = useAsync(async () => {
     const c = requireSupabase()
-    const [levels, locations, movements, statuses] = await Promise.all([
-      rowsOf<Level>(c.from('inventory_levels').select('*').order('sku')),
-      rowsOf<{ id: string; name: string }>(c.from('inventory_locations').select('id, name')),
+    const [locations, movements, statuses, shortfalls] = await Promise.all([
+      rowsOf<{ id: string; name: string; code: string; holds_unassigned: boolean }>(
+        c.from('inventory_locations').select('id, name, code, holds_unassigned'),
+      ),
       rowsOf<Movement>(
         c.from('inventory_movements').select('*').order('id', { ascending: false }).limit(15),
       ),
       loadStockStatus(),
+      callRpc<Shortfall[] | null>('admin_stock_shortfalls').then((r) => r ?? []),
     ])
-    return { levels, locations, movements, statuses }
+    // Not-stocked rows are noise in the table, but stay choosable in the forms.
+    const levels = statuses.filter((r) => r.stock_state !== 'not_stocked' || r.on_hand !== 0)
+    return { levels, locations, movements, statuses, shortfalls }
   }, [])
   const [thTarget, setThTarget] = useState('')
   const [thLow, setThLow] = useState('')
@@ -147,12 +204,11 @@ export function AdminInventory() {
   const [direction, setDirection] = useState<'add' | 'remove'>('add')
   const [qty, setQty] = useState('')
   const [reason, setReason] = useState<string>('restock')
-  const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   const place = (id: string) => data.data?.locations.find((l) => l.id === id)?.name ?? ''
-  const level = data.data?.levels.find((l) => `${l.product_id}|${l.location_id}` === target)
+  const level = data.data?.statuses.find((l) => `${l.product_id}|${l.location_id}` === target)
   const amount = /^\d+$/.test(qty.trim()) ? Number(qty.trim()) : NaN
   const delta = direction === 'add' ? amount : -amount
   const after = level ? level.on_hand + delta : NaN
@@ -162,6 +218,9 @@ export function AdminInventory() {
     if (!level) return 'Choose the product and where the stock is.'
     if (!(amount > 0)) return 'Enter how many, as a whole number above 0.'
     if (after < 0) return `You can’t remove more than the ${String(level.on_hand)} on hand.`
+    if (direction === 'add' && level.holds_unassigned) {
+      return 'Add new stock at the place it is kept (Lagos Mainland or Lagos Island).'
+    }
     if (!reason) return 'Choose a reason for the change.'
     return null
   }
@@ -174,7 +233,7 @@ export function AdminInventory() {
       p_location_id: level.location_id,
       p_quantity_delta: delta,
       p_reason: reason,
-      p_note: note.trim() || null,
+      p_note: null,
     })
     if (error) {
       setMessage({ ok: false, text: `Stock was not changed: ${error.message}` })
@@ -185,11 +244,54 @@ export function AdminInventory() {
       text: `Recorded. ${level.product_name} in ${place(level.location_id)}: ${String(level.on_hand)} → ${String(after)} on hand.`,
     })
     setQty('')
-    setNote('')
     data.reload()
   }
 
-  function startAdjust(l: Level) {
+  // Move stock between places (e.g. allocate the old Lagos stock to Mainland or Island).
+  const [mv, setMv] = useState({ product: '', from: '', to: '', qty: '' })
+  const [mvConfirm, setMvConfirm] = useState(false)
+  const [mvMessage, setMvMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const mvFrom = data.data?.statuses.find(
+    (r) => r.product_id === mv.product && r.location_id === mv.from,
+  )
+  const mvQty = /^\d+$/.test(mv.qty.trim()) ? Number(mv.qty.trim()) : NaN
+  const mvProducts = [
+    ...new Map((data.data?.statuses ?? []).map((r) => [r.product_id, r.product_name])),
+  ]
+  function checkMove() {
+    if (!mv.product || !mv.from || !mv.to) return 'Choose the product and both places.'
+    if (mv.from === mv.to) return 'Choose two different places.'
+    if (!(mvQty > 0)) return 'Enter how many, as a whole number above 0.'
+    if (mvFrom && mvQty > mvFrom.on_hand) {
+      return `${place(mv.from)} has only ${String(mvFrom.on_hand)} on hand.`
+    }
+    return null
+  }
+  async function move() {
+    setMvConfirm(false)
+    try {
+      await callRpc('admin_transfer_stock', {
+        p_product_id: mv.product,
+        p_from_location_id: mv.from,
+        p_to_location_id: mv.to,
+        p_quantity: mvQty,
+      })
+      setMvMessage({
+        ok: true,
+        text: `Moved ${String(mvQty)} from ${place(mv.from)} to ${place(mv.to)}.`,
+      })
+      setMv({ ...mv, qty: '' })
+      data.reload()
+    } catch (e: unknown) {
+      setMvMessage({
+        ok: false,
+        text: `Nothing was moved: ${e instanceof Error ? e.message : 'unknown error'}`,
+      })
+    }
+  }
+  const legacy = data.data?.statuses.filter((r) => r.holds_unassigned && r.on_hand > 0) ?? []
+
+  function startAdjust(l: StockStatus) {
     setTarget(`${l.product_id}|${l.location_id}`)
     setMessage(null)
     document.getElementById('adjust')?.scrollIntoView({ behavior: 'smooth' })
@@ -221,10 +323,22 @@ export function AdminInventory() {
           </dd>
         </div>
         <div className="rounded-xl bg-surface p-3 ring-1 ring-ink/10">
-          <dt className="font-bold text-ink">Available</dt>
-          <dd className="text-ink-soft">On hand minus held: what customers can still buy.</dd>
+          <dt className="font-bold text-ink">Available / short</dt>
+          <dd className="text-ink-soft">
+            On hand minus held. Below zero, more is owed to orders than is on the shelf: that number
+            is the shortfall.
+          </dd>
         </div>
       </dl>
+      {legacy.length > 0 && (
+        <Notice tone="warning" title="Lagos stock to allocate">
+          {legacy.map((r) => `${String(r.on_hand)} × ${r.product_name}`).join(', ')}{' '}
+          {legacy.length === 1 ? 'is' : 'are'} recorded as “Lagos (unassigned)”: counted before
+          Lagos was split into Mainland and Island. Use “Move stock” below to put each item at the
+          place it is actually kept. Nothing is moved automatically.
+        </Notice>
+      )}
+      {data.data && <Shortages rows={data.data.shortfalls} />}
       {data.status === 'loading' && <Spinner label="Loading stock" />}
       {data.status === 'error' && <Notice tone="error">{data.error}</Notice>}
       {data.data?.levels.length === 0 && (
@@ -257,10 +371,10 @@ export function AdminInventory() {
                 header: 'Available',
                 align: 'right',
                 cell: (l) => {
-                  const a = l.on_hand - l.reserved
+                  const a = l.available
                   return (
                     <strong className={a > 0 ? 'text-ink' : 'text-brand-deep'}>
-                      {a > 0 ? a : `${String(a)} (sold out)`}
+                      {a > 0 ? a : a === 0 ? '0 (sold out)' : `Short by ${String(-a)}`}
                     </strong>
                   )
                 },
@@ -268,13 +382,17 @@ export function AdminInventory() {
               {
                 header: 'Status',
                 cell: (l) => {
-                  const s = statusOf(l.product_id, l.location_id)
-                  if (!s) return '—'
+                  const s = l
                   return (
                     <>
                       <span className={needsRestock(s) ? 'font-semibold text-brand-deep' : ''}>
                         {STOCK_STATE_LABELS[s.stock_state]}
                       </span>
+                      {s.holds_unassigned && (
+                        <span className="block text-xs text-ink-muted">
+                          Available is for all of Lagos
+                        </span>
+                      )}
                       {s.low_stock_level !== null && (
                         <span className="block text-xs text-ink-muted">
                           Low at {s.low_stock_level} · restock to {s.restock_to_level}
@@ -340,14 +458,16 @@ export function AdminInventory() {
                   }}
                 >
                   <option value="">Choose…</option>
-                  {data.data.levels.map((l) => (
-                    <option
-                      key={`${l.product_id}${l.location_id}`}
-                      value={`${l.product_id}|${l.location_id}`}
-                    >
-                      {l.product_name} — {place(l.location_id)} ({l.on_hand} on hand)
-                    </option>
-                  ))}
+                  {data.data.statuses
+                    .filter((l) => !(direction === 'add' && l.holds_unassigned))
+                    .map((l) => (
+                      <option
+                        key={`${l.product_id}${l.location_id}`}
+                        value={`${l.product_id}|${l.location_id}`}
+                      >
+                        {l.product_name} — {l.location_name} ({l.on_hand} on hand)
+                      </option>
+                    ))}
                 </Select>
               </AdminField>
               <fieldset>
@@ -404,17 +524,6 @@ export function AdminInventory() {
                   ))}
                 </Select>
               </AdminField>
-              <div className="sm:col-span-2">
-                <AdminField label="Note (optional)">
-                  <TextInput
-                    value={note}
-                    placeholder="e.g. Delivery from the kitchen, batch 12"
-                    onChange={(e) => {
-                      setNote(e.target.value)
-                    }}
-                  />
-                </AdminField>
-              </div>
               {level && amount > 0 && (
                 <p className="text-sm sm:col-span-2">
                   On hand at {place(level.location_id)}: <strong>{level.on_hand}</strong> →{' '}
@@ -429,6 +538,106 @@ export function AdminInventory() {
                     className={`text-sm font-semibold ${message.ok ? 'text-success' : 'text-brand-deep'}`}
                   >
                     {message.text}
+                  </span>
+                )}
+              </div>
+            </form>
+          </section>
+
+          <section
+            id="move"
+            aria-labelledby="move-title"
+            className="scroll-mt-20 space-y-4 rounded-2xl bg-surface p-5 ring-1 ring-ink/10 sm:p-6"
+          >
+            <div>
+              <h2 id="move-title" className="text-lg font-bold text-ink">
+                Move stock
+              </h2>
+              <p className="text-sm text-ink-muted">
+                Move stock from one place to another, for example the old “Lagos (unassigned)” stock
+                to Lagos Mainland or Lagos Island. The total does not change. Both sides are kept in
+                the history.
+              </p>
+            </div>
+            <form
+              className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_7rem]"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const problem = checkMove()
+                setMvMessage(problem ? { ok: false, text: problem } : null)
+                if (!problem) setMvConfirm(true)
+              }}
+            >
+              <AdminField label="Product">
+                <Select
+                  value={mv.product}
+                  onChange={(e) => {
+                    setMv({ ...mv, product: e.target.value })
+                    setMvMessage(null)
+                  }}
+                >
+                  <option value="">Choose…</option>
+                  {mvProducts.map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </Select>
+              </AdminField>
+              <AdminField label="From">
+                <Select
+                  value={mv.from}
+                  onChange={(e) => {
+                    setMv({ ...mv, from: e.target.value })
+                    setMvMessage(null)
+                  }}
+                >
+                  <option value="">Choose…</option>
+                  {data.data.statuses
+                    .filter((r) => r.product_id === mv.product && r.on_hand > 0)
+                    .map((r) => (
+                      <option key={r.location_id} value={r.location_id}>
+                        {r.location_name} ({r.on_hand} on hand)
+                      </option>
+                    ))}
+                </Select>
+              </AdminField>
+              <AdminField label="To">
+                <Select
+                  value={mv.to}
+                  onChange={(e) => {
+                    setMv({ ...mv, to: e.target.value })
+                    setMvMessage(null)
+                  }}
+                >
+                  <option value="">Choose…</option>
+                  {data.data.locations
+                    .filter((l) => !l.holds_unassigned && l.id !== mv.from)
+                    .map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                </Select>
+              </AdminField>
+              <AdminField label="How many">
+                <TextInput
+                  inputMode="numeric"
+                  value={mv.qty}
+                  onChange={(e) => {
+                    setMv({ ...mv, qty: e.target.value })
+                    setMvMessage(null)
+                  }}
+                />
+              </AdminField>
+              <div className="flex flex-wrap items-center gap-3 sm:col-span-4">
+                <Button type="submit">Review move</Button>
+                {mvMessage && (
+                  <span
+                    role={mvMessage.ok ? 'status' : 'alert'}
+                    className={`text-sm font-semibold ${mvMessage.ok ? 'text-success' : 'text-brand-deep'}`}
+                  >
+                    {mvMessage.text}
                   </span>
                 )}
               </div>
@@ -471,14 +680,16 @@ export function AdminInventory() {
                   }}
                 >
                   <option value="">Choose…</option>
-                  {data.data.statuses.map((s) => (
-                    <option
-                      key={`${s.product_id}${s.location_id}`}
-                      value={`${s.product_id}|${s.location_id}`}
-                    >
-                      {s.product_name} — {s.location_name}
-                    </option>
-                  ))}
+                  {data.data.statuses
+                    .filter((s) => !s.holds_unassigned)
+                    .map((s) => (
+                      <option
+                        key={`${s.product_id}${s.location_id}`}
+                        value={`${s.product_id}|${s.location_id}`}
+                      >
+                        {s.product_name} — {s.location_name}
+                      </option>
+                    ))}
                 </Select>
               </AdminField>
               <AdminField label="Low at">
@@ -527,7 +738,8 @@ export function AdminInventory() {
           </section>
 
           <BundleAvailabilityTable
-            key={data.data.levels.map((l) => l.on_hand - l.reserved).join()}
+            key={data.data.levels.map((l) => l.available).join()}
+            placeName={(code) => data.data.locations.find((l) => l.code === code)?.name ?? code}
           />
 
           <section className="space-y-2">
@@ -543,8 +755,8 @@ export function AdminInventory() {
                   primary: true,
                   cell: (m) => (
                     <>
-                      {data.data.levels.find((l) => l.product_id === m.product_id)?.product_name ??
-                        'Product'}
+                      {data.data.statuses.find((l) => l.product_id === m.product_id)
+                        ?.product_name ?? 'Product'}
                       <span className="block text-xs font-normal text-ink-muted">
                         {place(m.location_id)} · {formatLagosDateTime(m.created_at)}
                       </span>
@@ -561,6 +773,7 @@ export function AdminInventory() {
                   ),
                 },
                 { header: 'Reason', cell: (m) => REASON_LABELS[m.reason] ?? m.reason },
+                // Earlier adjustments carried a free-text note; they are kept and still shown.
                 { header: 'Note', cell: (m) => m.note ?? '—' },
               ]}
             />
@@ -588,10 +801,23 @@ export function AdminInventory() {
             </p>
             <p>
               On hand: {level.on_hand} → <strong>{after}</strong>. Reason: {REASON_LABELS[reason]}.
-              {note.trim() && ` Note: “${note.trim()}”.`}
             </p>
           </>
         )}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={mvConfirm}
+        title="Move this stock?"
+        confirmLabel="Move stock"
+        onCancel={() => {
+          setMvConfirm(false)
+        }}
+        onConfirm={() => void move()}
+      >
+        <p>
+          Move <strong>{mvQty}</strong> × {mvProducts.find(([id]) => id === mv.product)?.[1]} from{' '}
+          {place(mv.from)} to {place(mv.to)}.
+        </p>
       </ConfirmDialog>
     </div>
   )

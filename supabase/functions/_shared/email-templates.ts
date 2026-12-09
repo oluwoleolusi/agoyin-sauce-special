@@ -345,7 +345,15 @@ export const APPLICATION_EVENTS = [
   'business_application_approved',
   'business_application_rejected',
   'business_application_more_info_requested',
+  'staff_invitation',
 ] as const
+
+const ROLE_NAMES: Record<string, string> = {
+  super_admin: 'Super admin',
+  order_operator: 'Order operator',
+  catalogue_manager: 'Catalogue manager',
+  finance_operator: 'Finance',
+}
 
 const PLATFORM_LABELS: Record<string, string> = {
   youtube: 'YouTube',
@@ -460,6 +468,27 @@ function applicationBody(
           `Please update your application here: ${site}/account/business`,
         ],
       }
+    case 'staff_invitation': {
+      const roles = Array.isArray(d.roles)
+        ? d.roles.map((r) => ROLE_NAMES[String(r)] ?? String(r))
+        : []
+      const expires = str(d.expires_at)
+      return {
+        subject: 'You have been invited to the Agoyin Sauce Special admin team',
+        internal: false,
+        paragraphs: [
+          'Hello,',
+          `${str(d.invited_by) ?? 'A super admin'} has invited you to help run the Agoyin Sauce Special shop${roles.length ? ` as: ${roles.join(', ')}` : ''}.`,
+          `To accept, sign in at ${site}/account with this email address. We will email you a sign-in link; there is no password to set.`,
+          ...(expires
+            ? [
+                `The invitation expires on ${new Date(expires).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' })}.`,
+              ]
+            : []),
+          'If you were not expecting this, you can ignore this email.',
+        ],
+      }
+    }
     default:
       return null
   }

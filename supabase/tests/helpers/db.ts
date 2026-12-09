@@ -26,14 +26,18 @@ export async function migrateFreshDb(): Promise<PGlite> {
 /** Opening stock given to every stock-tracked product in test databases. */
 export const TEST_OPENING_STOCK = 100
 
-/** Migrated database with TEST_OPENING_STOCK of each tracked product in Lagos. */
+/**
+ * Migrated database with TEST_OPENING_STOCK of each tracked product at Lagos
+ * Mainland (a physical place; the old "lagos" location is now the
+ * unassigned holder, which checkout uses to mean the whole Lagos region).
+ */
 export async function migrateStockedDb(): Promise<PGlite> {
   const db = await migrateFreshDb()
   await db.query(`
     insert into public.inventory_movements (product_id, location_id, quantity_delta, reason, note)
     select p.id, l.id, ${String(TEST_OPENING_STOCK)}, 'opening_balance', 'Test opening stock'
       from public.products p cross join public.inventory_locations l
-     where p.track_inventory and l.code = 'lagos'`)
+     where p.track_inventory and l.code = 'lagos_mainland'`)
   return db
 }
 
@@ -41,14 +45,14 @@ let template: Promise<PGlite> | undefined
 
 /**
  * Independent copy of a migrated database (migrations run once per test file),
- * with test opening stock in Lagos for the stock-tracked products.
+ * with test opening stock at Lagos Mainland for the stock-tracked products.
  */
 export async function createTestDb(): Promise<PGliteInterface> {
   template ??= migrateStockedDb()
   return (await template).clone()
 }
 
-/** Sets a product's available Lagos stock to exactly `quantity` (test helper). */
+/** Sets a product's available stock at Lagos Mainland to exactly `quantity` (test helper). */
 export async function setLagosStock(
   db: PGliteInterface,
   productId: string,
@@ -58,7 +62,7 @@ export async function setLagosStock(
     `insert into public.inventory_movements (product_id, location_id, quantity_delta, reason, note)
      select $1, l.id, $2 - public.available_stock($1, l.id), 'correction', 'Test stock level'
        from public.inventory_locations l
-      where l.code = 'lagos' and public.available_stock($1, l.id) <> $2`,
+      where l.code = 'lagos_mainland' and public.available_stock($1, l.id) <> $2`,
     [productId, quantity],
   )
 }
@@ -228,4 +232,21 @@ export async function createOrder(
   customerId: string | null = null,
 ): Promise<OrderResult> {
   return rpc<OrderResult>(db, service, 'create_order', [payload, customerId])
+}
+
+/**
+ * An order operator chooses where a Lagos order is supplied from (required
+ * before dispatch since Lagos has two stock locations).
+ */
+export async function supplyFrom(
+  db: PGliteInterface,
+  orderId: string | undefined,
+  code = 'lagos_mainland',
+): Promise<void> {
+  const operator = await createUser(db, { roles: ['order_operator'] })
+  const { rows } = await db.query<{ id: string }>(
+    'select id from public.inventory_locations where code = $1',
+    [code],
+  )
+  await rpc(db, user(operator), 'admin_set_order_location', [orderId, rows[0]?.id, null])
 }

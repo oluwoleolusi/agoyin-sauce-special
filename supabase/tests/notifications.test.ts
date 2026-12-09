@@ -24,6 +24,7 @@ import {
   rpc,
   service,
   user,
+  supplyFrom,
 } from './helpers/db'
 
 let db: PGlite
@@ -89,6 +90,7 @@ describe('transactional email queue', () => {
       rpc(db, user(operator), 'admin_update_order_status', [id, to, 'Workflow step'])
     const pod = await createOrder(db, checkoutPayload({ payment_method: 'pay_on_delivery' }))
     await move(pod.order_id, 'ready_for_dispatch')
+    await supplyFrom(db, pod.order_id)
     await move(pod.order_id, 'dispatched')
     await move(pod.order_id, 'ready_for_dispatch')
     await move(pod.order_id, 'dispatched')
@@ -528,6 +530,27 @@ describe('approved catalogue data (2026-11-29)', () => {
 })
 
 describe('application emails', () => {
+  it('sends a staff invitation with the roles and how to accept, and no password', async () => {
+    const admin = await createUser(db, { email: 'owner@example.test', roles: ['super_admin'] })
+    await rpc(db, user(admin), 'admin_invite_staff', [
+      'new.staff@example.test',
+      ['order_operator', 'finance_operator'],
+    ])
+    const send = okSender()
+    const response = await handleSendNotifications(post(), deps(send))
+    expect(await response.json()).toMatchObject({ claimed: 1, sent: 1 })
+    const mail = send.mock.calls[0]?.[0]
+    expect(mail).toMatchObject({
+      to: 'new.staff@example.test',
+      subject: 'You have been invited to the Agoyin Sauce Special admin team',
+    })
+    expect(mail?.text).toContain('as: Order operator, Finance')
+    expect(mail?.text).toContain(
+      'sign in at https://shop.example.test/account with this email address',
+    )
+    expect(mail?.text).not.toMatch(/password:/i)
+  })
+
   it('sends application emails from their payload, keeping internal notes out', async () => {
     const admin = await createUser(db, { roles: ['super_admin'] })
     const applicant = await createUser(db, { email: 'bisi@example.test' })

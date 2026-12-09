@@ -16,6 +16,7 @@ import {
   setLagosStock,
   user,
   type QuoteError,
+  supplyFrom,
 } from './helpers/db'
 
 interface Quote {
@@ -712,6 +713,13 @@ describe('stock handling', () => {
       )
     ).rows[0]?.id
 
+  const mainlandId = async () =>
+    (
+      await db.query<{ id: string }>(
+        `select id from public.inventory_locations where code = 'lagos_mainland'`,
+      )
+    ).rows[0]?.id
+
   const oilOrder = (quantity: number) =>
     checkoutPayload({ items: [{ product_id: PRODUCT.oil, quantity }] })
 
@@ -907,6 +915,7 @@ describe('stock handling', () => {
         )
       ).rows[0]?.n
     expect(await moved()).toBe(0)
+    await supplyFrom(db, order.order_id)
     for (const to of ['ready_for_dispatch', 'dispatched'] as const) {
       await rpc(db, user(operator), 'admin_update_order_status', [
         order.order_id,
@@ -942,7 +951,8 @@ describe('stock handling', () => {
   })
 
   it('requires a reason and the catalogue role for manual adjustments', async () => {
-    const loc = await lagosId()
+    const holder = await lagosId()
+    const loc = await mainlandId()
     const manager = await createUser(db, { roles: ['catalogue_manager'] })
     const customer = await createUser(db)
     // The reason is required; the note is optional and kept in the audit record.
@@ -978,6 +988,10 @@ describe('stock handling', () => {
     await expect(
       rpc(db, user(manager), 'admin_adjust_stock', [PRODUCT.oil, loc, -500, 'damage', 'Broken']),
     ).rejects.toThrow(/negative/)
+    // New stock goes to a real place, never to the unassigned Lagos holder.
+    await expect(
+      rpc(db, user(manager), 'admin_adjust_stock', [PRODUCT.oil, holder, 5, 'restock', null]),
+    ).rejects.toThrow(/place it is kept/)
     await expect(db.query('delete from public.inventory_movements')).rejects.toThrow(/append-only/)
   })
 

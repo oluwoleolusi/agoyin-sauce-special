@@ -149,6 +149,16 @@ These are not part of the retail launch approval. Commission is estimated on ord
 | P4  | **Beans lead time.** Beans are procured to order but show as "Available" with no sourcing time. Should the shop state a sourcing time, and should Beans ever be marked unavailable when supply is short?                                                                                                          |
 | P5  | **Offline order delivery.** Offline orders record products, prices, payments and status but no delivery address or delivery charge (no fee is invented). Record these in the note for now, or add fields?                                                                                                         |
 
+## Final operational improvements (2026-12-09) 🔵 For confirmation
+
+| #   | Decision                                                                                                                                                                                                                                             |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1  | **Allocate the legacy Lagos stock** (18 × 800g sauce, 19 × beans on dev) to Mainland or Island with Move stock. Not done automatically. Beans are procured to order, so their legacy count can also be written off.                                  |
+| F2  | **Shortfall policy.** When a paid sale takes stock from an unpaid Pay on Delivery order, should the POD customer be told, and after how long should a short order be cancelled? Nothing is automatic until decided.                                  |
+| F3  | **Customer checkout overselling.** Online checkout still refuses what Lagos cannot supply. Overselling is staff-only (offline). Confirm.                                                                                                             |
+| F4  | **Online partial returns.** Website orders keep the existing cancel/refund only; partial returns and refund records are for offline orders. Extend to online orders?                                                                                 |
+| F5  | **Staff invitation delivery.** Until the sending domain is verified, invitation emails reach only the business inbox; invite colleagues after the domain is set up, or tell them to sign in directly (the invitation still works when they sign in). |
+
 ## Loyalty and Ambassador (Phases 4–5) 🔵 Deferred
 
 | #   | Decision                                                                                         |

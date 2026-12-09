@@ -12,6 +12,7 @@ import {
   rpc,
   service,
   user,
+  supplyFrom,
 } from './helpers/db'
 
 let db: PGlite
@@ -86,6 +87,7 @@ describe('commission lifecycle (online payment)', () => {
     await pay(order)
     expect(await balances()).toMatchObject({ pending: 0, locked: SAUCE_PAIR, available: 0 })
 
+    await supplyFrom(db, order.id)
     for (const to of ['processing', 'ready_for_dispatch', 'dispatched', 'delivered']) {
       await move(order.id, to)
       expect(await balances()).toMatchObject({ locked: SAUCE_PAIR, available: 0 })
@@ -116,6 +118,7 @@ describe('commission lifecycle (online payment)', () => {
   it('reverses available commission on a refund after completion', async () => {
     const order = await referredOrder()
     await pay(order)
+    await supplyFrom(db, order.id)
     for (const to of ['processing', 'ready_for_dispatch', 'dispatched', 'delivered', 'completed']) {
       await move(order.id, to)
     }
@@ -134,6 +137,7 @@ describe('commission lifecycle (online payment)', () => {
 describe('commission lifecycle (Pay on Delivery)', () => {
   it('stays pending until cash is collected, then available on completion', async () => {
     const order = await referredOrder({ payment_method: 'pay_on_delivery' })
+    await supplyFrom(db, order.id)
     for (const to of ['ready_for_dispatch', 'dispatched', 'delivered']) {
       await move(order.id, to)
     }
@@ -148,6 +152,7 @@ describe('commission lifecycle (Pay on Delivery)', () => {
 
   it('keeps commission pending when collection fails', async () => {
     const order = await referredOrder({ payment_method: 'pay_on_delivery' })
+    await supplyFrom(db, order.id)
     for (const to of ['ready_for_dispatch', 'dispatched']) {
       await move(order.id, to)
     }
@@ -236,6 +241,7 @@ describe('withdrawals', () => {
   async function availableCommission() {
     const order = await referredOrder()
     await pay(order)
+    await supplyFrom(db, order.id)
     for (const to of ['processing', 'ready_for_dispatch', 'dispatched', 'delivered', 'completed']) {
       await move(order.id, to)
     }
@@ -315,6 +321,7 @@ describe('withdrawals', () => {
   it('a refund after payout leaves a negative available balance that blocks withdrawals', async () => {
     const order = await referredOrder()
     await pay(order)
+    await supplyFrom(db, order.id)
     for (const to of ['processing', 'ready_for_dispatch', 'dispatched', 'delivered', 'completed']) {
       await move(order.id, to)
     }

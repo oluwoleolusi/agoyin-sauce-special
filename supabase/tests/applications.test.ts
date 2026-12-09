@@ -266,3 +266,47 @@ describe('wholesale application emails', () => {
     }
   })
 })
+
+describe('wholesale applications on the dashboard', () => {
+  const BUSINESS = {
+    business_name: 'TEST Canteen',
+    applicant_name: 'Tola Ade',
+    business_type: 'Caterer',
+    phone: '0803 555 0102',
+    state: 'Lagos',
+  }
+  // The dashboard counts pending applications straight from the table (RLS).
+  const pending = async (actor: string) =>
+    (
+      await as(db, user(actor), (tx) =>
+        tx.query<{ n: number }>(
+          `select count(*)::int as n from public.business_applications where status = 'pending'`,
+        ),
+      )
+    ).rows[0]?.n
+
+  it('counts applications waiting for review, and the count falls as they are decided', async () => {
+    const operator = await createUser(db, { roles: ['order_operator'] })
+    const ids: string[] = []
+    for (let i = 0; i < 3; i += 1) {
+      const applicant = await createUser(db)
+      ids.push(await rpc<string>(db, user(applicant), 'apply_for_business', [BUSINESS]))
+    }
+    expect(await pending(admin)).toBe(3)
+    expect(await pending(operator)).toBe(3)
+    await rpc(db, user(admin), 'admin_review_business_application', [ids[0], 'approve', null])
+    await rpc(db, user(admin), 'admin_review_business_application', [
+      ids[1],
+      'reject',
+      'Not a food business',
+    ])
+    await rpc(db, user(admin), 'admin_review_business_application', [
+      ids[2],
+      'more_info',
+      'Send CAC',
+    ])
+    expect(await pending(admin)).toBe(0)
+    const customer = await createUser(db)
+    expect(await pending(customer)).toBe(0) // sees only their own
+  })
+})

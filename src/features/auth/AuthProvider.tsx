@@ -19,6 +19,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setRoles([])
         return
       }
+      // A staff invitation for this (confirmed) email becomes roles on sign-in. Harmless otherwise.
+      await callRpc('accept_staff_invitations').catch(() => null)
       const data = await callRpc<unknown[] | null>('my_roles').catch(() => null)
       // PostgREST returns setof-scalar results as plain values; accept row objects too.
       const roles = (data ?? []).map((r) =>

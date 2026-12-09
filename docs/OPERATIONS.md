@@ -35,6 +35,10 @@ A real Supabase project is needed for checkout, accounts, admin and any end-to-e
 6. In Authentication → URL configuration, set the Site URL and redirect URLs to the Netlify URL (and `http://localhost:5173` for development).
 7. Locally, create `.env.local` from `.env.example` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 
+### Team & Permissions
+
+Admin → Settings → **Team & Permissions** (super admins only). Invite by email with one or more roles; the person signs in at `/account` with that address (email link) and gets the roles. Invitations last 7 days. Change roles, suspend or reinstate with a reason. The last active super admin cannot be removed, demoted or suspended.
+
 ### First administrator
 
 1. Sign in once on `/account` with the administrator's email (magic link).
@@ -92,6 +96,10 @@ Without these variables the deployed site runs in preview mode, which is safe: c
 | Create an affiliate and referral code                                                                                                                                                       | SQL: `select public.admin_create_affiliate('email', 'CODE');` (UI in Phase 2) | super_admin                      |
 
 ### Stock and bundles
+
+- **Lagos places (from 2026-12-09):** stock is kept at **Lagos Mainland** or **Lagos Island**. The old Lagos balance shows as **Lagos (unassigned)**. To allocate it: Inventory → **Move stock**, choose the product, From "Lagos (unassigned)", To the place it is really kept, and the quantity. Repeat per product and place. New deliveries are added at the real place (adding to "unassigned" is refused).
+- **Supplying an order:** on each Lagos order choose **Supplied from**. Paid orders take stock there at once; Pay on Delivery orders when dispatched. If the place is short, the order waits under Inventory → "Waiting for stock or a place" and cannot be dispatched until restocked or moved.
+- **Selling beyond stock (offline):** if a sale is refused for stock, tick "Record this sale although stock is short" and give the reason (e.g. the customer has paid and a Pay on Delivery order can wait). The missing quantity becomes a visible shortfall.
 
 - Before launch, record an **opening balance** for the 800g sauce, beans and oil in Admin → Inventory. Until then they, and every bundle containing them, show as out of stock.
 - Bundles have no stock of their own. Selling a 3-jar bundle reserves and deducts three 800g jars. The "Bundles (calculated from their items)" table shows how many of each bundle can be sold and which item limits it.

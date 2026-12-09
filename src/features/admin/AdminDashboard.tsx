@@ -2,13 +2,13 @@ import { Link } from 'react-router'
 import { useAsync, type AsyncState } from '../../hooks/useAsync'
 import { formatLagosDateTime } from '../../lib/dates'
 import { formatNaira } from '../../lib/money'
-import { callRpc, requireSupabase, rowsOf } from '../../lib/supabase'
+import { callRpc, requireSupabase } from '../../lib/supabase'
 import { useAuth } from '../auth/auth-context'
 import type { OrderStatus } from '../orders/status'
 import { AdminSection, AdminTitle, DataTable } from './admin-ui'
 import { STOCK_STATE_LABELS, loadStockStatus, needsRestock } from './stock-status'
 import { describeEvent, type AuditEvent } from './audit-format'
-import { FULFILMENT_LABELS } from './offline-sale-form'
+import { offlineOrderState, type OfflineGroup, type OfflineOrderFigures } from './offline-sale-form'
 
 async function countOrders(statuses: OrderStatus[] | null, attention = false): Promise<number> {
   let q = requireSupabase().from('orders').select('id', { count: 'exact', head: true })
@@ -61,56 +61,86 @@ function OrderTiles() {
         <Tile label="Awaiting payment" state={pending} to="/admin/orders" />
         <Tile label="To prepare" state={prepare} to="/admin/orders" hint="Paid or in production" />
         <Tile label="Ready or out for delivery" state={transit} to="/admin/orders" />
+        <WholesaleApplicationsTile />
       </div>
     </AdminSection>
   )
 }
 
-interface OpenOfflineOrder {
+interface OpenOfflineOrder extends OfflineOrderFigures {
   id: string
   reference: string
   customer_name: string | null
-  fulfilment_status: string
-  payment_status: string
-  total_kobo: number
-  amount_paid_kobo: number
   sold_at: string
 }
 
-/** Offline orders not yet completed, and offline money still owed (voided sales excluded). */
+const OFFLINE_GROUPS: [OfflineGroup, string][] = [
+  ['awaiting_payment', 'Awaiting payment'],
+  ['part_paid', 'Part-paid'],
+  ['awaiting_processing', 'Awaiting processing'],
+  ['in_preparation', 'In preparation'],
+  ['dispatched', 'Dispatched'],
+  ['delivered_payment_due', 'Delivered, payment outstanding'],
+  ['delivered', 'Delivered, to complete'],
+  ['returns', 'Refund due'],
+]
+
+/** Offline orders with something outstanding, counted by what needs to happen next. */
 function OfflineOrders() {
   const open = useAsync(
     () =>
-      rowsOf<OpenOfflineOrder>(
-        requireSupabase()
-          .from('offline_sales')
-          .select(
-            'id, reference, customer_name, fulfilment_status, payment_status, total_kobo, amount_paid_kobo, sold_at',
-          )
-          .eq('status', 'completed')
-          .or('fulfilment_status.neq.completed,payment_status.neq.paid')
-          .order('sold_at')
-          .limit(50),
-      ),
+      callRpc<OpenOfflineOrder[] | null>('admin_offline_sales', {
+        p_open_only: true,
+        p_limit: 200,
+      }).then((r) => (r ?? []).map((o) => ({ ...o, state: offlineOrderState(o) }))),
     [],
   )
+  if (open.status === 'error') {
+    return (
+      <AdminSection title="Outstanding offline orders">
+        <p className="text-sm text-brand-deep">Offline orders are unavailable right now.</p>
+      </AdminSection>
+    )
+  }
   if (open.status !== 'ready' || open.data.length === 0) return null
+  const counts = OFFLINE_GROUPS.map(
+    ([g, label]) => [label, open.data.filter((o) => o.state.group === g).length] as const,
+  ).filter(([, n]) => n > 0)
+  const waiting = open.data.filter((o) => (o.waiting_stock ?? 0) > 0).length
+  const ready = (n: number): AsyncState<string> => ({
+    status: 'ready',
+    data: String(n),
+    error: null,
+  })
   return (
     <AdminSection
       title="Outstanding offline orders"
-      description="Orders from WhatsApp, Instagram, walk-in and other channels that are not completed or not fully paid, oldest first."
+      description="Orders from WhatsApp, Instagram, walk-in and other channels that are not completed, not fully paid, waiting for stock or owed a refund."
       action={
         <Link
-          to="/admin/offline-sales"
+          to="/admin/offline-sales?open=1"
           className="text-sm font-semibold underline underline-offset-4"
         >
-          All offline sales
+          All outstanding offline orders
         </Link>
       }
     >
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {counts.map(([label, n]) => (
+          <Tile key={label} label={label} state={ready(n)} to="/admin/offline-sales?open=1" />
+        ))}
+        {waiting > 0 && (
+          <Tile
+            label="Waiting for stock"
+            state={ready(waiting)}
+            to="/admin/inventory"
+            hint="Sold beyond what was on the shelf"
+          />
+        )}
+      </div>
       <DataTable
         label="Outstanding offline orders"
-        rows={open.data}
+        rows={open.data.slice(0, 15)}
         rowKey={(o) => o.id}
         columns={[
           {
@@ -127,7 +157,17 @@ function OfflineOrders() {
           },
           { header: 'Customer', cell: (o) => o.customer_name ?? '—' },
           { header: 'Sold', cell: (o) => formatLagosDateTime(o.sold_at) },
-          { header: 'Status', cell: (o) => FULFILMENT_LABELS[o.fulfilment_status] ?? '—' },
+          {
+            header: 'Status',
+            cell: (o) => (
+              <>
+                {o.state.label}
+                {o.state.flags.length > 0 && (
+                  <span className="block text-xs text-ink-muted">{o.state.flags.join(' · ')}</span>
+                )}
+              </>
+            ),
+          },
           {
             header: 'Balance due',
             align: 'right',
@@ -139,6 +179,26 @@ function OfflineOrders() {
         ]}
       />
     </AdminSection>
+  )
+}
+
+/** Wholesale applications waiting for a decision; counted live from the applications table. */
+function WholesaleApplicationsTile() {
+  const pending = useAsync(async () => {
+    const { count, error } = await requireSupabase()
+      .from('business_applications')
+      .select('id', { count: 'exact', head: true })
+      .eq('status', 'pending')
+    if (error) throw error
+    return String(count ?? 0)
+  }, [])
+  return (
+    <Tile
+      label="Wholesale applications to review"
+      state={pending}
+      to="/admin/wholesale"
+      hint="Pending business accounts"
+    />
   )
 }
 
