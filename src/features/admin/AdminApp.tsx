@@ -10,6 +10,11 @@ import { AdminDashboard } from './AdminDashboard'
 import { AdminDelivery } from './AdminDelivery'
 import { AdminInventory } from './AdminInventory'
 import { AdminLayout } from './AdminLayout'
+import {
+  AdminAbandonedCartDetail,
+  AdminAbandonedCarts,
+  AdminPurchaseAttempts,
+} from './AdminLostDemand'
 import { AdminOfflineSaleDetail, AdminOfflineSaleNew, AdminOfflineSales } from './AdminOfflineSales'
 import { AdminOrderDetail, AdminOrders } from './AdminOrders'
 import { AdminPod } from './AdminPod'
@@ -63,6 +68,18 @@ export default function AdminApp() {
           element={guarded(offlineReaders, <AdminOfflineSaleDetail />)}
         />
         <Route path="wholesale" element={guarded('order_operator', <AdminWholesale />)} />
+        <Route
+          path="abandoned-carts"
+          element={guarded('order_operator', <AdminAbandonedCarts />)}
+        />
+        <Route
+          path="abandoned-carts/:cartId"
+          element={guarded('order_operator', <AdminAbandonedCartDetail />)}
+        />
+        <Route
+          path="purchase-attempts"
+          element={guarded('order_operator', <AdminPurchaseAttempts />)}
+        />
         <Route path="products" element={guarded('catalogue_manager', <AdminProducts />)} />
         <Route
           path="products/:productId"

@@ -559,6 +559,18 @@ The owner confirmed the following directly. They **supersede the master plan whe
 
 **Accepted.** Migration versions since `20261213120000` are later than today's date. They are ordering keys only; the applied ones are not renamed (renaming would desynchronise the remote history). New migrations continue after the latest version.
 
+### D71. Out-of-stock purchase attempts
+
+**Implemented (2026-12-09).** Recorded inside the database after the refusal is decided: `quote_order` (live quote) and a wrapper around the unchanged `create_order` (renamed `create_order_core`). Only `insufficient_stock` refusals count. Grouped by identity (account, visitor id, email, phone, else anonymous) × wanted items × Lagos day; a new occasion only after 10 quiet minutes. Recording errors are swallowed. Staff only (order operators); RLS hides the table from the API.
+
+### D72. Abandoned carts
+
+**Implemented (2026-12-09).** The cart stays in the browser; a write-only `track_cart(cart_id, …)` mirrors it, server-priced at retail. The random cart id is the only key; a cart owned by a signed-in account cannot be changed by another account or a signed-out browser (the browser rotates its id). Abandoned = items, not ordered, idle past `abandoned_cart_minutes` (default 60, proposed); classified once by `classify_abandoned_carts()` (pg_cron every 10 minutes on dev, and on each staff view). Conversion links through the order's access token or `cart_id` on create. Contact details are only what the account holds or the customer typed at checkout; marketing consent is the checkout tick only. No automated emails.
+
+### D73. Email delivery pause
+
+**Implemented (2026-12-09).** `pause_email_delivery` / `resume_email_delivery` (super admins or direct database sessions; audited). While paused `claim_events` returns nothing and the `send-notifications` cron job is inactive. Events keep being queued for the record; resuming marks them `skipped` (`suppressed_email_paused`) unless the backlog is explicitly requested.
+
 ### D51. Migrations still edited in place
 
 **Accepted.** D36 still applies:

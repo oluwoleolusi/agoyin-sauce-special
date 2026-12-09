@@ -8,6 +8,7 @@ import { whatsappLink } from '../config/business'
 import { checkoutAttribution } from '../features/attribution/attribution'
 import { useAuth } from '../features/auth/auth-context'
 import { useCart } from '../features/cart/cart-context'
+import { linkCartToOrder, reportCart } from '../features/cart/cart-tracking'
 import { priceCart } from '../features/cart/pricing'
 import { leadTimeLabel } from '../features/catalogue/format'
 import { useCatalogue } from '../features/catalogue/useCatalogue'
@@ -207,6 +208,24 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
     // eslint-disable-next-line react-hooks/exhaustive-deps -- quoteInputs captures the relevant fields
   }, [quoteInputs])
 
+  // Checkout progress for abandoned-cart reporting (retail only; no email is sent).
+  useEffect(() => {
+    if (wholesale || cart.lines.length === 0) return
+    const timer = window.setTimeout(() => {
+      const hasContact =
+        /\S+@\S+\.\S+/.test(form.email) || form.phone.replace(/\D/g, '').length >= 10
+      void reportCart(cart.lines, {
+        stage: hasContact ? 'contact' : 'checkout',
+        contact: { name: form.name, email: form.email, phone: form.phone },
+        marketingOptIn: form.marketingOptIn,
+      })
+    }, 1500)
+    return () => {
+      window.clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- report when contact details change
+  }, [form.name, form.email, form.phone, form.marketingOptIn])
+
   const deliveryMethod = quote?.delivery?.method ?? null
   const clientErrors: ClientErrors = useMemo(
     () => (touched ? validateCheckoutForm(form, deliveryMethod) : {}),
@@ -288,6 +307,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
       }
       rememberOrderToken(result.order_number, result.token)
       removeKey(keyStorage)
+      if (!wholesale) linkCartToOrder(result.order_number, result.token)
       cart.clear()
       if (result.next === 'redirect' && result.authorization_url) {
         window.location.assign(result.authorization_url)

@@ -8,6 +8,7 @@ import type { OrderStatus } from '../orders/status'
 import { AdminSection, AdminTitle, DataTable } from './admin-ui'
 import { STOCK_STATE_LABELS, loadStockStatus, needsRestock } from './stock-status'
 import { describeEvent, type AuditEvent } from './audit-format'
+import { recoveryRate, type LostDemandSummary } from './lost-demand'
 import { offlineOrderState, type OfflineGroup, type OfflineOrderFigures } from './offline-sale-form'
 
 async function countOrders(statuses: OrderStatus[] | null, attention = false): Promise<number> {
@@ -199,6 +200,90 @@ function WholesaleApplicationsTile() {
       to="/admin/wholesale"
       hint="Pending business accounts"
     />
+  )
+}
+
+/**
+ * Two kinds of lost demand, kept apart: carts left without ordering, and
+ * checkouts refused for stock. Cart values are estimates, not lost revenue.
+ */
+function LostDemand() {
+  const summary = useAsync(
+    () => callRpc<LostDemandSummary>('admin_lost_demand_summary', { p_days: 30 }),
+    [],
+  )
+  const pick = (f: (s: LostDemandSummary) => string): AsyncState<string> =>
+    summary.status === 'ready'
+      ? { status: 'ready', data: f(summary.data), error: null }
+      : summary.status === 'error'
+        ? { status: 'error', data: null, error: summary.error }
+        : { status: 'loading', data: null, error: null }
+  const s = summary.data
+  return (
+    <AdminSection
+      title="Lost demand (last 30 days)"
+      description="Abandoned carts and out-of-stock purchase attempts are different stages of lost demand and are counted separately."
+    >
+      <h3 className="text-sm font-bold text-ink">Abandoned carts</h3>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Tile
+          label="Abandoned, not ordered"
+          state={pick((x) => String(x.carts.abandoned))}
+          to="/admin/abandoned-carts"
+          hint={s ? `Idle over ${String(s.threshold_minutes)} minutes` : undefined}
+        />
+        <Tile
+          label="Estimated cart value"
+          state={pick((x) => formatNaira(x.carts.value_kobo))}
+          to="/admin/abandoned-carts"
+          hint="Not guaranteed lost revenue"
+        />
+        <Tile
+          label="Later ordered"
+          state={pick((x) => {
+            const rate = recoveryRate(x.carts)
+            return rate === null ? '—' : `${String(x.carts.converted)} (${String(rate)}%)`
+          })}
+          to="/admin/abandoned-carts"
+          hint="Linked to an order from the same cart"
+        />
+        <Tile
+          label="Can be contacted"
+          state={pick((x) => String(x.carts.registered + x.carts.guest_contact))}
+          to="/admin/abandoned-carts"
+          hint={s ? `${String(s.carts.anonymous)} anonymous` : undefined}
+        />
+      </div>
+      <h3 className="text-sm font-bold text-ink">Out-of-stock purchase attempts</h3>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Tile
+          label="Refused for stock"
+          state={pick((x) => String(x.attempts.attempts))}
+          to="/admin/purchase-attempts"
+          hint={s ? `${String(s.attempts.unreviewed)} new` : undefined}
+        />
+        <Tile
+          label="Most wanted"
+          state={pick((x) => x.attempts.top_products[0]?.name ?? '—')}
+          to="/admin/purchase-attempts"
+          hint={
+            s?.attempts.top_products[0]
+              ? `${String(s.attempts.top_products[0].quantity)} requested`
+              : undefined
+          }
+        />
+        <Tile
+          label="Most left in carts"
+          state={pick((x) => x.carts.top_products[0]?.name ?? '—')}
+          to="/admin/abandoned-carts"
+          hint={
+            s?.carts.top_products[0]
+              ? `In ${String(s.carts.top_products[0].carts)} carts`
+              : undefined
+          }
+        />
+      </div>
+    </AdminSection>
   )
 }
 
@@ -398,6 +483,7 @@ export function AdminDashboard() {
       </AdminTitle>
       {auth.hasRole('order_operator') && <OrderTiles />}
       {auth.hasRole('order_operator') && <OfflineOrders />}
+      {auth.hasRole('order_operator') && <LostDemand />}
       {(auth.hasRole('catalogue_manager') || auth.hasRole('order_operator')) && (
         <StockAlerts canManage={auth.hasRole('catalogue_manager')} />
       )}

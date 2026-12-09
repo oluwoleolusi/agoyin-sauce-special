@@ -35,6 +35,20 @@ A real Supabase project is needed for checkout, accounts, admin and any end-to-e
 6. In Authentication → URL configuration, set the Site URL and redirect URLs to the Netlify URL (and `http://localhost:5173` for development).
 7. Locally, create `.env.local` from `.env.example` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 
+### Email delivery (paused since 2026-12-09)
+
+External email is paused on the development project. Settings → **Email delivery** shows the state. To resume (super admin): press **Resume email delivery**, give a reason, and leave "Also send the queued emails" unticked unless the backlog should really go out. Equivalent SQL from the CLI (dev only): `select public.resume_email_delivery('reason', false);` — this re-activates the `send-notifications` cron job. Pause again with `select public.pause_email_delivery('reason');`.
+
+### Lost demand
+
+- **Abandoned carts** (Sales → Abandoned carts): carts left without an order. Follow up by hand only with a lawful basis; send marketing only to customers who ticked the marketing box. Nothing is sent automatically.
+- **Out-of-stock attempts** (Sales → Out-of-stock attempts): checkouts refused for stock. Use it to decide what to restock; "Mark all as seen" clears the dashboard's "new" count.
+- The abandonment time is Settings → Orders and checkout → **Abandoned cart after**.
+
+### Development inventory reset (2026-12-09)
+
+All dev balances were set to zero with `supabase/scripts/2026-12-09_dev_inventory_reset.sql` (correcting movements + audit entries). Record real opening balances at Lagos Mainland / Lagos Island / Abuja before launch.
+
 ### Team & Permissions
 
 Admin → Settings → **Team & Permissions** (super admins only). Invite by email with one or more roles; the person signs in at `/account` with that address (email link) and gets the roles. Invitations last 7 days. Change roles, suspend or reinstate with a reason. The last active super admin cannot be removed, demoted or suspended.

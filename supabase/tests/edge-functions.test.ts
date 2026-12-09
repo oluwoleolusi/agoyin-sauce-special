@@ -152,6 +152,26 @@ describe('checkout function', () => {
     expect(response.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:5173')
   })
 
+  it('links the browser cart to the order it becomes', async () => {
+    const cartId = crypto.randomUUID()
+    await db.query(
+      `insert into public.carts (id, items, item_count, subtotal_kobo) values ($1, '[{"product_id":"x"}]', 1, 1)`,
+      [cartId],
+    )
+    const payload = {
+      action: 'create',
+      ...checkoutPayload({ payment_method: 'pay_on_delivery' }),
+      cart_id: cartId,
+    }
+    const response = await handleCheckout(post(payload), checkoutDeps(fakePaystack()))
+    expect(response.status).toBe(200)
+    const { rows } = await db.query<{ converted: boolean }>(
+      'select converted_order_id is not null as converted from public.carts where id = $1',
+      [cartId],
+    )
+    expect(rows[0]?.converted).toBe(true)
+  })
+
   it('drops client-supplied prices and totals', async () => {
     const paystack = fakePaystack()
     const payload = {

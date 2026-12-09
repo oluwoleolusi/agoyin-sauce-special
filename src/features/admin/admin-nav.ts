@@ -28,6 +28,8 @@ export const ADMIN_NAV: { label: string; items: AdminNavItem[] }[] = [
         label: 'Offline Sales',
         role: ['order_operator', 'finance_operator'],
       },
+      { to: '/admin/abandoned-carts', label: 'Abandoned carts', role: 'order_operator' },
+      { to: '/admin/purchase-attempts', label: 'Out-of-stock attempts', role: 'order_operator' },
     ],
   },
   {

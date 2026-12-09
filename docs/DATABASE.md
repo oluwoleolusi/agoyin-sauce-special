@@ -264,6 +264,12 @@ The checkout's random UUID idempotency key doubles as the guest access token, an
 - `offline_sale_payments` and `offline_sale_refunds` (append-only; payments can be voided once). `offline_sales.payment_method` nullable; constraint `offline_sales_completed_is_paid`. RPCs: `admin_record_offline_payment` (5 args), `admin_void_offline_payment`, `admin_set_offline_location`, `admin_offline_refund_suggestion`, `admin_return_offline_sale_item` (7 args), `admin_record_offline_refund`, `admin_offline_sales(search, limit, open_only)`.
 - `staff_suspensions`, `staff_invitations`; `is_suspended`; `has_role`/`is_staff`/`my_roles` exclude suspended users; trigger `guard_last_super_admin`. RPCs: `admin_list_staff`, `admin_invite_staff`, `admin_revoke_staff_invitation`, `accept_staff_invitations`, `admin_set_staff_roles`, `admin_suspend_staff`, `admin_reinstate_staff`. `claim_events` (old sender) skips `staff_invitation`.
 
+### Lost demand and email pause (`20261213180000`)
+
+- `unfulfilled_purchase_attempts` (grouped stock refusals) and `carts` (browser carts, abandonment snapshot, conversion link). RLS with no policies: API callers see no rows.
+- `record_unfulfilled_attempt` (called by `quote_order` and the `create_order` wrapper; never raises), `create_order_core` (the previous `create_order`, internal), `track_cart` and `link_cart_order` (anon + authenticated), `classify_abandoned_carts` (service role, cron), staff RPCs `admin_abandoned_carts`, `admin_abandoned_cart`, `admin_unfulfilled_attempts`, `admin_review_unfulfilled_attempts`, `admin_lost_demand_summary`.
+- Settings `abandoned_cart_minutes` (60) and `email_delivery` (`{"paused": …}`); `pause_email_delivery`, `resume_email_delivery`, `email_delivery_status`; `claim_events` claims nothing while paused.
+
 ## Planned (not yet in the schema)
 
 | Area        | Planned tables / changes                                                                                                                                                                                        | Phase |

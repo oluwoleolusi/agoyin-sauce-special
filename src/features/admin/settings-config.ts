@@ -119,6 +119,13 @@ export const SETTING_DEFS: SettingDef[] = [
     kind: 'minutes',
   },
   {
+    key: 'abandoned_cart_minutes',
+    section: 'checkout',
+    label: 'Abandoned cart after',
+    help: 'Minutes without cart activity before a cart counts as abandoned (5 to 10,080). Reporting only: no email is sent.',
+    kind: 'minutes',
+  },
+  {
     key: 'pod_restriction_matching',
     section: 'delivery',
     label: 'Pay on Delivery restrictions',

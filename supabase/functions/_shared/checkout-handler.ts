@@ -105,6 +105,8 @@ export async function handleCheckout(request: Request, deps: CheckoutDeps): Prom
       pricing_context: body.pricing_context === 'wholesale' ? 'wholesale' : 'retail',
       ...(typeof body.quote_id === 'string' ? { quote_id: body.quote_id } : {}),
       marketing_opt_in: body.marketing_opt_in === true,
+      // Links the browser's cart to the order (abandoned-cart reporting only).
+      ...(typeof body.cart_id === 'string' ? { cart_id: body.cart_id } : {}),
     }
     const userId = await deps.getUserId(request)
     const order = await deps.rpc<CreateOrderResult>('create_order', {

@@ -4,6 +4,17 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Final operational adjustments — 2026-12-09
+
+- **Development inventory reset to zero** at Lagos Mainland, Lagos Island, Lagos (unassigned) and Abuja: four correcting movements ("Pre-launch testing: inventory reset") with audit entries; history kept (`supabase/scripts/2026-12-09_dev_inventory_reset.sql`).
+- **Out-of-stock purchase attempts:** when online checkout (the live quote or "Place order") is refused for stock, the wanted products and quantities, what was short, the time and any contact details are recorded, grouped per person, purchase and day (quick retries and live re-quotes count once). No order, no stock hold, no payment. Admin → Sales → **Out-of-stock attempts**, with "new" flags and "Mark all as seen". The refusal itself is unchanged; a recording failure cannot let a purchase through.
+- **Abandoned carts:** the shop reports each browser's cart and checkout progress (write-only, by a random cart id). A cart idle longer than **Abandoned cart after** (Settings → Orders and checkout, default 60 minutes) is classified once; coming back marks it "came back"; an order made from it marks it "later ordered" and removes it from the abandoned count. Empty carts are never stored. Admin → Sales → **Abandoned carts** (list and detail) shows products, varieties, quantities, estimated value, stage reached and the customer: registered, guest with contact details, or anonymous. No email is sent.
+- **Dashboard:** "Lost demand (last 30 days)" shows abandoned carts and out-of-stock attempts as separate metrics (counts, estimated cart value, later-ordered rate, contactable carts, most wanted / most abandoned products).
+- **Email delivery paused** on the development project (sender job deactivated; nothing is claimed while paused). Settings → **Email delivery** shows the state and resumes it with a reason; resuming skips the queued backlog unless "also send" is ticked.
+- **Checkout function code** forwards `cart_id` (not deployed; the database also links carts through the order token).
+- **Database:** `20261213180000_lost_demand_email_pause`, applied to the development project only.
+- **Tests:** 489 (was 472, none removed or weakened).
+
 ### Final operational improvements — 2026-12-09
 
 - **Two Lagos places:** Lagos Mainland and Lagos Island are new stock places. The old Lagos balance is kept, unchanged, as **"Lagos (unassigned)"** until an admin moves it with Inventory → **Move stock**; nothing is split automatically. Abuja is unchanged. Checkout still checks all of Lagos; staff choose where each order is supplied from on the order page ("Supplied from"), never from the address. Paid orders take their stock there at once, others when dispatched; changing the place moves the stock already taken (audited, reason required), so nothing is deducted twice.

@@ -7,8 +7,8 @@ import { Spinner } from '../../components/Spinner'
 import { StatusBadge } from '../../components/StatusBadge'
 import { useAsync } from '../../hooks/useAsync'
 import { formatLagosDateTime } from '../../lib/dates'
-import { requireSupabase, rowsOf } from '../../lib/supabase'
-import { AdminTitle, TextInput } from './admin-ui'
+import { callRpc, requireSupabase, rowsOf } from '../../lib/supabase'
+import { AdminTitle, TextInput, Toggle } from './admin-ui'
 import {
   SECTIONS,
   SETTING_DEFS,
@@ -194,6 +194,126 @@ function SettingItem({
  * Business settings in plain language. Values are checked again by the
  * database, which also refuses changes to rules awaiting an owner decision.
  */
+interface EmailDelivery {
+  paused: boolean
+  since?: string
+  reason?: string
+  resumed_at?: string
+  queued: number
+}
+
+/**
+ * External email switch. Resuming skips everything still queued unless the
+ * super admin explicitly chooses to send it.
+ */
+function EmailDeliveryPanel() {
+  const status = useAsync(() => callRpc<EmailDelivery>('email_delivery_status'), [])
+  const [confirming, setConfirming] = useState(false)
+  const [reason, setReason] = useState('')
+  const [sendBacklog, setSendBacklog] = useState(false)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  const s = status.data
+  async function apply() {
+    if (!s) return
+    if (reason.trim().length < 3) {
+      setMessage({ ok: false, text: 'Add a short reason (at least 3 characters).' })
+      return
+    }
+    try {
+      if (s.paused) {
+        const r = await callRpc<{ skipped: number }>('resume_email_delivery', {
+          p_reason: reason.trim(),
+          p_send_backlog: sendBacklog,
+        })
+        setMessage({
+          ok: true,
+          text: sendBacklog
+            ? 'Email delivery resumed; queued emails will be sent.'
+            : `Email delivery resumed. ${String(r.skipped)} queued emails were skipped, not sent.`,
+        })
+      } else {
+        await callRpc('pause_email_delivery', { p_reason: reason.trim() })
+        setMessage({ ok: true, text: 'Email delivery paused.' })
+      }
+      setConfirming(false)
+      setReason('')
+      status.reload()
+    } catch (e: unknown) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : 'Not changed.' })
+    }
+  }
+  return (
+    <section className="space-y-3 overflow-hidden rounded-2xl bg-surface p-5 ring-1 ring-ink/10 sm:p-6">
+      <h2 className="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">
+        Email delivery
+      </h2>
+      {status.status === 'error' && <Notice tone="error">{status.error}</Notice>}
+      {s && (
+        <>
+          <p className="text-sm">
+            {s.paused ? (
+              <>
+                <strong className="text-brand-deep">Paused</strong>
+                {s.since && ` since ${formatLagosDateTime(s.since)}`}
+                {s.reason && ` · “${s.reason}”`}. No email is sent; {s.queued} waiting in the queue.
+                In-app notifications and dashboards are unaffected.
+              </>
+            ) : (
+              <>
+                <strong>On</strong>: order and application emails are sent every minute.
+              </>
+            )}
+          </p>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setMessage(null)
+              setSendBacklog(false)
+              setConfirming(true)
+            }}
+          >
+            {s.paused ? 'Resume email delivery' : 'Pause email delivery'}
+          </Button>
+        </>
+      )}
+      {message && <Notice tone={message.ok ? 'success' : 'error'}>{message.text}</Notice>}
+      <ConfirmDialog
+        open={confirming}
+        destructive={!s?.paused}
+        title={s?.paused ? 'Resume email delivery?' : 'Pause email delivery?'}
+        confirmLabel={s?.paused ? 'Resume' : 'Pause'}
+        onCancel={() => {
+          setConfirming(false)
+        }}
+        onConfirm={apply}
+      >
+        {s?.paused && (
+          <>
+            <p>
+              By default the {s.queued} emails queued during the pause are skipped and stay on
+              record; only new emails are sent.
+            </p>
+            <Toggle
+              label={`Also send the ${String(s.queued)} queued emails`}
+              checked={sendBacklog}
+              onChange={setSendBacklog}
+            />
+          </>
+        )}
+        <label className="block">
+          <span className="mb-1 block font-semibold text-ink">Reason (required)</span>
+          <TextInput
+            value={reason}
+            onChange={(e) => {
+              setReason(e.target.value)
+            }}
+          />
+        </label>
+      </ConfirmDialog>
+    </section>
+  )
+}
+
 export function AdminSettings() {
   const settings = useAsync(
     () =>
@@ -274,6 +394,7 @@ export function AdminSettings() {
             </section>
           )
         })}
+      <EmailDeliveryPanel />
       {settings.data && (
         <section className="overflow-hidden rounded-2xl bg-surface ring-1 ring-ink/10">
           <div className="border-l-4 border-l-brand bg-stone/50 px-5 py-5 sm:px-6">

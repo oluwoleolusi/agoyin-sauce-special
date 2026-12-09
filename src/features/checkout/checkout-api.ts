@@ -1,6 +1,8 @@
 import { env } from '../../config/env'
 import { callRpc, supabase } from '../../lib/supabase'
 import type { CartLine, LineOptions } from '../cart/pricing'
+import { getCartId } from '../cart/cart-tracking'
+import { getVisitorId } from '../attribution/attribution'
 
 export type PaymentMethod = 'paystack' | 'pay_on_delivery'
 export type DeliveryMethod = 'doorstep' | 'waybill'
@@ -109,6 +111,9 @@ export function quotePayload(lines: CartLine[], form: CheckoutForm, wholesale?: 
     },
     payment_method: form.paymentMethod,
     phone: form.phone,
+    // Lets a refusal for stock be recorded as lost demand (never used to price).
+    visitor_id: getVisitorId(),
+    contact: { name: form.name, email: form.email, phone: form.phone },
   }
 }
 
@@ -176,6 +181,7 @@ export function submitCheckout(
     },
     payment_method: form.paymentMethod,
     marketing_opt_in: form.marketingOptIn,
+    ...(wholesale ? {} : { cart_id: getCartId() }),
     ...attribution,
   })
 }

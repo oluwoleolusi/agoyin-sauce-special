@@ -1,12 +1,23 @@
 import { useEffect, useMemo, useReducer, type ReactNode } from 'react'
 import { CART_STORAGE_KEY, cartReducer, loadStoredCart, storeCart } from './cart-state'
 import { CartContext, type CartContextValue } from './cart-context'
+import { reportCart } from './cart-tracking'
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [lines, dispatch] = useReducer(cartReducer, undefined, loadStoredCart)
 
   useEffect(() => {
     storeCart(lines)
+  }, [lines])
+
+  // Cart activity for abandoned-cart reporting (debounced; best effort).
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void reportCart(lines)
+    }, 2000)
+    return () => {
+      window.clearTimeout(timer)
+    }
   }, [lines])
 
   // Keep multiple tabs in sync.
