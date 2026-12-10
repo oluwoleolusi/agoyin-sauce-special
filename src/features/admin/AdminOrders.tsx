@@ -11,7 +11,8 @@ import { requireSupabase } from '../../lib/supabase'
 import { ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus } from '../orders/status'
 import {
   FULFILMENT_ROUTE_TEXT,
-  NEEDS_REASON,
+  noteRequired,
+  statusChangeReason,
   attentionText,
   fulfilmentRoute,
   orderActions,
@@ -374,9 +375,9 @@ export function AdminOrderDetail() {
 
   async function confirm() {
     if (!action) return
-    const needsNote = typeof action === 'object' && NEEDS_REASON.includes(action.to)
-    if (needsNote && note.trim().length < 3) {
-      setNoteError('Please add a short note (at least 3 characters).')
+    const change = typeof action === 'object' ? statusChangeReason(action, note) : null
+    if (change && 'error' in change) {
+      setNoteError(change.error)
       return
     }
     const client = requireSupabase()
@@ -385,7 +386,7 @@ export function AdminOrderDetail() {
         ? await client.rpc('admin_update_order_status', {
             p_order_id: orderId,
             p_to: action.to,
-            p_reason: note,
+            p_reason: change?.reason ?? null,
           })
         : await client.rpc('admin_record_pod_collection', {
             p_order_id: orderId,
@@ -426,8 +427,7 @@ export function AdminOrderDetail() {
     pod &&
     ['dispatched', 'delivered'].includes(order.status) &&
     order.pod_collection_status !== 'collected'
-  const needsNote =
-    typeof action === 'object' && action !== null && NEEDS_REASON.includes(action.to)
+  const needsNote = typeof action === 'object' && action !== null && noteRequired(action)
   const current = detail.data.places.find((p) => p.id === order.fulfilment_location_id)
   const currentIsReal = current !== undefined && !current.holds_unassigned
   const canPlace = !['cancelled', 'refunded'].includes(order.status)

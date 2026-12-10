@@ -104,6 +104,30 @@ export const NEEDS_REASON: OrderStatus[] = [
   'ready_for_dispatch',
 ]
 
+/** Staff must write a note for corrections, cancellations and refunds; never for a forward step. */
+export const noteRequired = (a: Action) => a.kind !== 'primary' && NEEDS_REASON.includes(a.to)
+
+/**
+ * The reason sent with a status change: the staff note, trimmed (blank means none),
+ * or an error to show. A forward step without a note sends the step's name.
+ * shortcut: the database still requires a reason for processing/ready_for_dispatch,
+ * drop the fallback once a migration relaxes that for forward steps.
+ */
+export function statusChangeReason(
+  a: Action,
+  note: string,
+): { reason: string | null } | { error: string } {
+  const text = note.trim()
+  if (!text) {
+    if (noteRequired(a)) return { error: 'Please add a short note (at least 3 characters).' }
+    return { reason: NEEDS_REASON.includes(a.to) ? a.label : null }
+  }
+  if (text.length < 3 && NEEDS_REASON.includes(a.to)) {
+    return { error: 'A note needs at least 3 characters, or leave it blank.' }
+  }
+  return { reason: text }
+}
+
 const ATTENTION_LABELS: Record<string, string> = {
   location_needed: 'Choose where this order is supplied from (Lagos Mainland or Lagos Island).',
   stock_shortfall: 'Not enough stock on hand at the chosen place: restock or move stock first.',

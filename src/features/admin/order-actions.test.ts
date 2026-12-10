@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF_TRANSITIONS } from '../orders/status'
-import { attentionText, fulfilmentRoute, orderActions } from './order-actions'
+import { attentionText, fulfilmentRoute, orderActions, statusChangeReason } from './order-actions'
 
 const labels = (s: Parameters<typeof orderActions>[0], paid: boolean) =>
   orderActions(s, paid).map((a) => `${a.kind}:${a.label}`)
@@ -71,5 +71,50 @@ describe('fulfilment route', () => {
       expect(targets('prepare')).toEqual(targets('stock'))
       for (const to of targets('stock')) expect(STAFF_TRANSITIONS[status]).toContain(to)
     }
+  })
+})
+
+describe('status change notes', () => {
+  const step = (
+    status: Parameters<typeof orderActions>[0],
+    route: 'stock' | 'procure' | 'prepare',
+    paid = true,
+  ) => orderActions(status, paid, route)
+  const start = (route: 'stock' | 'procure' | 'prepare') => {
+    const a = step('payment_confirmed', route)[0]
+    if (!a) throw new Error('no action')
+    return a
+  }
+
+  it('Start packing, procurement and preparing need no note', () => {
+    expect(statusChangeReason(start('stock'), '')).toEqual({ reason: 'Start packing' })
+    expect(statusChangeReason(start('procure'), '  ')).toEqual({ reason: 'Start procurement' })
+    expect(statusChangeReason(start('prepare'), '\t')).toEqual({ reason: 'Start preparing' })
+  })
+  it('keeps a written note, trimmed', () => {
+    expect(statusChangeReason(start('stock'), '  Packed by Tunde ')).toEqual({
+      reason: 'Packed by Tunde',
+    })
+  })
+  it('sends no reason for a blank note where none is needed', () => {
+    const dispatch = step('ready_for_dispatch', 'stock', false)[0]
+    if (!dispatch) throw new Error('no action')
+    expect(dispatch.to).toBe('dispatched')
+    expect(statusChangeReason(dispatch, ' ')).toEqual({ reason: null })
+  })
+  it('still requires a note for corrections, cancellations and refunds', () => {
+    const [, back, cancel] = step('ready_for_dispatch', 'stock', false)
+    const refund = step('processing', 'stock', true).find((a) => a.to === 'refunded')
+    for (const a of [back, cancel, refund]) {
+      if (!a) throw new Error('missing action')
+      expect(statusChangeReason(a, '  ')).toHaveProperty('error')
+    }
+    if (!cancel) throw new Error('missing action')
+    expect(statusChangeReason(cancel, 'Customer cancelled by phone')).toEqual({
+      reason: 'Customer cancelled by phone',
+    })
+  })
+  it('refuses a 1–2 character note where the database needs 3', () => {
+    expect(statusChangeReason(start('stock'), 'ok')).toHaveProperty('error')
   })
 })
