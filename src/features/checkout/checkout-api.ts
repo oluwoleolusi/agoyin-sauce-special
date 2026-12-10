@@ -64,6 +64,8 @@ export interface Quote {
   discount_kobo: number
   delivery_fee_kobo: number | null
   total_kobo: number | null
+  /** A Christmas offer in the order makes its delivery free. */
+  free_delivery?: boolean
   delivery: {
     status: string
     zone_code: string | null
@@ -163,6 +165,7 @@ export function submitCheckout(
   idempotencyKey: string,
   attribution: { visitor_id: string; referral_code: string | null },
   wholesale?: WholesaleOrder,
+  gift?: Record<string, unknown>,
 ): Promise<CheckoutResponse> {
   return callCheckoutFunction({
     ...pricingPayload(wholesale),
@@ -182,6 +185,7 @@ export function submitCheckout(
     payment_method: form.paymentMethod,
     marketing_opt_in: form.marketingOptIn,
     ...(wholesale ? {} : { cart_id: getCartId() }),
+    ...(gift ? { gift } : {}),
     ...attribution,
   })
 }

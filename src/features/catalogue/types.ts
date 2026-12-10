@@ -77,6 +77,27 @@ export interface ProductOptionValueRow {
   sort_order: number
 }
 
+/** A campaign price (campaign_offers). The server decides whether it applies. */
+export interface CampaignOfferRow {
+  product_id: string
+  offer_type: 'bundle' | 'gift_set'
+  unit_price_kobo: number
+  exact_quantity: number | null
+  starts_at: string
+  ends_at: string
+  is_active: boolean
+}
+
+export interface ProductOffer {
+  type: 'bundle' | 'gift_set'
+  unitPriceKobo: number
+  /** The offer price applies only at exactly this quantity (Kitchen Power: 4 litres). */
+  exactQuantity: number | null
+  startsAt: string
+  endsAt: string
+  isActive: boolean
+}
+
 export interface ProductImage {
   url: string
   alt: string
@@ -121,6 +142,8 @@ export interface Product {
   options: ProductOption[]
   images: ProductImage[]
   sortOrder: number
+  /** Campaign offer, live or not; gift sets are only sold while theirs is live. */
+  offer?: ProductOffer | null
 }
 
 /** One item in a bundle, with the component's published product details. */

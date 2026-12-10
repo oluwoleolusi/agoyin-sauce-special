@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { VideoCredit } from '../components/Brand'
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { Button, ButtonLink } from '../components/Button'
 import { Notice } from '../components/Notice'
 import { SiteImg } from '../components/SiteImg'
@@ -9,7 +9,7 @@ import { VideoPlayer } from '../components/VideoPlayer'
 import { imageUrl } from '../config/siteImages'
 import { whatsappLink } from '../config/business'
 import { useCart } from '../features/cart/cart-context'
-import type { LineOptions } from '../features/cart/pricing'
+import { retailUnitPriceKobo, type LineOptions } from '../features/cart/pricing'
 import { AvailabilityBadge } from '../features/catalogue/AvailabilityBadge'
 import { leadTimeLabel, minimumLabel, priceLabel } from '../features/catalogue/format'
 import { Price } from '../features/catalogue/Price'
@@ -296,7 +296,7 @@ function Purchase({ product }: { product: Product }) {
             <div>
               <p className="text-sm font-semibold text-ink-muted">Estimated product price</p>
               <p className="text-3xl font-extrabold tracking-tight text-ink tabular-nums">
-                {formatNaira(product.unitPriceKobo * quantity)}
+                {formatNaira(retailUnitPriceKobo(product, quantity) * quantity)}
               </p>
             </div>
           )}
@@ -417,7 +417,7 @@ function InfoLine({ children, strong = false }: { children: ReactNode; strong?: 
 }
 
 function Related({ product, all }: { product: Product; all: Product[] }) {
-  const others = all.filter((p) => p.id !== product.id)
+  const others = all.filter((p) => p.id !== product.id && p.offer?.type !== 'gift_set')
   const sameCategory = others.filter((p) => p.category?.id === product.category?.id)
   const picks = [...sameCategory, ...others.filter((p) => !sameCategory.includes(p))].slice(0, 4)
   if (picks.length === 0) return null
@@ -464,6 +464,8 @@ export function ProductPage() {
   }
   const product = catalogue.products.find((p) => p.slug === slug)
   if (!product) return <NotFoundPage />
+  // Gift sets need the recipient and card details collected on the gift page.
+  if (product.offer?.type === 'gift_set') return <Navigate to="/christmas-gifts" replace />
 
   return (
     <>

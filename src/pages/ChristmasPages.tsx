@@ -1,0 +1,561 @@
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { SectionHeading, Spark } from '../components/Brand'
+import { Button, ButtonLink } from '../components/Button'
+import { Notice } from '../components/Notice'
+import { PageHeader } from '../components/PageHeader'
+import { SiteImg } from '../components/SiteImg'
+import { Spinner } from '../components/Spinner'
+import { siteImages } from '../config/siteImages'
+import {
+  CHRISTMAS,
+  CHRISTMAS_OFFERS,
+  campaignState,
+  offerValueKobo,
+  type CampaignState,
+  type ChristmasOffer,
+} from '../features/campaign/christmas'
+import { useCart } from '../features/cart/cart-context'
+import { ProductImage } from '../features/catalogue/ProductImage'
+import type { Product } from '../features/catalogue/types'
+import { useCatalogue } from '../features/catalogue/useCatalogue'
+import { formatNaira } from '../lib/money'
+
+const bundles = CHRISTMAS_OFFERS.filter((o) => o.type === 'bundle')
+const gifts = CHRISTMAS_OFFERS.filter((o) => o.type === 'gift_set')
+
+function Section({
+  children,
+  tone = 'cream',
+}: {
+  children: ReactNode
+  tone?: 'cream' | 'stone' | 'ink'
+}) {
+  const ground = { cream: 'bg-cream', stone: 'bg-stone', ink: 'bg-ink text-cream on-dark' }[tone]
+  return (
+    <section className={ground}>
+      <div className="container-page py-14 sm:py-20">{children}</div>
+    </section>
+  )
+}
+
+function CampaignNotice({ state }: { state: CampaignState }) {
+  if (state === 'upcoming')
+    return (
+      <Notice tone="info" title={`Available ${CHRISTMAS.period}`}>
+        These Christmas prices start on 11 December. You can order from then.
+      </Notice>
+    )
+  if (state === 'ended')
+    return (
+      <Notice tone="info" title="Our Christmas promotion has ended">
+        Thank you for celebrating with us. Our regular products are still available in the{' '}
+        <Link to="/shop" className="font-semibold underline">
+          shop
+        </Link>
+        .
+      </Notice>
+    )
+  return null
+}
+
+/** One offer: price, free delivery beside it, value comparison and an exact add-to-cart. */
+function OfferCard({
+  offer,
+  products,
+  state,
+  featured = false,
+}: {
+  offer: ChristmasOffer
+  products: Product[]
+  state: CampaignState
+  featured?: boolean
+}) {
+  const cart = useCart()
+  const product = products.find((p) => p.sku === offer.sku)
+  const option = product?.options.find((o) => o.required)
+  const [choice, setChoice] = useState(option?.values[0]?.code ?? '')
+  const [added, setAdded] = useState(false)
+  if (!product) return null
+  const value = offerValueKobo(offer, products)
+  const gift = offer.type === 'gift_set'
+  const canBuy = state === 'live' && product.isAvailable
+
+  return (
+    <article
+      className={`flex flex-col overflow-hidden rounded-[2rem] bg-surface ring-1 ring-ink/10 ${featured ? 'lg:flex-row' : ''}`}
+    >
+      <div className={`aspect-[4/3] bg-stone ${featured ? 'lg:aspect-auto lg:w-1/2' : ''}`}>
+        <ProductImage product={product} />
+      </div>
+      <div className="flex flex-1 flex-col gap-4 p-6 sm:p-8">
+        {featured && <p className="eyebrow text-brand-deep">Our featured Christmas offer</p>}
+        <h3 className="text-title font-bold text-ink">{offer.title}</h3>
+        <p className="font-semibold text-ink">{offer.tagline}</p>
+        <ul className="space-y-1 text-ink-soft">
+          {offer.contents.map((c) => (
+            <li key={c} className="flex gap-2">
+              <Spark className="mt-1.5 size-3 shrink-0 text-brand" />
+              {c}
+            </li>
+          ))}
+        </ul>
+        {offer.body.map((b) => (
+          <p key={b} className="text-ink-muted">
+            {b}
+          </p>
+        ))}
+        <div className="mt-auto space-y-2 border-t border-ink/10 pt-4">
+          <p className="text-sm font-bold text-ink-muted">
+            {gift ? 'GIFT PRICE' : 'CHRISTMAS PRICE'}
+          </p>
+          <p className="flex flex-wrap items-center gap-3">
+            <span className="text-3xl font-extrabold tracking-tight text-ink tabular-nums">
+              {formatNaira(offer.priceKobo)}
+            </span>
+            <span className="rounded-full bg-success px-3 py-1 text-xs font-bold text-white">
+              {gift ? 'FREE DELIVERY IN LAGOS' : 'FREE DELIVERY INCLUDED'}
+            </span>
+          </p>
+          {value !== null && value > offer.priceKobo && (
+            <p className="text-sm text-ink-muted">
+              {gift ? 'Gift value' : 'Bundle value'} {formatNaira(value)} · You save{' '}
+              <strong className="text-ink">{formatNaira(value - offer.priceKobo)}</strong>
+              <span className="block text-xs">
+                Value = today’s prices of the items, plus standard ₦5,000 delivery
+                {gift ? ' and ₦10,000 gift packaging and preparation' : ''}.
+              </span>
+            </p>
+          )}
+        </div>
+        {gift && (
+          <p className="text-sm font-semibold text-brand-deep">
+            Delivered within Lagos State only. You’ll add the recipient and card details at
+            checkout.
+          </p>
+        )}
+        {option && state !== 'ended' && (
+          <label className="block text-sm font-bold text-ink">
+            {option.label}
+            <select
+              className="mt-2 w-full rounded-2xl border-2 border-ink/15 bg-cream px-4 py-3 text-base font-normal"
+              value={choice}
+              onChange={(e) => {
+                setChoice(e.target.value)
+              }}
+            >
+              {option.values.map((v) => (
+                <option key={v.code} value={v.code}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {state !== 'ended' && (
+          <Button
+            size="lg"
+            disabled={!canBuy}
+            onClick={() => {
+              cart.add(
+                product.id,
+                offer.exactQuantity ?? 1,
+                option ? { [option.code]: choice } : undefined,
+              )
+              setAdded(true)
+            }}
+          >
+            {state === 'upcoming'
+              ? 'Available from 11 December'
+              : product.isAvailable
+                ? offer.cta
+                : 'Currently unavailable'}
+          </Button>
+        )}
+        {added && (
+          <p role="status" className="text-sm font-semibold text-success">
+            Added to your cart.{' '}
+            <Link to={gift ? '/checkout' : '/cart'} className="underline">
+              {gift ? 'Continue to checkout' : 'View cart'}
+            </Link>
+          </p>
+        )}
+      </div>
+    </article>
+  )
+}
+
+function useOffers() {
+  const { status, catalogue, error, retry } = useCatalogue()
+  return { status, products: catalogue?.products ?? [], error, retry }
+}
+
+function Loading({ error, retry }: { error: string | null; retry: () => void }) {
+  return (
+    <div className="container-page min-h-[50svh] py-12">
+      {error ? (
+        <Notice tone="error" title="We couldn’t load the offers">
+          {error}{' '}
+          <button type="button" className="font-semibold underline" onClick={retry}>
+            Try again
+          </button>
+        </Notice>
+      ) : (
+        <Spinner label="Loading Christmas offers" />
+      )}
+    </div>
+  )
+}
+
+export function ChristmasSalePage() {
+  const { status, products, error, retry } = useOffers()
+  const state = campaignState()
+  const [featured, ...rest] = bundles
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={`Christmas offers · ${CHRISTMAS.period}`}
+        title={
+          <>
+            Another Christmas. Another jollof rice and chicken?{' '}
+            <span className="accent">How about something special this year?</span>
+          </>
+        }
+        tone="ink"
+        aside={
+          <SiteImg
+            image={siteImages.servingSquare}
+            sizes="(min-width: 1024px) 40vw, 90vw"
+            eager
+            className="aspect-square w-full rounded-[2rem] object-cover"
+          />
+        }
+      >
+        <p className="font-bold">
+          Give your family and visitors something delicious to get excited about!
+        </p>
+        <p className="mt-3">
+          Bring the unforgettable taste of authentic Lagos Ewa Agoyin to your Christmas table.
+        </p>
+        <p className="mt-3">
+          And no, we’re not asking you to cancel your jollof rice and chicken. 😂 Keep your
+          Christmas favourites. Just give everyone another reason to get excited about the food!
+        </p>
+        <div className="mt-6">
+          <ButtonLink to="#offers" variant="light" size="lg">
+            Get your Christmas bundle
+          </ButtonLink>
+        </div>
+      </PageHeader>
+
+      <div id="offers" className="container-page scroll-mt-28 space-y-6 py-12 sm:py-16">
+        <CampaignNotice state={state} />
+        {status !== 'ready' ? (
+          <Loading error={error} retry={retry} />
+        ) : (
+          <>
+            {featured && <OfferCard offer={featured} products={products} state={state} featured />}
+            <SectionHeading
+              eyebrow="Christmas bundles"
+              title="We’ve made it even easier to get everything you need!"
+            >
+              Forget buying everything separately and trying to figure out what goes with what.
+              Every bundle comes with FREE delivery.
+            </SectionHeading>
+            <div className="grid gap-6 md:grid-cols-2">
+              {rest.map((o) => (
+                <OfferCard key={o.sku} offer={o} products={products} state={state} />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      <Section tone="stone">
+        <SectionHeading title="This Christmas, bring back the taste that never gets old!">
+          <p>
+            You know that feeling when you taste something and suddenly, you’re transported back to
+            your childhood? The soft beans. The rich, flavourful sauce. That distinctive taste that
+            makes you want to scoop up just a little more.
+          </p>
+          <p className="mt-4">
+            Picture your Christmas spread. The jollof rice is ready. The chicken is looking
+            delicious. Then comes the Ewa Agoyin! Serve it with fried plantain, yam, potatoes or
+            bread.
+          </p>
+          <p className="mt-4 font-bold text-ink">
+            It’s not just about serving something different. It’s about creating another delicious
+            Christmas memory.
+          </p>
+        </SectionHeading>
+      </Section>
+
+      <Section>
+        <SectionHeading title="The best part? You don’t have to stress yourself!">
+          Christmas cooking can be exhausting. We’ve already taken care of some of the most
+          time-consuming parts.
+        </SectionHeading>
+        <ul className="mt-10 grid gap-6 md:grid-cols-3">
+          {[
+            [
+              'Agoyin Sauce: ready to eat!',
+              'No peeling, blending, frying pepper or spending hours preparing the sauce. Simply heat and enjoy!',
+            ],
+            [
+              'Agoyin Oil: ready to use!',
+              'Your Agoyin Oil is ready for your cooking. No extra preparation required.',
+            ],
+            [
+              'Honey beans: already hand-picked!',
+              'Less time sorting through beans. More convenience when preparing your meal.',
+            ],
+          ].map(([title, body]) => (
+            <li key={title} className="rounded-[2rem] bg-stone p-6">
+              <p className="font-bold text-ink">❤️ {title}</p>
+              <p className="mt-2 text-ink-muted">{body}</p>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-8 text-lg font-bold text-ink">
+          An exciting Christmas menu doesn’t have to mean extra Christmas stress.
+        </p>
+      </Section>
+
+      <Section tone="ink">
+        <SectionHeading dark title="And yes, we’re giving you free delivery!">
+          <p>
+            You’ve got enough Christmas expenses already. When you purchase any of our featured
+            Christmas bundles, delivery is FREE: to your door in Lagos, or by waybill to a park or
+            terminal in your town elsewhere in Nigeria.
+          </p>
+          <p className="mt-4">
+            Each order is delivered to one address. To send to different addresses, please place a
+            separate order for each.
+          </p>
+        </SectionHeading>
+      </Section>
+
+      <Section tone="stone">
+        <SectionHeading title="Frequently asked questions" />
+        <dl className="mt-8 grid gap-6 md:grid-cols-2">
+          {[
+            [
+              'Is the Agoyin Sauce already cooked?',
+              'Yes! Our Agoyin Sauce is ready to eat. Simply heat it and enjoy.',
+            ],
+            [
+              'What can I eat Agoyin Sauce with?',
+              'You can enjoy it with beans, yam, plantain, potatoes and other favourites.',
+            ],
+            [
+              'Do I have to buy the complete bundle?',
+              'Not at all! You can choose whichever bundle suits your needs and budget.',
+            ],
+            [
+              'Is delivery really free?',
+              'Yes! Free delivery is included in the featured Christmas promotional bundle offers.',
+            ],
+            [
+              'Are these prices available on WhatsApp too?',
+              'These special Christmas promotional prices are exclusive to orders placed through our website.',
+            ],
+            [
+              'When does the promotion end?',
+              'Our Christmas promotion runs from December 11 to December 19, 2026.',
+            ],
+          ].map(([q, a]) => (
+            <div key={q} className="rounded-[2rem] bg-surface p-6">
+              <dt className="font-bold text-ink">{q}</dt>
+              <dd className="mt-2 text-ink-muted">{a}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+
+      <Section>
+        <SectionHeading title="Don’t let another Christmas go by with the same old menu!">
+          <p>
+            Your jollof rice and chicken can stay. Your family traditions can stay. But this year,
+            give everyone something new to get excited about.
+          </p>
+          <p className="mt-4 font-bold text-ink">
+            Shop our Christmas bundles from {CHRISTMAS.period}. Choose your bundle. Place your
+            order. Let us take care of the rest.
+          </p>
+        </SectionHeading>
+        <div className="mt-8 flex flex-wrap gap-4">
+          <ButtonLink to="#offers" size="lg">
+            Choose your bundle
+          </ButtonLink>
+          <ButtonLink to="/christmas-gifts" variant="secondary" size="lg">
+            See our Christmas gift sets
+          </ButtonLink>
+        </div>
+      </Section>
+    </>
+  )
+}
+
+export function ChristmasGiftsPage() {
+  const { status, products, error, retry } = useOffers()
+  const state = campaignState()
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={`Christmas gift collection · ${CHRISTMAS.period}`}
+        title={
+          <>
+            Still wondering what to get everyone for Christmas?{' '}
+            <span className="accent">We’ve made that easy.</span>
+          </>
+        }
+        tone="cocoa"
+      >
+        <p>
+          This Christmas, give the gift of delicious memories with the Agoyin Sauce Special
+          Christmas Gift Collection: our authentic Lagos Ewa Agoyin favourites in beautifully
+          presented gift sets, with a handwritten card and FREE delivery within Lagos State.
+        </p>
+        <div className="mt-6">
+          <ButtonLink to="#gifts" variant="light" size="lg">
+            Choose a gift
+          </ButtonLink>
+        </div>
+      </PageHeader>
+
+      <Section>
+        <SectionHeading title="A gift that’s beautiful even before they open it. ❤️">
+          <p>
+            A beautifully handwoven basket, dressed with an elegant ribbon and decorative net. A
+            delicious selection of Agoyin Sauce Special favourites, nestled in crinkle paper. And a
+            handwritten greeting card carrying a personal message from you.
+          </p>
+          <p className="mt-4">
+            Give us the exact message you’d like us to write, and we’ll handwrite it for you. Not
+            sure what to say? Tell us who the person is and what you’d like your message to
+            communicate, and we’ll help you craft something thoughtful.
+          </p>
+          <p className="mt-4">
+            Have the gift delivered directly to the recipient, or to you so you can present it
+            personally.
+          </p>
+        </SectionHeading>
+      </Section>
+
+      <div id="gifts" className="container-page scroll-mt-28 space-y-6 py-12 sm:py-16">
+        <SectionHeading title="Choose the gift that says “I thought of you.”" />
+        <Notice tone="warning" title="Lagos State only">
+          Our Christmas gift hamper service and free delivery are available within Lagos State only.
+          Each order goes to one address, so please place a separate order for each recipient.
+        </Notice>
+        <CampaignNotice state={state} />
+        {status !== 'ready' ? (
+          <Loading error={error} retry={retry} />
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-3">
+            {gifts.map((o) => (
+              <OfferCard key={o.sku} offer={o} products={products} state={state} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      <Section tone="stone">
+        <SectionHeading title="What makes this gift special?" />
+        <ul className="mt-6 grid gap-3 text-ink-soft sm:grid-cols-2">
+          {[
+            'A beautiful handwoven gift basket.',
+            'Your selected Agoyin Sauce Special products.',
+            'Elegant ribbon and decorative net finishing.',
+            'Crinkle paper filler for a lovely presentation.',
+            'A personalised handwritten greeting card with your own message.',
+            'Careful preparation and presentation.',
+            'FREE delivery within Lagos State.',
+          ].map((t) => (
+            <li key={t} className="flex gap-2">
+              <Spark className="mt-1.5 size-3 shrink-0 text-brand" />
+              {t}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      <Section>
+        <SectionHeading title="Who can you surprise this Christmas?" />
+        <dl className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            ['Your parents', 'Give them a taste of home and let them know they’re appreciated.'],
+            ['Your siblings', 'Surprise them with something they’ll genuinely enjoy.'],
+            [
+              'Your friends',
+              'Because friendship deserves more than another generic Christmas gift.',
+            ],
+            ['Your colleagues and business associates', 'Send a thoughtful gift that stands out.'],
+            ['Your host', 'Visiting someone this Christmas? Don’t arrive empty-handed.'],
+            [
+              'Your loved ones in Lagos',
+              'Surprise them at home or send a gift to their workplace.',
+            ],
+          ].map(([who, why]) => (
+            <div key={who} className="rounded-[2rem] bg-stone p-6">
+              <dt className="font-bold text-ink">{who}</dt>
+              <dd className="mt-1 text-ink-muted">{why}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+
+      <Section tone="ink">
+        <SectionHeading dark title="How to send your Christmas gift" />
+        <ol className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+          {[
+            ['Choose your gift set', 'Select the gift set you think your recipient will love.'],
+            [
+              'Provide the recipient’s details',
+              'Tell us who the gift is going to, with their delivery address and contact information.',
+            ],
+            [
+              'Personalise your gift card',
+              'Tell us who the gift is from and the message to write on the card. Don’t know what to write? Tell us who the recipient is and what you’d like to communicate, and we’ll help.',
+            ],
+            [
+              'Choose your delivery option',
+              'Deliver directly to the recipient, or to you so you can present it personally.',
+            ],
+          ].map(([title, body], i) => (
+            <li key={title} className="rounded-[2rem] bg-cream/5 p-6 ring-1 ring-cream/15">
+              <p className="text-sm font-bold text-gold">STEP {i + 1}</p>
+              <p className="mt-2 font-bold text-cream">{title}</p>
+              <p className="mt-2 text-cream/80">{body}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-8 text-lg font-bold text-cream">
+          That’s it! We’ll take care of the rest, including FREE delivery within Lagos.
+        </p>
+      </Section>
+
+      <Section>
+        <SectionHeading title="Now you know what to get them!">
+          <p>
+            Let Agoyin Sauce Special help you make their Christmas a little more delicious, personal
+            and memorable. Available {CHRISTMAS.period}.
+          </p>
+          <p className="mt-4 font-bold text-ink">
+            A beautiful gift. A personal message. FREE delivery within Lagos.
+          </p>
+        </SectionHeading>
+        <div className="mt-8 flex flex-wrap gap-4">
+          <ButtonLink to="#gifts" size="lg">
+            Choose your gift
+          </ButtonLink>
+          <ButtonLink to="/christmas-sale" variant="secondary" size="lg">
+            See our Christmas bundles
+          </ButtonLink>
+        </div>
+      </Section>
+    </>
+  )
+}

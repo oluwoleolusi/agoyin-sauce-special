@@ -4,7 +4,7 @@ import { Notice } from '../components/Notice'
 import { PageHeader } from '../components/PageHeader'
 import { Spinner } from '../components/Spinner'
 import { useCart } from '../features/cart/cart-context'
-import { lineIssueMessage, priceCart } from '../features/cart/pricing'
+import { lineIssueMessage, offerApplies, priceCart } from '../features/cart/pricing'
 import { leadTimeLabel } from '../features/catalogue/format'
 import { ProductImage } from '../features/catalogue/ProductImage'
 import { QuantityStepper } from '../features/catalogue/QuantityStepper'
@@ -158,9 +158,19 @@ export function CartPage() {
             </div>
             <div className="flex justify-between text-cream/75">
               <dt>Delivery</dt>
-              <dd>Calculated at checkout</dd>
+              <dd>
+                {priced.lines.some((l) => offerApplies(l.product, l.quantity))
+                  ? 'Free with your Christmas offer'
+                  : 'Calculated at checkout'}
+              </dd>
             </div>
           </dl>
+          {priced.lines.some((l) => l.product.offer?.type === 'gift_set') && (
+            <p className="text-sm font-semibold text-gold">
+              Christmas Gift Sets are delivered within Lagos State only. You’ll add the recipient
+              and card details at checkout.
+            </p>
+          )}
           {priced.production && (
             <p className="text-sm text-cream/80">{leadTimeLabel(priced.production)}</p>
           )}

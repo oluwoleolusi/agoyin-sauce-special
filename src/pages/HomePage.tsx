@@ -108,7 +108,7 @@ function Hero() {
 function Range() {
   const { status, catalogue, error, retry } = useCatalogue()
   // Staff control the order through each product's sort order (admin).
-  const featured = catalogue?.products.slice(0, 4) ?? []
+  const featured = catalogue?.products.filter((p) => p.offer?.type !== 'gift_set').slice(0, 4) ?? []
   return (
     <section className="container-page py-16 sm:py-24">
       <div className="flex flex-wrap items-end justify-between gap-6">

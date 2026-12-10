@@ -52,6 +52,7 @@ describe('preview catalogue', () => {
       `select p.*, p.unit_price_kobo::int as unit_price_kobo,
               p.compare_at_price_kobo::int as compare_at_price_kobo, c.slug as category_slug
          from public.products p left join public.product_categories c on c.id = p.category_id
+        where p.sku not like 'GIFT-%' -- Christmas gift sets: sold online only, while their offer runs
         order by p.sort_order`,
     )
     const pick = (r: object) =>
@@ -64,7 +65,8 @@ describe('preview catalogue', () => {
     )
 
     const components = await db.query<{ b: string; c: string; q: number }>(
-      'select bundle_product_id as b, component_product_id as c, quantity as q from public.bundle_components',
+      `select bundle_product_id as b, component_product_id as c, quantity as q from public.bundle_components
+        where bundle_product_id not in (select id from public.products where sku like 'GIFT-%')`,
     )
     const key = (r: { b: string; c: string }) => r.b + r.c
     expect(
@@ -101,7 +103,7 @@ describe('preview catalogue', () => {
     }>(
       `select o.product_id, o.code, v.code as value, v.label
          from public.product_options o join public.product_option_values v on v.option_id = o.id
-        where v.is_active`,
+        where v.is_active and o.product_id not in (select id from public.products where sku like 'GIFT-%')`,
     )
     const optionKey = (r: { product_id: string; value: string }) => r.product_id + r.value
     const previewOptionRows = previewOptionValues.map((v) => {

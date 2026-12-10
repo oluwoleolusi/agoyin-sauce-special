@@ -16,15 +16,17 @@ export interface Action {
  * How an order is fulfilled, from its products. All use the same "Processing"
  * status (customers see no difference); only the staff wording changes.
  */
-export type FulfilmentRoute = 'stock' | 'procure' | 'prepare'
+export type FulfilmentRoute = 'stock' | 'procure' | 'prepare' | 'gift'
 
 export function fulfilmentRoute(
   items: { product_kind: string; products: { availability_model: string | null } | null }[],
+  isGift = false,
 ): FulfilmentRoute {
   const models = items.map((i) =>
     i.product_kind === 'custom_litre' ? 'made_to_order' : i.products?.availability_model,
   )
   if (models.includes('made_to_order')) return 'prepare'
+  if (isGift) return 'gift'
   if (models.includes('procure_to_order')) return 'procure'
   // Stock-tracked products, and bundles (supplied from their components' stock).
   return 'stock'
@@ -34,12 +36,14 @@ export const FULFILMENT_ROUTE_TEXT: Record<FulfilmentRoute, string> = {
   stock: 'From stock: choose where it is supplied from, pack and dispatch. No preparation.',
   procure: 'Procure to order: buy the beans for this order before it can be packed and dispatched.',
   prepare: 'Made to order: Kitchen Power is prepared for this order before dispatch.',
+  gift: 'Christmas gift set: assemble the gift basket and handwrite the card from the gift details (buy the beans first if the set includes them), then dispatch.',
 }
 
 const START: Record<FulfilmentRoute, [string, string]> = {
   stock: ['Start packing', 'Stock is taken from the place it is supplied from and packed.'],
   procure: ['Start procurement', 'The beans for this order are being bought.'],
   prepare: ['Start preparing', 'Kitchen Power is being prepared for this order.'],
+  gift: ['Start gift preparation', 'The gift basket and card are being prepared.'],
 }
 
 /** Plain-language next steps for an order, mirroring admin_update_order_status(). */

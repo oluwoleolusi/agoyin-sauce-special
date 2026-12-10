@@ -1,4 +1,5 @@
 import { formatNaira } from '../../lib/money'
+import { offerLive } from '../cart/pricing'
 import { priceLabel } from './format'
 import type { Product } from './types'
 
@@ -7,8 +8,35 @@ import type { Product } from './types'
  * the catalogue sets one (e.g. the 3-jar bundle against three single jars).
  */
 export function Price({ product, size = 'md' }: { product: Product; size?: 'md' | 'lg' }) {
-  const compareAt = product.compareAtPriceKobo
   const big = size === 'lg'
+  const offer = offerLive(product) ? product.offer : null
+  if (offer) {
+    // Christmas price; the server applies the same offer at checkout.
+    const exact = offer.exactQuantity
+    return (
+      <div>
+        {exact === null ? (
+          <p
+            className={`tabular-nums ${big ? 'text-4xl' : 'text-lg'} font-extrabold tracking-tight text-ink`}
+          >
+            {formatNaira(offer.unitPriceKobo)}
+          </p>
+        ) : (
+          <p className={`tabular-nums ${big ? 'text-4xl' : 'text-lg'} font-extrabold text-ink`}>
+            {priceLabel(product)}
+          </p>
+        )}
+        <p
+          className={`mt-1 inline-block rounded-full bg-success px-2.5 py-0.5 font-bold text-white ${big ? 'text-sm' : 'text-xs'}`}
+        >
+          {exact === null
+            ? 'Christmas price · free delivery'
+            : `Christmas offer: ${String(exact)} litres for ${formatNaira(offer.unitPriceKobo * exact)}, free delivery`}
+        </p>
+      </div>
+    )
+  }
+  const compareAt = product.compareAtPriceKobo
   return (
     <div>
       <p className="flex flex-wrap items-baseline gap-x-3 tabular-nums">

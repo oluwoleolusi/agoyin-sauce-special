@@ -217,6 +217,29 @@ describe('checkout function', () => {
     expect(order.rows).toEqual([{ terminal: 'Example Motor Park', bean: 'Oloyin (Honey) Beans' }])
   })
 
+  it('forwards Christmas gift details to the order', async () => {
+    await db.query(
+      "update public.campaign_offers set is_active = true, starts_at = now() - interval '1 day', ends_at = now() + interval '1 day'",
+    )
+    const { rows } = await db.query<{ id: string }>(
+      "select id from public.products where sku = 'GIFT-TASTE-OF-HOME'",
+    )
+    const paystack = fakePaystack()
+    const payload = {
+      action: 'create',
+      ...checkoutPayload({ items: [{ product_id: rows[0]?.id, quantity: 1 }] }),
+      gift: { deliver_to: 'sender', recipient_name: 'Mr Bello', sender_name: 'Ada', message: 'Hi' },
+    }
+    const response = await handleCheckout(post(payload), checkoutDeps(paystack))
+    expect(response.status).toBe(200)
+    // The gift set price with free delivery.
+    expect(paystack.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({ amountKobo: 3185000 }),
+    )
+    const saved = await db.query('select recipient_name from public.order_gift_details')
+    expect(saved.rows).toEqual([{ recipient_name: 'Mr Bello' }])
+  })
+
   it('passes wholesale pricing to the database, which refuses it without a business account', async () => {
     const paystack = fakePaystack()
     const wholesale = {

@@ -10,6 +10,14 @@ import { useAuth } from '../features/auth/auth-context'
 import { useCart } from '../features/cart/cart-context'
 import { linkCartToOrder, reportCart } from '../features/cart/cart-tracking'
 import { priceCart } from '../features/cart/pricing'
+import {
+  emptyGift,
+  giftPayload,
+  MESSAGE_MAX,
+  validateGift,
+  type GiftDetails,
+  type GiftErrors,
+} from '../features/campaign/gift'
 import { leadTimeLabel } from '../features/catalogue/format'
 import { useCatalogue } from '../features/catalogue/useCatalogue'
 import {
@@ -118,6 +126,152 @@ const inputClass =
 const sectionClass = 'space-y-4 rounded-[2rem] bg-surface p-6 ring-1 ring-ink/10 sm:p-8'
 const legendClass =
   'float-left mb-6 flex w-full items-center gap-3 text-title font-bold text-ink [&+*]:clear-both'
+/** Recipient and card details for a Christmas Gift Set (one per order). */
+function GiftFields({
+  gift,
+  setGift,
+  errors,
+  id,
+}: {
+  gift: GiftDetails
+  setGift: (update: (g: GiftDetails) => GiftDetails) => void
+  errors: GiftErrors
+  id: (name: string) => string
+}) {
+  const set = <K extends keyof GiftDetails>(key: K, value: GiftDetails[K]) => {
+    setGift((g) => ({ ...g, [key]: value }))
+  }
+  const text = (
+    key: 'recipientName' | 'recipientPhone' | 'senderName' | 'helpRelationship' | 'helpOccasion',
+    label: string,
+    extra: { hint?: string; type?: string; autoComplete?: string } = {},
+  ) => (
+    <Field id={id(`gift-${key}`)} label={label} error={errors[key]} hint={extra.hint}>
+      <input
+        id={id(`gift-${key}`)}
+        type={extra.type ?? 'text'}
+        className={inputClass}
+        autoComplete={extra.autoComplete ?? 'off'}
+        value={gift[key]}
+        aria-invalid={Boolean(errors[key])}
+        onChange={(e) => {
+          set(key, e.target.value)
+        }}
+      />
+    </Field>
+  )
+  const choice =
+    'flex cursor-pointer items-start gap-3 rounded-2xl border-2 border-ink/15 bg-cream p-4 transition-colors hover:border-ink/40 has-[:checked]:border-brand has-[:checked]:bg-brand-tint/60'
+  return (
+    <fieldset className={sectionClass}>
+      <legend className={legendClass}>
+        <span
+          aria-hidden="true"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-gold text-lg font-extrabold text-ink"
+        >
+          ★
+        </span>
+        Gift details
+      </legend>
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-bold text-ink">Deliver the gift to</legend>
+        <label className={choice}>
+          <input
+            type="radio"
+            name="gift-deliver-to"
+            className="mt-1 size-5 accent-brand"
+            checked={gift.deliverTo === 'recipient'}
+            onChange={() => {
+              set('deliverTo', 'recipient')
+            }}
+          />
+          <span className="font-semibold text-ink">The recipient, at their address in Lagos</span>
+        </label>
+        <label className={choice}>
+          <input
+            type="radio"
+            name="gift-deliver-to"
+            className="mt-1 size-5 accent-brand"
+            checked={gift.deliverTo === 'sender'}
+            onChange={() => {
+              set('deliverTo', 'sender')
+            }}
+          />
+          <span className="font-semibold text-ink">Me, so I can present it personally</span>
+        </label>
+        {errors.deliverTo && (
+          <p className="text-sm font-bold text-brand-deep">{errors.deliverTo}</p>
+        )}
+      </fieldset>
+      {text('recipientName', 'Recipient’s full name')}
+      {gift.deliverTo === 'recipient' &&
+        text('recipientPhone', 'Recipient’s phone number', {
+          type: 'tel',
+          hint: 'Our dispatch rider uses this to arrange delivery with them.',
+        })}
+      {text('senderName', 'From (as it should appear on the card)')}
+      <Field
+        id={id('gift-message')}
+        label={gift.messageHelp ? 'Your message (optional)' : 'Your personal message for the card'}
+        error={errors.message}
+        hint={`Handwritten on the card exactly as you write it. Up to ${String(MESSAGE_MAX)} characters.`}
+      >
+        <textarea
+          id={id('gift-message')}
+          rows={4}
+          maxLength={MESSAGE_MAX}
+          className={inputClass}
+          value={gift.message}
+          aria-invalid={Boolean(errors.message)}
+          onChange={(e) => {
+            set('message', e.target.value)
+          }}
+        />
+      </Field>
+      <label className="flex items-start gap-3 text-[0.95rem] text-ink-soft">
+        <input
+          type="checkbox"
+          className="mt-1 size-5 shrink-0 accent-brand"
+          checked={gift.messageHelp}
+          onChange={(e) => {
+            set('messageHelp', e.target.checked)
+          }}
+        />
+        <span>Help me write my message</span>
+      </label>
+      {gift.messageHelp && (
+        <div className="space-y-4 rounded-2xl bg-stone p-4">
+          <p className="text-sm text-ink-muted">
+            Tell us who the recipient is and what you would like to communicate. We’ll help you
+            craft a thoughtful message for the occasion.
+          </p>
+          {text('helpRelationship', 'Who is the recipient to you?')}
+          <Field
+            id={id('gift-helpMessage')}
+            label="What would you like to say to them?"
+            error={errors.helpMessage}
+          >
+            <textarea
+              id={id('gift-helpMessage')}
+              rows={3}
+              maxLength={1000}
+              className={inputClass}
+              value={gift.helpMessage}
+              aria-invalid={Boolean(errors.helpMessage)}
+              onChange={(e) => {
+                set('helpMessage', e.target.value)
+              }}
+            />
+          </Field>
+          {text('helpOccasion', 'Occasion (optional)', {
+            hint: 'For example, Christmas or a thank-you.',
+          })}
+        </div>
+      )}
+    </fieldset>
+  )
+}
+
 function StepNumber({ n }: { n: number }) {
   return (
     <span
@@ -146,6 +300,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
     ...emptyForm,
     email: auth.session?.user.email ?? '',
   }))
+  const [gift, setGift] = useState<GiftDetails>(emptyGift)
   const [touched, setTouched] = useState(false)
   const [serverErrors, setServerErrors] = useState<ServerError[]>([])
   const [submitting, setSubmitting] = useState(false)
@@ -272,6 +427,10 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
     )
 
   const estimate = priceCart(cart.lines, catalogue.products)
+  const hasGiftSet = estimate.lines.some((l) => l.product.offer?.type === 'gift_set')
+  const hasOffer = estimate.lines.some((l) => l.product.offer)
+  const giftErrors: GiftErrors = hasGiftSet && touched ? validateGift(gift) : {}
+  const feeLabel = (fee: number) => (fee === 0 && quote?.free_delivery ? 'Free' : formatNaira(fee))
   const areas = (deliveryOptions.data?.areas ?? []).filter((a) => a.state === form.state)
   const podAvailable = quote?.payment_options.pay_on_delivery ?? false
   const podReason = quote ? podReasons[quote.payment_options.pay_on_delivery_reason] : null
@@ -284,6 +443,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
     setTouched(true)
     setSubmitError(null)
     if (Object.keys(validateCheckoutForm(form, deliveryMethod)).length > 0) return
+    if (hasGiftSet && Object.keys(validateGift(gift)).length > 0) return
     setSubmitting(true)
     try {
       const result = await submitCheckout(
@@ -292,6 +452,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
         checkoutKey(keyStorage),
         checkoutAttribution(),
         wholesale,
+        hasGiftSet ? giftPayload(gift) : undefined,
       )
       if (result.errors?.length) {
         setServerErrors(result.errors)
@@ -402,11 +563,26 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
             </Field>
           </fieldset>
 
+          {hasGiftSet && <GiftFields gift={gift} setGift={setGift} errors={giftErrors} id={id} />}
+
           <fieldset className={sectionClass}>
             <legend className={legendClass}>
               <StepNumber n={2} />
-              Delivery address
+              {hasGiftSet && gift.deliverTo === 'recipient'
+                ? 'Recipient’s delivery address'
+                : 'Delivery address'}
             </legend>
+            {hasGiftSet && (
+              <Notice tone="info">
+                Christmas Gift Sets are delivered within Lagos State only, to one address per order.
+              </Notice>
+            )}
+            {hasOffer && !hasGiftSet && (
+              <Notice tone="info">
+                Each order goes to one address. To send to different addresses, please place a
+                separate order for each.
+              </Notice>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field id={id('state')} label="State" error={fieldErrors.state}>
                 <select
@@ -511,7 +687,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
                     <span className="flex-1">
                       <span className="flex justify-between gap-3 font-semibold text-ink">
                         <span>{methodNames[m.method]}</span>
-                        {m.fee_kobo !== null && <span>{formatNaira(m.fee_kobo)}</span>}
+                        {m.fee_kobo !== null && <span>{feeLabel(m.fee_kobo)}</span>}
                       </span>
                       {transitLabel(m) && (
                         <span className="text-sm text-ink-muted">{transitLabel(m)}</span>
@@ -695,7 +871,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
               </dt>
               <dd className="font-semibold text-ink">
                 {quote?.delivery_fee_kobo != null
-                  ? formatNaira(quote.delivery_fee_kobo)
+                  ? feeLabel(quote.delivery_fee_kobo)
                   : quoteNeeded
                     ? 'Quote needed'
                     : offeredMethods.length > 1

@@ -230,6 +230,17 @@ interface Detail {
     product_kind: string
     products: { availability_model: string | null } | null
   }[]
+  gift: {
+    deliver_to: 'recipient' | 'sender'
+    recipient_name: string
+    recipient_phone_e164: string | null
+    sender_name: string
+    message: string | null
+    message_help: boolean
+    help_relationship: string | null
+    help_message: string | null
+    help_occasion: string | null
+  } | null
   history: {
     id: number
     from_status: OrderStatus | null
@@ -313,7 +324,7 @@ export function AdminOrderDetail() {
 
   const detail = useAsync(async (): Promise<Detail> => {
     const client = requireSupabase()
-    const [order, items, history, payments, attribution, places] = await Promise.all([
+    const [order, items, history, payments, attribution, places, gift] = await Promise.all([
       client.from('orders').select('*').eq('id', orderId).single(),
       client.from('order_items').select('*, products(availability_model)').eq('order_id', orderId),
       client.from('order_status_history').select('*').eq('order_id', orderId).order('id'),
@@ -328,8 +339,9 @@ export function AdminOrderDetail() {
         .select('id, name, holds_unassigned')
         .eq('is_active', true)
         .order('name'),
+      client.from('order_gift_details').select('*').eq('order_id', orderId).maybeSingle(),
     ])
-    for (const r of [order, items, history, payments, attribution, places])
+    for (const r of [order, items, history, payments, attribution, places, gift])
       if (r.error) throw r.error
     return {
       order: order.data as OrderRow,
@@ -338,6 +350,7 @@ export function AdminOrderDetail() {
       payments: payments.data as Detail['payments'],
       attribution: attribution.data,
       places: places.data as Detail['places'],
+      gift: gift.data as Detail['gift'],
     }
   }, [orderId])
   const [place, setPlace] = useState('')
@@ -418,9 +431,9 @@ export function AdminOrderDetail() {
         <Notice tone="error">{detail.error}</Notice>
       </div>
     )
-  const { order, items, history, payments, attribution } = detail.data
+  const { order, items, history, payments, attribution, gift } = detail.data
   const paid = order.payment_status === 'paid'
-  const route = fulfilmentRoute(items)
+  const route = fulfilmentRoute(items, gift !== null)
   const actions = orderActions(order.status, paid, route)
   const pod = order.payment_method === 'pay_on_delivery'
   const canCollect =
@@ -697,6 +710,59 @@ export function AdminOrderDetail() {
               taken and is kept in the audit log.
             </p>
           </Panel>
+          {gift && (
+            <Panel title="Christmas gift">
+              <dl className="space-y-1">
+                <div>
+                  <dt className="inline text-ink-muted">Deliver to: </dt>
+                  <dd className="inline font-semibold">
+                    {gift.deliver_to === 'recipient'
+                      ? 'The recipient (delivery address below)'
+                      : 'The customer, who will present it'}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline text-ink-muted">Recipient: </dt>
+                  <dd className="inline">
+                    {gift.recipient_name}
+                    {gift.recipient_phone_e164 && (
+                      <>
+                        {' · '}
+                        <a href={`tel:${gift.recipient_phone_e164}`} className="underline">
+                          {gift.recipient_phone_e164}
+                        </a>
+                      </>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline text-ink-muted">From: </dt>
+                  <dd className="inline">{gift.sender_name}</dd>
+                </div>
+              </dl>
+              {gift.message && (
+                <div>
+                  <p className="text-ink-muted">Card message (write exactly as given):</p>
+                  <p className="mt-1 rounded-xl bg-stone p-3 whitespace-pre-wrap text-ink">
+                    {gift.message}
+                  </p>
+                </div>
+              )}
+              {gift.message_help && (
+                <Notice tone="warning" title="Customer asked for help writing the message">
+                  Who the recipient is: {gift.help_relationship}
+                  <br />
+                  What to say: {gift.help_message}
+                  {gift.help_occasion && (
+                    <>
+                      <br />
+                      Occasion: {gift.help_occasion}
+                    </>
+                  )}
+                </Notice>
+              )}
+            </Panel>
+          )}
           <Panel title="Customer">
             <p>
               <strong className="text-ink">{order.contact_name}</strong>

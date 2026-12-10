@@ -28,7 +28,7 @@ describe('catalogue access', () => {
     const rows = await as(db, anon, (tx) =>
       tx.query<{ id: string }>('select id from public.products'),
     )
-    expect(rows.rows).toHaveLength(7)
+    expect(rows.rows).toHaveLength(10) // includes the 3 Christmas gift sets
     expect(rows.rows.map((r) => r.id)).not.toContain(PRODUCT.beans)
   })
 

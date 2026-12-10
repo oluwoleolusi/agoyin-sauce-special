@@ -8,7 +8,11 @@ export function ShopPage() {
   const { status, catalogue, error, retry } = useCatalogue()
   const [params, setParams] = useSearchParams()
   const active = params.get('category')
-  const products = catalogue?.products.filter((p) => !active || p.category?.slug === active) ?? []
+  // Gift sets are ordered from the Christmas gift page, with their gift details.
+  const products =
+    catalogue?.products.filter(
+      (p) => p.offer?.type !== 'gift_set' && (!active || p.category?.slug === active),
+    ) ?? []
 
   const chip = (selected: boolean) =>
     `min-h-11 shrink-0 rounded-full px-5 text-[0.95rem] font-bold transition-colors ${

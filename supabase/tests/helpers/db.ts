@@ -38,6 +38,8 @@ export async function migrateStockedDb(): Promise<PGlite> {
     select p.id, l.id, ${String(TEST_OPENING_STOCK)}, 'opening_balance', 'Test opening stock'
       from public.products p cross join public.inventory_locations l
      where p.track_inventory and l.code = 'lagos_mainland'`)
+  // Campaign offers are dated; tests stay date-independent unless they switch one on.
+  await db.query('update public.campaign_offers set is_active = false')
   return db
 }
 
