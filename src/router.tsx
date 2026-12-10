@@ -37,6 +37,10 @@ const WholesaleCheckout = page(
 )
 const ChristmasSalePage = page(() => import('./pages/ChristmasPages'), 'ChristmasSalePage')
 const ChristmasGiftsPage = page(() => import('./pages/ChristmasPages'), 'ChristmasGiftsPage')
+const ChristmasKitchenPowerPage = page(
+  () => import('./pages/ChristmasPages'),
+  'ChristmasKitchenPowerPage',
+)
 const AboutPage = page(() => import('./pages/ContentPages'), 'AboutPage')
 const WholesalePage = page(() => import('./pages/ContentPages'), 'WholesalePage')
 const ContactPage = page(() => import('./pages/ContentPages'), 'ContactPage')
@@ -77,6 +81,14 @@ export const routes: RouteObject[] = [
         element: (
           <Loading>
             <ChristmasSalePage />
+          </Loading>
+        ),
+      },
+      {
+        path: 'christmas-kitchen-power',
+        element: (
+          <Loading>
+            <ChristmasKitchenPowerPage />
           </Loading>
         ),
       },

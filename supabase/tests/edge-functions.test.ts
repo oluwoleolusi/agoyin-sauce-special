@@ -217,6 +217,25 @@ describe('checkout function', () => {
     expect(order.rows).toEqual([{ terminal: 'Example Motor Park', bean: 'Oloyin (Honey) Beans' }])
   })
 
+  it('charges Paystack the Christmas Kitchen Power total: 8 litres at ₦15,000, free delivery', async () => {
+    await db.query(
+      "update public.campaign_offers set is_active = true, starts_at = now() - interval '1 day', ends_at = now() + interval '1 day'",
+    )
+    const paystack = fakePaystack()
+    const payload = {
+      action: 'create',
+      ...checkoutPayload({
+        items: [{ product_id: PRODUCT.sauceLitre, quantity: 8, unit_price_kobo: 1 }],
+      }),
+      total_kobo: 1,
+    }
+    const response = await handleCheckout(post(payload), checkoutDeps(paystack))
+    expect(response.status).toBe(200)
+    expect(paystack.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({ amountKobo: 12000000 }),
+    )
+  })
+
   it('forwards Christmas gift details to the order', async () => {
     await db.query(
       "update public.campaign_offers set is_active = true, starts_at = now() - interval '1 day', ends_at = now() + interval '1 day'",

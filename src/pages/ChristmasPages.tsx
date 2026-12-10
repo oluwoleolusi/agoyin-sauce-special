@@ -10,13 +10,17 @@ import { siteImages } from '../config/siteImages'
 import {
   CHRISTMAS,
   CHRISTMAS_OFFERS,
+  STANDARD_DELIVERY_KOBO,
   campaignState,
+  kitchenPowerTotalKobo,
+  offerPriceKobo,
   offerValueKobo,
   type CampaignState,
   type ChristmasOffer,
 } from '../features/campaign/christmas'
 import { useCart } from '../features/cart/cart-context'
 import { ProductImage } from '../features/catalogue/ProductImage'
+import { QuantityStepper } from '../features/catalogue/QuantityStepper'
 import type { Product } from '../features/catalogue/types'
 import { useCatalogue } from '../features/catalogue/useCatalogue'
 import { formatNaira } from '../lib/money'
@@ -59,6 +63,84 @@ function CampaignNotice({ state }: { state: CampaignState }) {
   return null
 }
 
+/**
+ * Kitchen Power quantity: whole litres from the minimum, Christmas total shown
+ * at once (the server charges the same per-litre offer). Shared by both pages.
+ */
+function LitreSelector({
+  product,
+  offer,
+  state,
+  cta,
+}: {
+  product: Product
+  offer: ChristmasOffer
+  state: CampaignState
+  cta?: string
+}) {
+  const cart = useCart()
+  const min = Math.max(offer.minLitres ?? 1, product.minQuantity)
+  const [litres, setLitres] = useState(min)
+  const [added, setAdded] = useState<number | null>(null)
+  const perLitre = offer.priceKobo
+  const canBuy = state === 'live' && product.isAvailable
+  return (
+    <div className="space-y-4 rounded-2xl bg-stone p-5">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Popular quantities">
+        {[4, 8, 12, 20]
+          .filter((n) => n >= min)
+          .map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={litres === n}
+              className={`min-h-11 rounded-full px-4 font-bold ${litres === n ? 'bg-ink text-cream' : 'border-2 border-ink/15 text-ink hover:border-ink'}`}
+              onClick={() => {
+                setLitres(n)
+              }}
+            >
+              {n} L
+            </button>
+          ))}
+      </div>
+      <QuantityStepper product={product} value={litres} onChange={setLitres} />
+      <p className="text-sm text-ink-muted">Any whole number of litres from {min}.</p>
+      <p className="flex flex-wrap items-baseline justify-between gap-2" aria-live="polite">
+        <span className="text-ink-muted">
+          {litres} litres × {formatNaira(perLitre)}
+        </span>
+        <span className="text-2xl font-extrabold text-ink tabular-nums">
+          {formatNaira(kitchenPowerTotalKobo(litres, perLitre))}
+        </span>
+      </p>
+      <p className="text-sm font-semibold text-success">FREE delivery anywhere in Nigeria</p>
+      <Button
+        size="lg"
+        className="w-full"
+        disabled={!canBuy}
+        onClick={() => {
+          cart.add(product.id, litres)
+          setAdded(litres)
+        }}
+      >
+        {state === 'upcoming'
+          ? 'Available from 11 December'
+          : product.isAvailable
+            ? (cta ?? offer.cta)
+            : 'Currently unavailable'}
+      </Button>
+      {added !== null && (
+        <p role="status" className="text-sm font-semibold text-success">
+          {added} litres added to your cart.{' '}
+          <Link to="/cart" className="underline">
+            View cart
+          </Link>
+        </p>
+      )}
+    </div>
+  )
+}
+
 /** One offer: price, free delivery beside it, value comparison and an exact add-to-cart. */
 function OfferCard({
   offer,
@@ -80,6 +162,7 @@ function OfferCard({
   const value = offerValueKobo(offer, products)
   const gift = offer.type === 'gift_set'
   const canBuy = state === 'live' && product.isAvailable
+  const headline = offerPriceKobo(offer)
 
   return (
     <article
@@ -112,15 +195,27 @@ function OfferCard({
           <p className="flex flex-wrap items-center gap-3">
             <span className="text-3xl font-extrabold tracking-tight text-ink tabular-nums">
               {formatNaira(offer.priceKobo)}
+              {offer.minLitres && <span className="text-lg font-bold"> per litre</span>}
             </span>
             <span className="rounded-full bg-success px-3 py-1 text-xs font-bold text-white">
               {gift ? 'FREE DELIVERY IN LAGOS' : 'FREE DELIVERY INCLUDED'}
             </span>
           </p>
-          {value !== null && value > offer.priceKobo && (
+          {offer.minLitres && (
+            <p className="font-semibold text-ink">
+              {String(offer.minLitres)} litres for {formatNaira(headline)} · minimum{' '}
+              {String(offer.minLitres)} litres
+            </p>
+          )}
+          {value !== null && value > headline && (
             <p className="text-sm text-ink-muted">
-              {gift ? 'Gift value' : 'Bundle value'} {formatNaira(value)} · You save{' '}
-              <strong className="text-ink">{formatNaira(value - offer.priceKobo)}</strong>
+              {offer.minLitres
+                ? `Regular value of ${String(offer.minLitres)} litres`
+                : gift
+                  ? 'Gift value'
+                  : 'Bundle value'}{' '}
+              {formatNaira(value)} · You save{' '}
+              <strong className="text-ink">{formatNaira(value - headline)}</strong>
               <span className="block text-xs">
                 Value = today’s prices of the items, plus standard ₦5,000 delivery
                 {gift ? ' and ₦10,000 gift packaging and preparation' : ''}.
@@ -152,16 +247,20 @@ function OfferCard({
             </select>
           </label>
         )}
-        {state !== 'ended' && (
+        {offer.minLitres && state !== 'ended' && (
+          <>
+            <LitreSelector product={product} offer={offer} state={state} />
+            <Link to="/christmas-kitchen-power" className="text-sm font-semibold underline">
+              More about Kitchen Power for Christmas
+            </Link>
+          </>
+        )}
+        {!offer.minLitres && state !== 'ended' && (
           <Button
             size="lg"
             disabled={!canBuy}
             onClick={() => {
-              cart.add(
-                product.id,
-                offer.exactQuantity ?? 1,
-                option ? { [option.code]: choice } : undefined,
-              )
+              cart.add(product.id, 1, option ? { [option.code]: choice } : undefined)
               setAdded(true)
             }}
           >
@@ -554,6 +653,348 @@ export function ChristmasGiftsPage() {
           <ButtonLink to="/christmas-sale" variant="secondary" size="lg">
             See our Christmas bundles
           </ButtonLink>
+        </div>
+      </Section>
+    </>
+  )
+}
+
+const kitchenPowerOffer = bundles.find((o) => o.minLitres)
+
+/** /christmas-kitchen-power: the same Kitchen Power offer as the sale page, in depth. */
+export function ChristmasKitchenPowerPage() {
+  const { status, products, error, retry } = useOffers()
+  const state = campaignState()
+  const product = products.find((p) => p.sku === kitchenPowerOffer?.sku)
+  const offer = kitchenPowerOffer
+  // Comparison from today's normal price (₦15,650/L at launch) and standard delivery.
+  const regular4 = product ? product.unitPriceKobo * 4 : null
+  const offer4 = offer ? offerPriceKobo(offer) : null
+  const saving =
+    regular4 !== null && offer4 !== null ? regular4 + STANDARD_DELIVERY_KOBO - offer4 : null
+  const lead = product?.leadTime
+  const production = lead
+    ? `${String(lead.minDays)}–${String(lead.maxDays)} working days`
+    : '3–5 working days'
+
+  const buy =
+    status !== 'ready' || !offer ? (
+      <Loading error={error} retry={retry} />
+    ) : product ? (
+      <LitreSelector
+        product={product}
+        offer={offer}
+        state={state}
+        cta="Order your Kitchen Power now"
+      />
+    ) : (
+      <Notice tone="info">Kitchen Power is not available to order online at the moment.</Notice>
+    )
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={`Christmas offer · ${CHRISTMAS.period}`}
+        title={
+          <>
+            This Christmas, don’t let the Agoyin Sauce{' '}
+            <span className="accent">finish before the party!</span>
+          </>
+        }
+        tone="ink"
+        aside={
+          <div className="space-y-4 rounded-[2rem] bg-cream p-6 text-ink">
+            <p className="eyebrow text-brand-deep">Kitchen Power Christmas price</p>
+            <p className="text-4xl font-extrabold tracking-tight tabular-nums">
+              4 litres for {offer4 !== null ? formatNaira(offer4) : '₦60,000'}
+            </p>
+            <p className="flex flex-wrap gap-2 text-sm font-bold">
+              <span className="rounded-full bg-success px-3 py-1 text-white">FREE DELIVERY</span>
+              {saving !== null && saving > 0 && (
+                <span className="rounded-full bg-gold px-3 py-1">SAVE {formatNaira(saving)}</span>
+              )}
+            </p>
+            <p className="text-sm text-ink-muted">
+              {offer ? formatNaira(offer.priceKobo) : '₦15,000'} per litre · minimum 4 litres ·
+              larger quantities available
+            </p>
+            {state === 'ended' ? (
+              <p className="font-semibold text-brand-deep">
+                This Christmas offer ended on 19 December 2026.
+              </p>
+            ) : (
+              <ButtonLink to="#order" size="lg" className="w-full">
+                Order your Kitchen Power now
+              </ButtonLink>
+            )}
+          </div>
+        }
+      >
+        <p>You know how it is.</p>
+        <p className="mt-3">
+          Christmas is here. The family is gathering. Friends are visiting. The children are home.
+          Relatives are coming around, and before you know it, your house is full of people!
+        </p>
+        <p className="mt-3">
+          Have you thought about how much Agoyin Sauce you’ll need to keep everybody happy?
+        </p>
+      </PageHeader>
+
+      <div className="bg-brand px-4 py-3 text-center font-semibold text-cream">
+        Christmas promotion {CHRISTMAS.period}: ₦15,000 per litre on 4 litres or more, with FREE
+        delivery throughout Nigeria.
+      </div>
+
+      <Section>
+        <div className="grid items-center gap-10 lg:grid-cols-2">
+          <SectionHeading title="Nobody wants to hear that the sauce has finished!">
+            <p>
+              There’s jollof rice, chicken, plantain, yam, beans and all the delicious things
+              everyone looks forward to. But wait…
+            </p>
+            <p className="mt-4">
+              One thing is certain: when people really enjoy that authentic Lagos Agoyin taste,
+              nobody wants to hear that the sauce has finished!
+            </p>
+            <p className="mt-4">
+              Whether you’re preparing for a big family Christmas, hosting friends and visitors,
+              throwing a party or catering an event, you deserve to have enough delicious Agoyin
+              Sauce to go round.
+            </p>
+            <p className="mt-4 font-bold text-ink">
+              And that’s exactly why we created KITCHEN POWER!
+            </p>
+          </SectionHeading>
+          <SiteImg
+            image={siteImages.cateringWide}
+            sizes="(min-width: 1024px) 45vw, 90vw"
+            className="w-full rounded-[2rem] object-cover"
+          />
+        </div>
+      </Section>
+
+      <Section tone="stone">
+        <div className="grid items-start gap-10 lg:grid-cols-2">
+          <div className="space-y-6">
+            <SectionHeading title="Four litres of pure Agoyin goodness. Yes, four whole litres!">
+              <p>
+                Imagine having 4 litres of our delicious Agoyin Sauce ready for your Christmas
+                preparations. No rushing to order several small jars. No worrying that you’ve
+                underestimated how much your guests will enjoy it.
+              </p>
+              <p className="mt-4">
+                Just plenty of rich, flavourful Agoyin Sauce to accompany your meals and keep
+                everyone coming back for more. And if 4 litres isn’t enough for your plans, you can
+                order more!
+              </p>
+              <p className="mt-4 font-bold text-ink">
+                4 litres. 8 litres. 12 litres. 20 litres. As much as you need! Four litres is simply
+                the minimum order quantity.
+              </p>
+            </SectionHeading>
+            {product && (
+              <div className="aspect-[4/3] overflow-hidden rounded-[2rem] bg-cream">
+                <ProductImage product={product} />
+              </div>
+            )}
+          </div>
+          <div id="order" className="scroll-mt-28 space-y-4">
+            <h2 className="text-headline text-ink">Choose your quantity</h2>
+            <CampaignNotice state={state} />
+            {state !== 'ended' && buy}
+          </div>
+        </div>
+      </Section>
+
+      <Section>
+        <SectionHeading title="Wait! The Christmas offer is even better!">
+          Let’s do the maths. Our regular price for 4 litres of Agoyin Sauce is{' '}
+          {regular4 !== null ? formatNaira(regular4) : '₦62,600'}, and that’s before delivery!
+        </SectionHeading>
+        <div className="mt-8 grid gap-6 lg:grid-cols-2">
+          <dl className="space-y-3 rounded-[2rem] bg-stone p-6 text-lg">
+            <div className="flex justify-between gap-4">
+              <dt>Regular 4-litre price</dt>
+              <dd className="font-semibold tabular-nums">
+                {regular4 !== null ? formatNaira(regular4) : '—'}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt>Regular delivery</dt>
+              <dd className="font-semibold tabular-nums">{formatNaira(STANDARD_DELIVERY_KOBO)}</dd>
+            </div>
+            <div className="flex justify-between gap-4 border-t border-ink/15 pt-3">
+              <dt>Total regular cost</dt>
+              <dd className="font-semibold tabular-nums">
+                {regular4 !== null ? formatNaira(regular4 + STANDARD_DELIVERY_KOBO) : '—'}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="font-bold text-ink">Your Christmas price</dt>
+              <dd className="font-extrabold text-ink tabular-nums">
+                {offer4 !== null ? formatNaira(offer4) : '—'}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="font-bold text-ink">Delivery</dt>
+              <dd className="font-extrabold text-success">FREE!</dd>
+            </div>
+          </dl>
+          <div className="flex flex-col justify-center rounded-[2rem] bg-ink p-8 text-cream">
+            <p className="text-display text-gold">
+              You save {saving !== null ? formatNaira(saving) : '₦7,600'}!
+            </p>
+            <p className="mt-4 text-cream/85">
+              You’re getting more than enough Agoyin Sauce for your gathering, paying less than the
+              regular combined cost, and keeping the delivery money in your pocket.
+            </p>
+            <p className="mt-4 font-bold">Now, tell me, why wouldn’t you take advantage of that?</p>
+          </div>
+        </div>
+        <p className="mt-4 text-sm text-ink-muted">
+          The regular cost is today’s normal Kitchen Power price plus our standard ₦5,000 delivery,
+          for comparison.
+        </p>
+      </Section>
+
+      <Section tone="stone">
+        <SectionHeading title="Need more than four litres? Order more!">
+          <p>
+            Perhaps you’re catering a Christmas event. Maybe you run a food business. Perhaps you’re
+            hosting a really big family gathering. Whatever your plans, you can increase your order.
+          </p>
+          <p className="mt-4">
+            Our Christmas Kitchen Power price is{' '}
+            <strong className="text-ink">
+              {offer ? formatNaira(offer.priceKobo) : '₦15,000'} per litre
+            </strong>
+            , with FREE delivery on orders of 4 litres and above throughout the promotion.
+          </p>
+        </SectionHeading>
+        <table className="mt-8 w-full max-w-xl overflow-hidden rounded-[2rem] bg-surface text-lg">
+          <caption className="sr-only">Christmas prices by quantity</caption>
+          <thead>
+            <tr className="bg-ink text-cream">
+              <th scope="col" className="px-6 py-3 text-left">
+                Quantity
+              </th>
+              <th scope="col" className="px-6 py-3 text-right">
+                Christmas price
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {[4, 8, 12, 20].map((n) => (
+              <tr key={n} className="border-t border-ink/10">
+                <td className="px-6 py-3">{n} litres</td>
+                <td className="px-6 py-3 text-right font-bold tabular-nums">
+                  {formatNaira(kitchenPowerTotalKobo(n, offer?.priceKobo ?? 1_500_000))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-4 text-ink-muted">
+          These are examples: you can order any whole number of litres from 4 upwards.
+        </p>
+      </Section>
+
+      <Section>
+        <SectionHeading title="Freshly made for your order">
+          <p>
+            There’s something you should know. Kitchen Power is a custom-made product. We don’t just
+            pick it from a shelf and send it to you.
+          </p>
+          <p className="mt-4">
+            Once you place your order, we get the necessary materials and prepare your Agoyin Sauce
+            specially for you. Production takes approximately{' '}
+            <strong className="text-ink">{production}</strong>. This gives us time to prepare the
+            sauce, allow it to cool and package it properly.
+          </p>
+          <p className="mt-4">
+            Delivery time is separate from production time. So, if you’re planning a Christmas party
+            or a large gathering, please place your order early!
+          </p>
+        </SectionHeading>
+      </Section>
+
+      <Section tone="ink">
+        <SectionHeading dark title="Free delivery throughout Nigeria">
+          <p>
+            Every Kitchen Power order of 4 litres or more during the promotion is delivered free: to
+            your door in Lagos, or by waybill to a park or terminal in your town elsewhere in
+            Nigeria, where you collect it.
+          </p>
+          <p className="mt-4">
+            Each order goes to one address. To send to different addresses, please place a separate
+            order for each.
+          </p>
+        </SectionHeading>
+      </Section>
+
+      <Section tone="stone">
+        <SectionHeading title="Frequently asked questions" />
+        <dl className="mt-8 grid gap-6 md:grid-cols-2">
+          {[
+            [
+              'What is the minimum order?',
+              '4 litres. You can order any whole number of litres above that.',
+            ],
+            [
+              'Does the Christmas price apply to larger orders?',
+              'Yes. Every litre is ₦15,000 on orders of 4 litres or more during the promotion.',
+            ],
+            [
+              'Is delivery really free?',
+              'Yes, on Kitchen Power orders of 4 litres or more during the promotion, anywhere in Nigeria.',
+            ],
+            [
+              'How long does it take?',
+              `Kitchen Power is made for your order. Production takes approximately ${production}; delivery time is separate.`,
+            ],
+            [
+              'Are these prices available on WhatsApp too?',
+              'These special Christmas promotional prices are exclusive to orders placed through our website.',
+            ],
+            [
+              'When does the promotion end?',
+              'Our Christmas promotion runs from December 11 to December 19, 2026.',
+            ],
+          ].map(([q, a]) => (
+            <div key={q} className="rounded-[2rem] bg-surface p-6">
+              <dt className="font-bold text-ink">{q}</dt>
+              <dd className="mt-2 text-ink-muted">{a}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+
+      <Section>
+        <SectionHeading title="Don’t wait until the house is full!">
+          <p>
+            Christmas is a time to enjoy good food, welcome people, make memories and spend time
+            with the people who matter. You have enough things to organise already. Don’t leave your
+            Agoyin Sauce preparation until the last minute.
+          </p>
+          <p className="mt-4 font-bold text-ink">
+            More Agoyin Sauce. More people to enjoy it. More reasons to gather around the table!
+          </p>
+        </SectionHeading>
+        <div className="mt-8 rounded-[2rem] bg-gold p-8 text-ink">
+          <p className="text-headline">Your Christmas Kitchen Power is waiting!</p>
+          <p className="mt-3 text-xl font-bold">
+            4 litres for {offer4 !== null ? formatNaira(offer4) : '₦60,000'}. FREE delivery.
+            {saving !== null && saving > 0 ? ` Save ${formatNaira(saving)}.` : ''}
+          </p>
+          <p className="mt-2">
+            Minimum order: 4 litres. Larger quantities available. Christmas promotion:{' '}
+            {CHRISTMAS.period}.
+          </p>
+          {state !== 'ended' && (
+            <ButtonLink to="#order" size="lg" variant="dark" className="mt-6">
+              Order your Kitchen Power now
+            </ButtonLink>
+          )}
         </div>
       </Section>
     </>

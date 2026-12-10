@@ -28,10 +28,10 @@ export function campaignState(now: number = Date.now()): CampaignState {
 export interface ChristmasOffer {
   sku: string
   type: 'bundle' | 'gift_set'
-  /** Christmas price of one offer (for Kitchen Power: the 4 litres). */
+  /** Christmas price per item (for Kitchen Power: per litre), as the server charges. */
   priceKobo: number
-  /** Kitchen Power is sold on offer as exactly this many litres. */
-  exactQuantity?: number
+  /** Kitchen Power: sold by the litre, from this minimum (the offer covers any larger quantity). */
+  minLitres?: number
   title: string
   tagline: string
   contents: string[]
@@ -95,14 +95,15 @@ export const CHRISTMAS_OFFERS: readonly ChristmasOffer[] = [
   {
     sku: 'SAUCE-LITRE',
     type: 'bundle',
-    priceKobo: 6_000_000,
-    exactQuantity: 4,
+    priceKobo: 1_500_000,
+    minLitres: 4,
     title: '4-Litre Kitchen Power',
     tagline: 'For big families, serious Agoyin lovers and anyone preparing for a crowd!',
-    contents: ['4 Litres of Agoyin Sauce'],
+    contents: ['4 Litres of Agoyin Sauce (minimum order)', 'Larger quantities available'],
     body: [
       'Hosting a family reunion? Feeding plenty of visitors? Or simply stocking up because you know how much you’ll need?',
       'This is the option for you.',
+      'Christmas price: ₦15,000 per litre on every order of 4 litres or more, with free delivery.',
     ],
     cta: 'Get Kitchen Power',
   },
@@ -154,6 +155,12 @@ export const CHRISTMAS_OFFERS: readonly ChristmasOffer[] = [
   },
 ]
 
+/** Price of the smallest offer: one item, or the minimum litres of Kitchen Power. */
+export const offerPriceKobo = (offer: ChristmasOffer) => offer.priceKobo * (offer.minLitres ?? 1)
+
+/** Kitchen Power Christmas total for a number of litres. */
+export const kitchenPowerTotalKobo = (litres: number, perLitreKobo: number) => litres * perLitreKobo
+
 /**
  * "Bundle value" from the CURRENT normal prices of the contents, plus one
  * standard delivery (and gift packaging for gift sets). A calculated comparison,
@@ -163,8 +170,8 @@ export function offerValueKobo(offer: ChristmasOffer, products: Product[]): numb
   const product = products.find((p) => p.sku === offer.sku)
   if (!product) return null
   let goods: number | null
-  if (offer.exactQuantity) {
-    goods = product.unitPriceKobo * offer.exactQuantity
+  if (offer.minLitres) {
+    goods = product.unitPriceKobo * offer.minLitres
   } else {
     const contents = product.bundleContents
     if (!contents?.length) return null

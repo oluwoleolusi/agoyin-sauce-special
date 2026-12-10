@@ -95,7 +95,7 @@ describe('campaign configuration', () => {
         .map((o) => ({
           sku: o.sku,
           price: o.priceKobo,
-          exact: o.exactQuantity ?? null,
+          exact: null, // every offer applies at any valid quantity
           type: o.type,
         }))
         .sort((a, b) => a.sku.localeCompare(b.sku)),
@@ -147,7 +147,11 @@ describe('Christmas prices and free delivery (campaign live)', () => {
     ]
     const q = await quoteFor(lines)
     expect(q.lines.map((l) => l.line_total_kobo)).toEqual([
-      2385000, 2541000, 3241000, 3799900, 6000000,
+      2385000,
+      2541000,
+      3241000,
+      3799900,
+      6000000, // Kitchen Power: 4 litres
     ])
   })
 
@@ -184,12 +188,66 @@ describe('Christmas prices and free delivery (campaign live)', () => {
     expect(plain.delivery_fee_kobo).toBeGreaterThan(0)
   })
 
-  it('Kitchen Power is on offer at exactly 4 litres only', async () => {
-    const four = await quoteFor([{ product_id: PRODUCT.sauceLitre, quantity: 4 }])
-    expect(four).toMatchObject({ total_kobo: 6000000, free_delivery: true })
-    const five = await quoteFor([{ product_id: PRODUCT.sauceLitre, quantity: 5 }])
-    expect(five.lines[0]?.price_source).toBe('retail')
-    expect(five).toMatchObject({ free_delivery: false, delivery_fee_kobo: 500000 })
+  it('Kitchen Power is ₦15,000 per litre for every order of 4 litres or more', async () => {
+    for (const [litres, total] of [
+      [4, 6000000],
+      [5, 7500000],
+      [8, 12000000],
+      [12, 18000000],
+      [20, 30000000],
+    ] as const) {
+      const q = await quoteFor([{ product_id: PRODUCT.sauceLitre, quantity: litres }])
+      expect(q, `${String(litres)} L`).toMatchObject({
+        ok: true,
+        total_kobo: total,
+        free_delivery: true,
+        delivery_fee_kobo: 0,
+      })
+      expect(q.lines[0]).toMatchObject({ unit_price_kobo: 1500000, price_source: 'campaign' })
+    }
+  })
+
+  it('Kitchen Power below 4 litres or in part-litres is refused', async () => {
+    expect(codes(await quoteFor([{ product_id: PRODUCT.sauceLitre, quantity: 3 }]))).toContain(
+      'below_minimum',
+    )
+    const half = await quoteFor([{ product_id: PRODUCT.sauceLitre, quantity: 4.5 }])
+    expect(half.ok).toBe(false)
+  })
+
+  it('large Kitchen Power orders go free by waybill anywhere, above the 8 kg rate table', async () => {
+    for (const state of ['Oyo', 'Enugu', 'Kano']) {
+      const q = await quoteFor([{ product_id: PRODUCT.sauceLitre, quantity: 20 }], state, 'Town')
+      expect(q, state).toMatchObject({ ok: true, total_kobo: 30000000, delivery_fee_kobo: 0 })
+      expect(q.delivery).toMatchObject({ method: 'waybill', fee_kobo: 0 })
+    }
+    // Orders without an offer keep the normal weight limit: 9 kg of oil to Oyo.
+    const oil = await quoteFor([{ product_id: PRODUCT.oil, quantity: 9 }], 'Oyo', 'Ibadan')
+    expect(codes(oil)).toContain('delivery_not_available_online')
+  })
+
+  it('a 12-litre order outside Lagos is created at ₦180,000 with no delivery charge', async () => {
+    const order = await createOrder(
+      db,
+      checkoutPayload({
+        items: [{ product_id: PRODUCT.sauceLitre, quantity: 12 }],
+        payment_method: 'paystack',
+        delivery: {
+          state: 'Kano',
+          area: 'Fagge',
+          address_line1: '1 Example Road',
+          waybill_terminal: 'Example Motor Park',
+        },
+      }),
+    )
+    expect(order).toMatchObject({ ok: true, total_kobo: 18000000 })
+    const { rows } = await db.query<{ fee: string; method: string; price: string; qty: string }>(
+      `select o.delivery_fee_kobo::text as fee, o.delivery_snapshot->>'method' as method,
+              i.unit_price_kobo::text as price, i.quantity::text as qty
+         from public.orders o join public.order_items i on i.order_id = o.id where o.id = $1`,
+      [order.order_id],
+    )
+    expect(rows).toEqual([{ fee: '0', method: 'waybill', price: '1500000', qty: '12' }])
   })
 
   it('gift sets have their own prices and free Lagos delivery', async () => {
@@ -237,6 +295,15 @@ describe('outside the campaign', () => {
       expect(q).toMatchObject({ free_delivery: false, delivery_fee_kobo: 500000 })
       const g = await quoteFor([{ product_id: gift.complete, quantity: 1, options: BEANS }])
       expect(codes(g)).toContain('gift_set_unavailable')
+      // Kitchen Power at its normal price and delivery, with the normal weight limit.
+      const kp = await quoteFor([{ product_id: PRODUCT.sauceLitre, quantity: 8 }])
+      expect(kp).toMatchObject({ total_kobo: 8 * 1565000 + 500000, free_delivery: false })
+      const far = await quoteFor(
+        [{ product_id: PRODUCT.sauceLitre, quantity: 20 }],
+        'Kano',
+        'Fagge',
+      )
+      expect(codes(far)).toContain('delivery_not_available_online')
     })
   }
 

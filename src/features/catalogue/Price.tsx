@@ -12,26 +12,18 @@ export function Price({ product, size = 'md' }: { product: Product; size?: 'md' 
   const offer = offerLive(product) ? product.offer : null
   if (offer) {
     // Christmas price; the server applies the same offer at checkout.
-    const exact = offer.exactQuantity
     return (
       <div>
-        {exact === null ? (
-          <p
-            className={`tabular-nums ${big ? 'text-4xl' : 'text-lg'} font-extrabold tracking-tight text-ink`}
-          >
-            {formatNaira(offer.unitPriceKobo)}
-          </p>
-        ) : (
-          <p className={`tabular-nums ${big ? 'text-4xl' : 'text-lg'} font-extrabold text-ink`}>
-            {priceLabel(product)}
-          </p>
-        )}
+        <p
+          className={`tabular-nums ${big ? 'text-4xl' : 'text-lg'} font-extrabold tracking-tight text-ink`}
+        >
+          {formatNaira(offer.unitPriceKobo)}
+          {product.unitLabel === 'litre' && ' per litre'}
+        </p>
         <p
           className={`mt-1 inline-block rounded-full bg-success px-2.5 py-0.5 font-bold text-white ${big ? 'text-sm' : 'text-xs'}`}
         >
-          {exact === null
-            ? 'Christmas price · free delivery'
-            : `Christmas offer: ${String(exact)} litres for ${formatNaira(offer.unitPriceKobo * exact)}, free delivery`}
+          Christmas price · free delivery
         </p>
       </div>
     )

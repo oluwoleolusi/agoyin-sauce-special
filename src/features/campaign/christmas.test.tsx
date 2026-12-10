@@ -6,7 +6,13 @@ import type { Product } from '../catalogue/types'
 import { CartProvider } from '../cart/CartProvider'
 import { useCart } from '../cart/cart-context'
 import { priceCart } from '../cart/pricing'
-import { CHRISTMAS, CHRISTMAS_OFFERS, campaignState, offerValueKobo } from './christmas'
+import {
+  CHRISTMAS,
+  CHRISTMAS_OFFERS,
+  campaignState,
+  offerPriceKobo,
+  offerValueKobo,
+} from './christmas'
 import { emptyGift, giftPayload, validateGift } from './gift'
 
 const LIVE = Date.parse('2026-12-15T12:00:00+01:00')
@@ -23,8 +29,8 @@ function withOffers(): Product[] {
           ...p,
           offer: {
             type: o.type,
-            unitPriceKobo: o.exactQuantity ? o.priceKobo / o.exactQuantity : o.priceKobo,
-            exactQuantity: o.exactQuantity ?? null,
+            unitPriceKobo: o.priceKobo,
+            exactQuantity: null,
             startsAt: CHRISTMAS.startsAt,
             endsAt: CHRISTMAS.endsAt,
             isActive: true,
@@ -93,25 +99,42 @@ describe('value comparisons', () => {
     // Every Christmas price is below its value.
     for (const o of CHRISTMAS_OFFERS) {
       const v = offerValueKobo(o, catalogue.products)
-      if (v !== null) expect(v).toBeGreaterThan(o.priceKobo)
+      if (v !== null) expect(v).toBeGreaterThan(offerPriceKobo(o))
     }
   })
 })
 
 describe('cart estimate', () => {
-  it('uses Christmas prices while live, Kitchen Power at exactly 4 litres only', () => {
+  it('uses Christmas prices while live; Kitchen Power ₦15,000 a litre from 4 litres', () => {
     const p = (sku: string) => catalogue.products.find((x) => x.sku === sku)?.id ?? ''
     const priced = priceCart(
       [
         { productId: p('BNDL-TASTE-OF-HOME'), quantity: 1 },
-        { productId: p('SAUCE-LITRE'), quantity: 4 },
         { productId: p('SAUCE-800G'), quantity: 1 },
       ],
       catalogue.products,
     )
-    expect(priced.lines.map((l) => l.lineTotalKobo)).toEqual([2_385_000, 6_000_000, 1_253_000])
-    const five = priceCart([{ productId: p('SAUCE-LITRE'), quantity: 5 }], catalogue.products)
-    expect(five.lines[0]?.lineTotalKobo).toBe(5 * 1_565_000)
+    expect(priced.lines.map((l) => l.lineTotalKobo)).toEqual([2_385_000, 1_253_000])
+    for (const [litres, total] of [
+      [4, 6_000_000],
+      [5, 7_500_000],
+      [8, 12_000_000],
+      [12, 18_000_000],
+      [20, 30_000_000],
+    ] as const) {
+      const kp = priceCart([{ productId: p('SAUCE-LITRE'), quantity: litres }], catalogue.products)
+      expect(kp.lines[0]?.lineTotalKobo).toBe(total)
+      expect(kp.canCheckout).toBe(true)
+    }
+    const three = priceCart([{ productId: p('SAUCE-LITRE'), quantity: 3 }], catalogue.products)
+    expect(three.canCheckout).toBe(false)
+  })
+
+  it('returns to normal prices after the campaign', () => {
+    vi.setSystemTime(Date.parse(CHRISTMAS.endsAt))
+    const id = catalogue.products.find((x) => x.sku === 'SAUCE-LITRE')?.id ?? ''
+    const kp = priceCart([{ productId: id, quantity: 4 }], catalogue.products)
+    expect(kp.lines[0]?.lineTotalKobo).toBe(4 * 1_565_000)
   })
 
   it('stops selling gift sets once the campaign ends', () => {
@@ -160,7 +183,8 @@ function CartCount() {
 }
 
 async function renderPage(path: string) {
-  const { ChristmasGiftsPage, ChristmasSalePage } = await import('../../pages/ChristmasPages')
+  const { ChristmasGiftsPage, ChristmasKitchenPowerPage, ChristmasSalePage } =
+    await import('../../pages/ChristmasPages')
   const router = createMemoryRouter(
     [
       {
@@ -168,6 +192,15 @@ async function renderPage(path: string) {
         element: (
           <>
             <ChristmasSalePage />
+            <CartCount />
+          </>
+        ),
+      },
+      {
+        path: '/christmas-kitchen-power',
+        element: (
+          <>
+            <ChristmasKitchenPowerPage />
             <CartCount />
           </>
         ),
@@ -206,11 +239,51 @@ describe('landing pages', () => {
     expect(screen.queryByText(/review/i)).toBeNull()
   })
 
-  it('adds the exact bundle (Kitchen Power: 4 litres) to the cart', async () => {
+  it('sale page Kitchen Power: 4 litres by default, any larger quantity at ₦15,000 a litre', async () => {
     await renderPage('/christmas-sale')
+    const card = screen.getAllByRole('article').find((a) => a.textContent.includes('Kitchen Power'))
+    expect(card?.textContent).toContain('₦15,000 per litre')
+    expect(card?.textContent).toContain('4 litres for ₦60,000')
     fireEvent.click(screen.getByRole('button', { name: 'Get Kitchen Power' }))
     const litre = catalogue.products.find((p) => p.sku === 'SAUCE-LITRE')?.id ?? ''
     expect(screen.getByTestId('cart').textContent).toBe(`${litre}×4`)
+    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity' }))
+    expect(card?.textContent).toContain('₦75,000')
+  })
+
+  it('Kitchen Power page: quantity selector adds the exact litres at the Christmas total', async () => {
+    await renderPage('/christmas-kitchen-power')
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(
+      /don’t let the Agoyin Sauce finish before the party!/i,
+    )
+    expect(document.body.textContent).toContain('You save ₦7,600!')
+    expect(document.body.textContent).toContain('₦67,600') // regular 4 L + delivery
+    expect(document.body.textContent).not.toMatch(/\bWas\b|review/i)
+    fireEvent.click(screen.getByRole('button', { name: '12 L' }))
+    expect(screen.getByText('₦180,000', { selector: 'span' })).toBeTruthy()
+    const input = screen.getByLabelText('Quantity (litres)')
+    fireEvent.change(input, { target: { value: '7' } })
+    fireEvent.blur(input)
+    expect(screen.getByText('₦105,000', { selector: 'span' })).toBeTruthy()
+    // Below the minimum and part-litres are corrected to valid whole litres.
+    fireEvent.change(input, { target: { value: '2' } })
+    fireEvent.blur(input)
+    expect((input as HTMLInputElement).value).toBe('4')
+    fireEvent.change(input, { target: { value: '5.5' } })
+    fireEvent.blur(input)
+    expect(Number.isInteger(Number((input as HTMLInputElement).value))).toBe(true)
+    fireEvent.change(input, { target: { value: '20' } })
+    fireEvent.blur(input)
+    fireEvent.click(screen.getByRole('button', { name: 'Order your Kitchen Power now' }))
+    const litre = catalogue.products.find((p) => p.sku === 'SAUCE-LITRE')?.id ?? ''
+    expect(screen.getByTestId('cart').textContent).toBe(`${litre}×20`)
+  })
+
+  it('Kitchen Power page stops promotional purchases after the campaign', async () => {
+    vi.setSystemTime(Date.parse(CHRISTMAS.endsAt))
+    await renderPage('/christmas-kitchen-power')
+    expect(screen.queryByRole('button', { name: 'Order your Kitchen Power now' })).toBeNull()
+    expect(screen.getByText('Our Christmas promotion has ended')).toBeTruthy()
   })
 
   it('disables buying before the start date', async () => {
