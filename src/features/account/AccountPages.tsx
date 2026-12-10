@@ -135,7 +135,8 @@ function OrderSummaryRow({ o }: { o: MyOrder }) {
 function GuestOrdersNote() {
   return (
     <p className="mt-4 text-sm text-ink-muted">
-      Orders placed as a guest are not linked to your account automatically.{' '}
+      Orders placed as a guest are not linked automatically. To add one, use “Create an account to
+      track orders” on its confirmation page, on the device you ordered with.{' '}
       <Link to="/contact" className="underline underline-offset-4">
         Contact us
       </Link>{' '}

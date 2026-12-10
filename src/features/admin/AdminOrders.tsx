@@ -9,7 +9,14 @@ import { formatLagosDateTime } from '../../lib/dates'
 import { formatNaira } from '../../lib/money'
 import { requireSupabase } from '../../lib/supabase'
 import { ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus } from '../orders/status'
-import { NEEDS_REASON, attentionText, orderActions, type Action } from './order-actions'
+import {
+  FULFILMENT_ROUTE_TEXT,
+  NEEDS_REASON,
+  attentionText,
+  fulfilmentRoute,
+  orderActions,
+  type Action,
+} from './order-actions'
 import { stateLabel } from '../checkout/nigerian-states'
 import { StatusBadge, type BadgeTone } from '../../components/StatusBadge'
 import { AdminField, AdminTitle, DataTable, Select, TextInput } from './admin-ui'
@@ -219,6 +226,8 @@ interface Detail {
     unit_price_kobo: number
     line_total_kobo: number
     selected_options: { code: string; label: string; value_label: string }[]
+    product_kind: string
+    products: { availability_model: string | null } | null
   }[]
   history: {
     id: number
@@ -305,7 +314,7 @@ export function AdminOrderDetail() {
     const client = requireSupabase()
     const [order, items, history, payments, attribution, places] = await Promise.all([
       client.from('orders').select('*').eq('id', orderId).single(),
-      client.from('order_items').select('*').eq('order_id', orderId),
+      client.from('order_items').select('*, products(availability_model)').eq('order_id', orderId),
       client.from('order_status_history').select('*').eq('order_id', orderId).order('id'),
       client.from('payments').select('*').eq('order_id', orderId).order('created_at'),
       client
@@ -410,7 +419,8 @@ export function AdminOrderDetail() {
     )
   const { order, items, history, payments, attribution } = detail.data
   const paid = order.payment_status === 'paid'
-  const actions = orderActions(order.status, paid)
+  const route = fulfilmentRoute(items)
+  const actions = orderActions(order.status, paid, route)
   const pod = order.payment_method === 'pay_on_delivery'
   const canCollect =
     pod &&
@@ -464,6 +474,9 @@ export function AdminOrderDetail() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="min-w-0 space-y-5">
           <Panel title="Next step">
+            {['payment_confirmed', 'processing', 'ready_for_dispatch'].includes(order.status) && (
+              <p className="mb-3 text-sm text-ink-muted">{FULFILMENT_ROUTE_TEXT[route]}</p>
+            )}
             {actions.length === 0 && !canCollect ? (
               <p className="text-ink-muted">
                 Nothing more to do: this order is {ORDER_STATUS_LABELS[order.status].toLowerCase()}.

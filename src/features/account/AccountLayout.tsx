@@ -5,9 +5,12 @@ import { Logo } from '../../components/Logo'
 import { Notice } from '../../components/Notice'
 import { Spinner } from '../../components/Spinner'
 import { business, whatsappLink } from '../../config/business'
+import { useAsync } from '../../hooks/useAsync'
+import { callRpc } from '../../lib/supabase'
 import { ReferralCapture } from '../attribution/ReferralCapture'
 import { useAuth } from '../auth/auth-context'
 import { useCart } from '../cart/cart-context'
+import { recallOrderToken } from '../orders/order-tokens'
 import { ScrollToTop } from '../../layouts/RootLayout'
 import { CartIcon } from '../../layouts/SiteHeader'
 import { SignInForm } from '../../pages/AccountPage'
@@ -156,6 +159,30 @@ function AccountNav() {
 export function AccountLayout() {
   const auth = useAuth()
   const [params] = useSearchParams()
+  // ?claim=<order number>: add that guest order to this account. The server checks
+  // the order's secret token (kept on the device that placed it) and that the
+  // signed-in, verified email is the order's email.
+  const claimNumber = params.get('claim')
+  const userId = auth.session?.user.id
+  const claim = useAsync(async () => {
+    if (!claimNumber || !userId) return null
+    const token = recallOrderToken(claimNumber)
+    if (!token) {
+      return {
+        ok: false,
+        text: `To add order ${claimNumber} to your account, open this page on the device and browser you placed the order with.`,
+      }
+    }
+    try {
+      await callRpc<string>('claim_guest_order', { p_order_number: claimNumber, p_token: token })
+      return { ok: true, text: `Order ${claimNumber} is now in your account.` }
+    } catch {
+      return {
+        ok: false,
+        text: `Order ${claimNumber} could not be added to this account. Sign in with the email address used for the order, within 30 days of ordering; contact us if you need help.`,
+      }
+    }
+  }, [claimNumber, userId])
 
   let body
   if (!auth.available) {
@@ -186,7 +213,9 @@ export function AccountLayout() {
           <p className="text-ink-muted">You can always check out as a guest without an account.</p>
         </div>
         <SignInForm
-          redirectPath="/account"
+          redirectPath={
+            claimNumber ? `/account?claim=${encodeURIComponent(claimNumber)}` : '/account'
+          }
           initialEmail={params.get('email') ?? ''}
           offerNewsletter
         />
@@ -214,8 +243,14 @@ export function AccountLayout() {
           <div className="min-w-0 lg:sticky lg:top-6 lg:self-start">
             <AccountNav />
           </div>
-          <div className="min-w-0">
-            <Outlet />
+          <div className="min-w-0 space-y-6">
+            {claim.data && (
+              <div role={claim.data.ok ? 'status' : 'alert'}>
+                <Notice tone={claim.data.ok ? 'success' : 'warning'}>{claim.data.text}</Notice>
+              </div>
+            )}
+            {/* Reloads the page's order lists once a claim succeeds. */}
+            <Outlet key={claim.data?.ok ? 'claimed' : 'account'} />
           </div>
         </div>
       </>

@@ -4,7 +4,6 @@ import { Button, ButtonLink } from '../components/Button'
 import { Notice } from '../components/Notice'
 import { PageHeader } from '../components/PageHeader'
 import { Spinner } from '../components/Spinner'
-import { Sticker } from '../components/Brand'
 import { whatsappLink } from '../config/business'
 import { leadTimeLabel } from '../features/catalogue/format'
 import { retryPayment } from '../features/checkout/checkout-api'
@@ -160,13 +159,6 @@ export function OrderConfirmationPage() {
         eyebrow={`Order ${summary.order_number}`}
         title={awaitingPayment ? 'Almost done' : 'Thank you for your order'}
         tone={awaitingPayment ? 'stone' : 'gold'}
-        aside={
-          awaitingPayment ? undefined : (
-            <Sticker className="relative mx-auto hidden w-44 rotate-[8deg] bg-ink text-lg text-cream lg:flex">
-              {summary.order_number}
-            </Sticker>
-          )
-        }
       >
         Placed {formatLagosDateTime(summary.created_at)} · Status:{' '}
         <strong>{ORDER_STATUS_LABELS[summary.status]}</strong>
@@ -240,7 +232,7 @@ export function OrderConfirmationPage() {
               Continue shopping
             </ButtonLink>
             <ButtonLink
-              to={`/account?email=${encodeURIComponent(summary.email)}`}
+              to={`/account?email=${encodeURIComponent(summary.email)}&claim=${encodeURIComponent(summary.order_number)}`}
               variant="secondary"
             >
               Create an account to track orders

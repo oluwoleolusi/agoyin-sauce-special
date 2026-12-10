@@ -60,7 +60,7 @@ function OrderTiles() {
           hint="Flagged by the system"
         />
         <Tile label="Awaiting payment" state={pending} to="/admin/orders" />
-        <Tile label="To prepare" state={prepare} to="/admin/orders" hint="Paid or in production" />
+        <Tile label="To fulfil" state={prepare} to="/admin/orders" hint="Paid or being processed" />
         <Tile label="Ready or out for delivery" state={transit} to="/admin/orders" />
         <WholesaleApplicationsTile />
       </div>
