@@ -305,18 +305,21 @@ export function ChristmasBanner({
   title,
   children,
   actions,
+  sticker,
 }: {
   eyebrow: string
   title: ReactNode
   children: ReactNode
   actions: ReactNode
+  /** Phones only: a sticker on the photo's lower-left corner. */
+  sticker?: ReactNode
 }) {
   return (
     // Phones and tablets: text, then the portrait photo. From xl: one full-width banner,
     // the landscape photo anchored right at full height (baskets never cropped) and the
     // wall's dark brown carried to the left edge under the text.
-    <header className="on-dark relative overflow-hidden bg-cocoa text-cream xl:flex xl:min-h-[max(520px,calc(100svh-var(--top-chrome,0px)))] xl:items-center xl:bg-[#3d1b0b]">
-      <div className="relative z-10 container-page py-12 sm:py-16 xl:py-14">
+    <header className="on-dark relative overflow-hidden bg-cocoa text-cream max-sm:flex max-sm:flex-col max-sm:bg-[#3d1b0b] xl:flex xl:min-h-[max(520px,calc(100svh-var(--top-chrome,0px)))] xl:items-center xl:bg-[#3d1b0b]">
+      <div className="relative z-10 container-page py-12 max-sm:pt-14 sm:py-16 xl:py-14">
         <div className="max-w-4xl xl:max-w-[min(42rem,52%)]">
           <p className="flex items-center gap-3 eyebrow text-cream">
             <span aria-hidden="true" className="h-0.5 w-8 bg-current" />
@@ -333,8 +336,9 @@ export function ChristmasBanner({
       </div>
       {/* From xl the photo is as tall as the banner, up to 40vw (the approved scale): taller
           screens show more wall above, so the baskets stay clear of the text. Never cropped. */}
-      <div className="px-5 pb-12 sm:pb-16 xl:absolute xl:right-0 xl:bottom-0 xl:h-[min(100%,40vw)] xl:p-0">
-        <picture className="mx-auto block w-full max-w-xs sm:max-w-sm xl:h-full xl:w-auto xl:max-w-none">
+      {/* Phones (below sm): the photo comes first, edge to edge, like the original homepage. */}
+      <div className="px-5 pb-12 max-sm:relative max-sm:order-first max-sm:p-0 sm:pb-16 xl:absolute xl:right-0 xl:bottom-0 xl:h-[min(100%,40vw)] xl:p-0">
+        <picture className="mx-auto block w-full max-w-xs max-sm:max-w-none sm:max-w-sm xl:h-full xl:w-auto xl:max-w-none">
           <source
             media="(min-width: 1280px)"
             srcSet={imageSrcSet(siteImages.giftsHeroDesktop)}
@@ -345,16 +349,17 @@ export function ChristmasBanner({
           <img
             src={imageUrl(siteImages.giftsHeroMobile)}
             srcSet={imageSrcSet(siteImages.giftsHeroMobile)}
-            sizes="(min-width: 640px) 24rem, 20rem"
+            sizes="(min-width: 640px) 24rem, 100vw"
             width={siteImages.giftsHeroMobile.width}
             height={siteImages.giftsHeroMobile.height}
             alt={siteImages.giftsHeroMobile.alt}
             loading="eager"
             fetchPriority="high"
             decoding="async"
-            className="h-auto w-full rounded-[2rem] xl:h-full xl:w-auto xl:max-w-none xl:rounded-none"
+            className="h-auto w-full rounded-[2rem] max-sm:aspect-[4/5] max-sm:rounded-none max-sm:object-cover max-sm:object-[50%_30%] xl:h-full xl:w-auto xl:max-w-none xl:rounded-none"
           />
         </picture>
+        {sticker && <div className="sm:hidden">{sticker}</div>}
         {/* Fades the photo's left edge into the banner colour: no visible seam. */}
         <div
           aria-hidden="true"

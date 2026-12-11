@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { SectionHeading, Spark, VideoCredit } from '../components/Brand'
+import { SectionHeading, Spark, Sticker, VideoCredit } from '../components/Brand'
 import { ButtonLink } from '../components/Button'
 import { buttonClasses } from '../components/buttonClasses'
 import { SiteImg } from '../components/SiteImg'
@@ -52,6 +52,12 @@ const steps = [
 function Hero() {
   return (
     <ChristmasBanner
+      sticker={
+        // The original homepage sticker; on the fabric, clear of the baskets.
+        <Sticker className="absolute -bottom-10 left-5 z-20 w-28 -rotate-[10deg] text-[0.8rem]">
+          Ready in about a minute
+        </Sticker>
+      }
       eyebrow="Christmas at Agoyin Sauce Special"
       title={
         <>
