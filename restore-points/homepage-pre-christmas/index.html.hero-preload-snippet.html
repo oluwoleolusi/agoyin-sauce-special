@@ -1,0 +1,23 @@
+    <script>
+      // Homepage only: start the hero photo download before the app bundle runs,
+      // so it isn't discovered late (largest contentful paint). Keep in step with
+      // siteImages.heroMobile / heroDesktop (checked by supabase/tests/site-media.test.ts).
+      if (location.pathname === '/') {
+        for (const [media, base, widths, sizes] of [
+          ['(max-width: 1023px)', 'home-hero-ewa-agoyin-mobile', [800, 1200, 1536], '100vw'],
+          ['(min-width: 1024px)', 'home-hero-ewa-agoyin-desktop', [640, 960, 1280], '50vw'],
+        ]) {
+          const link = document.createElement('link')
+          link.rel = 'preload'
+          link.as = 'image'
+          link.media = media
+          link.imageSrcset = widths
+            .map((w) => '/images/' + base + '-' + w + '.webp ' + w + 'w')
+            .join(', ')
+          link.imageSizes = sizes
+          link.fetchPriority = 'high'
+          document.head.appendChild(link)
+        }
+      }
+    </script>
+  </head>

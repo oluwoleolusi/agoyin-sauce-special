@@ -12,6 +12,7 @@ import { normaliseNgPhone } from '../../lib/phone'
 import { callRpc, rowsOf, supabase } from '../../lib/supabase'
 import { AffiliateSection } from '../affiliate/AffiliateSection'
 import { useAuth } from '../auth/auth-context'
+import { ItemThumb } from '../catalogue/ProductImage'
 import { stateLabel } from '../checkout/nigerian-states'
 import { ORDER_STATUS_LABELS, type OrderStatus } from '../orders/status'
 
@@ -54,6 +55,7 @@ interface MyOrder {
     quantity: number
     unit_label: string
     line_total_kobo: number
+    image_path: string | null
   }[]
 }
 
@@ -68,7 +70,7 @@ function useMyOrders(userId: string, limit = 50) {
       supabase
         .from('orders')
         .select(
-          'order_number, status, payment_method, payment_status, pricing_context, subtotal_kobo, discount_kobo, delivery_fee_kobo, total_kobo, created_at, contact_name, address_line1, address_line2, area, state, order_items(product_name, quantity, unit_label, line_total_kobo)',
+          'order_number, status, payment_method, payment_status, pricing_context, subtotal_kobo, discount_kobo, delivery_fee_kobo, total_kobo, created_at, contact_name, address_line1, address_line2, area, state, order_items(product_name, quantity, unit_label, line_total_kobo, image_path)',
         )
         .eq('customer_id', userId)
         .order('created_at', { ascending: false })
@@ -294,8 +296,9 @@ export function AccountOrders({ wholesaleOnly = false }: { wholesaleOnly?: boole
                     <h2 className="text-base font-bold text-ink">Items</h2>
                     <ul className="mt-2 space-y-1">
                       {o.order_items.map((i, n) => (
-                        <li key={n} className="flex justify-between gap-3">
-                          <span>
+                        <li key={n} className="flex items-center gap-3">
+                          <ItemThumb src={i.image_path} />
+                          <span className="flex-1">
                             {i.product_name} × {i.quantity} {i.unit_label}
                           </span>
                           <span className="tabular-nums">{formatNaira(i.line_total_kobo)}</span>

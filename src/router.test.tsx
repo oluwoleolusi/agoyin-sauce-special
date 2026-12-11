@@ -1,11 +1,23 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AuthProvider } from './features/auth/AuthProvider'
 import { CartProvider } from './features/cart/CartProvider'
+import { imageUrl, siteImages } from './config/siteImages'
+import { CHRISTMAS } from './features/campaign/christmas'
 import { routes } from './router'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
+/** Preview shows Christmas prices only during the campaign: pin the date so prices are stable. */
+function at(date: string | number) {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(date)
+}
+const BEFORE_CHRISTMAS = '2026-12-01T12:00:00+01:00'
 beforeEach(() => {
   window.localStorage.clear()
 })
@@ -21,17 +33,20 @@ function renderAt(path: string) {
 }
 
 describe('storefront (preview mode, no backend configured)', () => {
-  it('renders the homepage with a Shop call to action and the preview notice', async () => {
+  it('renders the Christmas homepage with a Shop call to action and the preview notice', async () => {
     renderAt('/')
     expect(await screen.findByRole('heading', { level: 1 })).toHaveProperty(
       'textContent',
-      expect.stringContaining('Ewa Agoyin'),
+      expect.stringContaining('Make this Christmas taste'),
     )
-    expect(screen.getAllByRole('link', { name: 'Shop now' }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: 'Shop All Products' }).getAttribute('href')).toBe(
+      '/shop',
+    )
     expect(screen.getByText(/Preview mode/)).toBeDefined()
   })
 
   it('lists the eight products, with Kitchen Power sold by the litre, and their photos', async () => {
+    at(BEFORE_CHRISTMAS)
     renderAt('/shop')
     expect(await screen.findByRole('heading', { name: 'Ewa Agoyin Sauce — 800g' })).toBeDefined()
     const headings = screen.getAllByRole('heading', { level: 3 })
@@ -124,7 +139,16 @@ describe('storefront (preview mode, no backend configured)', () => {
     ).toBeDefined()
   })
 
+  it('shows Christmas prices in the shop during the campaign', async () => {
+    at(CHRISTMAS.startsAt)
+    renderAt('/shop')
+    expect(await screen.findByText('₦15,000 per litre')).toBeDefined()
+    expect(screen.queryByText('₦15,650 per litre')).toBeNull()
+    expect(screen.getAllByText('Free delivery').length).toBeGreaterThan(0)
+  })
+
   it('shows the 3-jar bundle with the crossed-out price and the saving', async () => {
+    at(BEFORE_CHRISTMAS)
     renderAt('/products/ewa-agoyin-sauce-3-jar-bundle')
     expect(await screen.findByText('₦35,618')).toBeDefined()
     const was = document.querySelector('s')
@@ -203,13 +227,12 @@ describe('storefront (preview mode, no backend configured)', () => {
     expect(screen.queryByRole('link', { name: 'TikTok' })).toBeNull()
   })
 
-  it('shows the Phase 1b homepage media without loading any video', async () => {
+  it('shows the Christmas homepage hero and media without loading any video', async () => {
     renderAt('/')
     await screen.findByRole('heading', { level: 1 })
     const hero = document.querySelector('img[fetchpriority="high"]')
-    expect(hero?.getAttribute('src')).toBe('/images/home-hero-ewa-agoyin-mobile-800.webp')
-    expect(document.querySelector('picture source[media="(min-width: 1024px)"]')).not.toBeNull()
-    expect(screen.getByText('Ready in about a minute')).toBeDefined()
+    expect(hero?.getAttribute('src')).toBe(imageUrl(siteImages.giftsHeroMobile))
+    expect(document.querySelector('picture source[media="(min-width: 1280px)"]')).not.toBeNull()
     expect(screen.getByRole('button', { name: /^Play video: making Ewa Agoyin/ })).toBeDefined()
     expect(document.querySelector('video')).toBeNull()
     expect(
@@ -265,7 +288,7 @@ describe('storefront (preview mode, no backend configured)', () => {
     ).toBe('/account/business')
   })
 
-  it('has no moving announcement bar, and names the brand beside the logo', async () => {
+  it('has no interactive announcement bar (the Christmas marquee is text only), and names the brand beside the logo', async () => {
     renderAt('/')
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByRole('complementary', { name: 'Delivery and payment' })).toBeNull()

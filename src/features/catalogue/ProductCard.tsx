@@ -69,7 +69,7 @@ export function ProductCard({ product }: { product: Product }) {
         )}
         <div className="pt-3">
           <Price product={product} />
-          {minimum && <p className="text-xs text-ink-muted">{minimum}</p>}
+          {minimum && <p className="mt-1.5 text-xs text-ink-muted">{minimum}</p>}
         </div>
         <div className="mt-auto pt-4">
           {quickAdd ? (

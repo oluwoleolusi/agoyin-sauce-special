@@ -272,15 +272,43 @@ describe('Christmas prices and free delivery (campaign live)', () => {
     }
   })
 
-  it('a gift set counts against its component stock, not stock of its own', async () => {
-    const { rows } = await db.query<{ product_id: string; quantity: number }>(
-      `select product_id, quantity from public.order_stock_requirements($1::jsonb) order by product_id`,
-      [JSON.stringify([{ product_id: gift.tasteOfHome, quantity: 2 }])],
+  it('each gift set counts against its component stock, not stock of its own', async () => {
+    // Components: one of each, the same as the regular bundles.
+    const { rows: components } = await db.query<{ gift: string; component: string; qty: number }>(
+      `select g.sku as gift, c.sku as component, bc.quantity as qty
+         from public.products g
+         join public.bundle_components bc on bc.bundle_product_id = g.id
+         join public.products c on c.id = bc.component_product_id
+        where g.sku like 'GIFT-%' order by 1, 2`,
     )
-    expect(rows).toEqual([
+    expect(components.map((r) => `${r.gift}: ${String(r.qty)} ${r.component}`)).toEqual([
+      'GIFT-10-MINUTE: 1 BEANS-3KG',
+      'GIFT-10-MINUTE: 1 SAUCE-800G',
+      'GIFT-COMPLETE: 1 BEANS-3KG',
+      'GIFT-COMPLETE: 1 OIL-1L',
+      'GIFT-COMPLETE: 1 SAUCE-800G',
+      'GIFT-TASTE-OF-HOME: 1 OIL-1L',
+      'GIFT-TASTE-OF-HOME: 1 SAUCE-800G',
+    ])
+    // Stock drawn: the stock-tracked components only (beans are not stock-tracked).
+    const needs = async (productId: string) =>
+      (
+        await db.query<{ product_id: string; quantity: number }>(
+          `select product_id, quantity from public.order_stock_requirements($1::jsonb) order by product_id`,
+          [JSON.stringify([{ product_id: productId, quantity: 2 }])],
+        )
+      ).rows
+    const sauceAndOil = [
       { product_id: PRODUCT.sauce800g, quantity: 2 },
       { product_id: PRODUCT.oil, quantity: 2 },
-    ])
+    ]
+    expect(await needs(gift.tasteOfHome)).toEqual(sauceAndOil)
+    expect(await needs(gift.tenMinute)).toEqual([{ product_id: PRODUCT.sauce800g, quantity: 2 }])
+    expect(await needs(gift.complete)).toEqual(sauceAndOil)
+    const { rows } = await db.query<{ n: number }>(
+      `select count(*)::int as n from public.products where sku like 'GIFT-%' and track_inventory`,
+    )
+    expect(rows[0]?.n).toBe(0)
   })
 })
 
@@ -354,6 +382,77 @@ describe('gift orders', () => {
       message: 'Merry Christmas, Mum. With love.',
       message_help: false,
     })
+  })
+
+  it('each gift set has its own photograph, the same one the landing page shows', async () => {
+    const { rows } = await db.query<{ sku: string; path: string }>(
+      `select p.sku, i.storage_path as path from public.products p
+         join public.product_images i on i.product_id = p.id where p.sku like 'GIFT-%'`,
+    )
+    const gifts = CHRISTMAS_OFFERS.filter((o) => o.type === 'gift_set')
+    expect(rows).toHaveLength(gifts.length)
+    for (const offer of gifts) {
+      expect(rows.find((r) => r.sku === offer.sku)?.path).toBe(
+        `/images/${offer.image?.base ?? ''}-800.webp`,
+      )
+    }
+  })
+
+  it('order items keep a snapshot of each item’s image, with the gift details intact', async () => {
+    const payload = checkoutPayload({
+      items: [
+        { product_id: gift.tasteOfHome, quantity: 1 },
+        { product_id: gift.tenMinute, quantity: 1, options: BEANS },
+        { product_id: gift.complete, quantity: 1, options: BEANS },
+        { product_id: PRODUCT.sauce800g, quantity: 1 },
+      ],
+      payment_method: 'paystack',
+      gift: toRecipient,
+    })
+    const order = await createOrder(db, payload)
+    expect(order.ok).toBe(true)
+    const { rows } = await db.query<{ sku: string; image_path: string | null; options: unknown }>(
+      `select sku, image_path, selected_options as options from public.order_items
+        where order_id = $1 order by sku`,
+      [order.order_id],
+    )
+    expect(rows.map((r) => [r.sku, r.image_path])).toEqual([
+      ['GIFT-10-MINUTE', '/images/christmas-gifts/gift-set-10-minute-survival-800.webp'],
+      ['GIFT-COMPLETE', '/images/christmas-gifts/gift-set-complete-ewa-agoyin-800.webp'],
+      ['GIFT-TASTE-OF-HOME', '/images/christmas-gifts/gift-set-taste-of-home-800.webp'],
+      ['SAUCE-800G', '/products/sauce-800g/sauce-800g.jpeg'],
+    ])
+    // The bean choice stays on its gift set.
+    expect(rows.find((r) => r.sku === 'GIFT-COMPLETE')?.options).toEqual([
+      expect.objectContaining({ code: 'bean_type', value: 'oloyin' }),
+    ])
+    expect(await details(order.order_id ?? '')).toMatchObject({
+      recipient_name: 'Mama Ade',
+      recipient_phone_e164: '+2348032223333',
+      sender_name: 'Tunde',
+      message: 'Merry Christmas, Mum. With love.',
+    })
+
+    // The guest confirmation page receives the images too.
+    const summary = await rpc<{ items: { sku: string; image_path: string | null }[] }>(
+      db,
+      anon,
+      'get_order_summary',
+      [order.order_number, payload.idempotency_key],
+    )
+    expect(summary.items.find((i) => i.sku === 'GIFT-TASTE-OF-HOME')?.image_path).toBe(
+      '/images/christmas-gifts/gift-set-taste-of-home-800.webp',
+    )
+
+    // A later catalogue change does not alter what the order shows.
+    await db.exec(`delete from public.product_images where product_id = '${gift.tasteOfHome}'`)
+    const after = await db.query<{ image_path: string | null }>(
+      `select image_path from public.order_items where order_id = $1 and sku = 'GIFT-TASTE-OF-HOME'`,
+      [order.order_id],
+    )
+    expect(after.rows[0]?.image_path).toBe(
+      '/images/christmas-gifts/gift-set-taste-of-home-800.webp',
+    )
   })
 
   it('delivers to the sender when chosen (recipient phone not needed)', async () => {

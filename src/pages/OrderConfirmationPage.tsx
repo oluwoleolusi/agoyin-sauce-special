@@ -6,6 +6,7 @@ import { PageHeader } from '../components/PageHeader'
 import { Spinner } from '../components/Spinner'
 import { whatsappLink } from '../config/business'
 import { leadTimeLabel } from '../features/catalogue/format'
+import { ItemThumb } from '../features/catalogue/ProductImage'
 import { retryPayment } from '../features/checkout/checkout-api'
 import { stateLabel } from '../features/checkout/nigerian-states'
 import { recallOrderToken, rememberOrderToken } from '../features/orders/order-tokens'
@@ -47,6 +48,8 @@ interface OrderSummary {
     quantity: number
     line_total_kobo: number
     options: { code: string; label: string; value_label: string }[] | null
+    /** Snapshot of the product image at order time (absent on older orders). */
+    image_path?: string | null
     production_lead_time_min_days: number | null
     production_lead_time_max_days: number | null
   }[]
@@ -254,8 +257,9 @@ export function OrderConfirmationPage() {
           <h2 className="text-title">Summary</h2>
           <ul className="space-y-2 text-sm">
             {summary.items.map((i, index) => (
-              <li key={`${i.name}-${String(index)}`} className="flex justify-between gap-4">
-                <span>
+              <li key={`${i.name}-${String(index)}`} className="flex items-start gap-3">
+                <ItemThumb src={i.image_path} />
+                <span className="flex-1">
                   {i.name}{' '}
                   <span className="text-ink-muted">
                     {i.unit_label === 'litre'

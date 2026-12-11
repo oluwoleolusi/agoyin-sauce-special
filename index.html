@@ -43,11 +43,21 @@
     <script>
       // Homepage only: start the hero photo download before the app bundle runs,
       // so it isn't discovered late (largest contentful paint). Keep in step with
-      // siteImages.heroMobile / heroDesktop (checked by supabase/tests/site-media.test.ts).
+      // siteImages.giftsHeroMobile / giftsHeroDesktop during Christmas (checked by supabase/tests/site-media.test.ts).
       if (location.pathname === '/') {
         for (const [media, base, widths, sizes] of [
-          ['(max-width: 1023px)', 'home-hero-ewa-agoyin-mobile', [800, 1200, 1536], '100vw'],
-          ['(min-width: 1024px)', 'home-hero-ewa-agoyin-desktop', [640, 960, 1280], '50vw'],
+          [
+            '(max-width: 1279px)',
+            'christmas-gifts/christmas-gift-baskets-hero-mobile',
+            [600, 800, 1086],
+            '(min-width: 640px) 24rem, 20rem',
+          ],
+          [
+            '(min-width: 1280px)',
+            'christmas-gifts/christmas-gift-baskets-hero-desktop',
+            [800, 1200, 1672],
+            'min(80vw, 1120px)',
+          ],
         ]) {
           const link = document.createElement('link')
           link.rel = 'preload'

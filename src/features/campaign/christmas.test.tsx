@@ -1,9 +1,12 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { imageUrl } from '../../config/siteImages'
 import { previewCatalogue } from '../catalogue/catalogue-api'
 import type { Product } from '../catalogue/types'
+import { AuthContext, type AuthContextValue } from '../auth/auth-context'
 import { CartProvider } from '../cart/CartProvider'
+import { CART_STORAGE_KEY } from '../cart/cart-state'
 import { useCart } from '../cart/cart-context'
 import { priceCart } from '../cart/pricing'
 import {
@@ -38,25 +41,35 @@ function withOffers(): Product[] {
         }
       : p
   })
-  const tasteOfHome = products.find((p) => p.sku === 'BNDL-TASTE-OF-HOME')
-  if (!tasteOfHome) throw new Error('fixture')
-  products.push({
-    ...tasteOfHome,
-    id: 'gift-taste',
-    sku: 'GIFT-TASTE-OF-HOME',
-    slug: 'taste-of-home-christmas-gift-set',
-    name: 'Taste of Home Christmas Gift Set',
-    unitPriceKobo: 3_185_000,
-    images: [],
-    offer: {
-      type: 'gift_set',
-      unitPriceKobo: 3_185_000,
-      exactQuantity: null,
-      startsAt: CHRISTMAS.startsAt,
-      endsAt: CHRISTMAS.endsAt,
-      isActive: true,
-    },
-  })
+  // The three gift sets, as the live catalogue loads them: their own ids, the
+  // base bundle's components and bean option, and their photograph from
+  // product_images (a site-relative path, as migration 20261213220000 stores it).
+  for (const [id, sku, baseSku] of [
+    ['gift-taste', 'GIFT-TASTE-OF-HOME', 'BNDL-TASTE-OF-HOME'],
+    ['gift-10', 'GIFT-10-MINUTE', 'BNDL-10-MINUTE'],
+    ['gift-complete', 'GIFT-COMPLETE', 'BNDL-COMPLETE'],
+  ] as const) {
+    const bundle = products.find((p) => p.sku === baseSku)
+    const offer = CHRISTMAS_OFFERS.find((o) => o.sku === sku)
+    if (!bundle || !offer?.image) throw new Error('fixture')
+    products.push({
+      ...bundle,
+      id,
+      sku,
+      slug: `${sku.toLowerCase()}-christmas-gift-set`,
+      name: `${offer.title.replace(' Gift Set', '')} Christmas Gift Set`,
+      unitPriceKobo: offer.priceKobo,
+      images: [{ url: imageUrl(offer.image, 800), alt: offer.image.alt }],
+      offer: {
+        type: 'gift_set',
+        unitPriceKobo: offer.priceKobo,
+        exactQuantity: null,
+        startsAt: CHRISTMAS.startsAt,
+        endsAt: CHRISTMAS.endsAt,
+        isActive: true,
+      },
+    })
+  }
   return products
 }
 
@@ -298,34 +311,39 @@ describe('landing pages', () => {
   it('gift page: dedicated desktop and mobile hero photos, and each set’s own photo', async () => {
     await renderPage('/christmas-gifts')
     const source = document.querySelector('header picture source')
-    expect(source?.getAttribute('media')).toBe('(min-width: 1024px)')
+    expect(source?.getAttribute('media')).toBe('(min-width: 1280px)')
     expect(source?.getAttribute('srcset')).toContain(
       'christmas-gift-baskets-hero-desktop-1672.webp',
     )
     const hero = document.querySelector('header picture img')
     expect(hero?.getAttribute('src')).toContain('christmas-gift-baskets-hero-mobile')
     expect(hero?.getAttribute('loading')).toBe('eager')
-    // Every gift set's card shows its own photograph (the fixture stocks Taste of Home).
-    for (const offer of CHRISTMAS_OFFERS.filter((o) => o.type === 'gift_set')) {
-      expect(offer.image?.base).toBe(
-        {
-          'GIFT-TASTE-OF-HOME': 'christmas-gifts/gift-set-taste-of-home',
-          'GIFT-10-MINUTE': 'christmas-gifts/gift-set-10-minute-survival',
-          'GIFT-COMPLETE': 'christmas-gifts/gift-set-complete-ewa-agoyin',
-        }[offer.sku],
-      )
+    // Every gift set's card shows its own photograph, by SKU.
+    const photo = {
+      'GIFT-TASTE-OF-HOME': 'gift-set-taste-of-home',
+      'GIFT-10-MINUTE': 'gift-set-10-minute-survival',
+      'GIFT-COMPLETE': 'gift-set-complete-ewa-agoyin',
     }
-    const img = screen.getAllByRole('article')[0]?.querySelector('img')
-    expect(img?.getAttribute('src')).toContain('gift-set-taste-of-home-480.webp')
-    expect(img?.getAttribute('loading')).toBe('lazy')
-    expect(img?.getAttribute('alt')).toMatch(/^Taste of Home gift basket/)
+    const cards = screen.getAllByRole('article')
+    expect(cards).toHaveLength(3)
+    for (const [sku, file] of Object.entries(photo)) {
+      const offer = CHRISTMAS_OFFERS.find((o) => o.sku === sku)
+      expect(offer?.image?.base).toBe(`christmas-gifts/${file}`)
+      const card = cards.find((c) => c.querySelector('h3')?.textContent === offer?.title)
+      const img = card?.querySelector('img')
+      expect(img?.getAttribute('src')).toBe(`/images/christmas-gifts/${file}-480.webp`)
+      expect(img?.getAttribute('loading')).toBe('lazy')
+      expect(img?.getAttribute('alt')).toBe(offer?.image?.alt)
+    }
   })
 
   it('gift page states Lagos only before add-to-cart', async () => {
     await renderPage('/christmas-gifts')
     const card = screen.getAllByRole('article')[0]
     expect(card?.textContent).toContain('Delivered within Lagos State only')
-    fireEvent.click(screen.getByRole('button', { name: 'Send this gift' }))
+    const [first] = screen.getAllByRole('button', { name: 'Send this gift' })
+    if (!first) throw new Error('no gift button')
+    fireEvent.click(first)
     expect(screen.getByTestId('cart').textContent).toBe('gift-taste×1')
   })
 
@@ -334,5 +352,117 @@ describe('landing pages', () => {
     await renderPage('/christmas-sale')
     expect(screen.queryAllByRole('button')).toHaveLength(0)
     expect(screen.getByText('Our Christmas promotion has ended')).toBeTruthy()
+  })
+})
+
+describe('gift sets through the purchase journey', () => {
+  const lines = [
+    { productId: 'gift-taste', quantity: 1 },
+    { productId: 'gift-10', quantity: 1, options: { bean_type: 'oloyin' } },
+    { productId: 'gift-complete', quantity: 2, options: { bean_type: 'drum' } },
+    { productId: base.find((p) => p.sku === 'SAUCE-800G')?.id ?? '', quantity: 1 },
+  ]
+  const expected = [
+    ['Taste of Home Christmas Gift Set', '/images/christmas-gifts/gift-set-taste-of-home-800.webp'],
+    [
+      '10-Minute Survival Christmas Gift Set',
+      '/images/christmas-gifts/gift-set-10-minute-survival-800.webp',
+    ],
+    [
+      'Complete Ewa Agoyin Christmas Gift Set',
+      '/images/christmas-gifts/gift-set-complete-ewa-agoyin-800.webp',
+    ],
+    [
+      base.find((p) => p.sku === 'SAUCE-800G')?.name ?? '',
+      base.find((p) => p.sku === 'SAUCE-800G')?.images[0]?.url,
+    ],
+  ] as const
+
+  async function renderAt(path: '/cart' | '/checkout') {
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ lines }))
+    const { CartPage } = await import('../../pages/CartPage')
+    const { CheckoutPage } = await import('../../pages/CheckoutPage')
+    const auth: AuthContextValue = {
+      available: false,
+      loading: false,
+      session: null,
+      roles: [],
+      hasRole: () => false,
+      sendMagicLink: () => Promise.resolve(),
+      signOut: () => Promise.resolve(),
+    }
+    render(
+      <AuthContext value={auth}>
+        <CartProvider>
+          <RouterProvider
+            router={createMemoryRouter(
+              [
+                { path: '/cart', element: <CartPage /> },
+                { path: '/checkout', element: <CheckoutPage /> },
+              ],
+              { initialEntries: [path] },
+            )}
+          />
+        </CartProvider>
+      </AuthContext>,
+    )
+  }
+
+  it('cart lines keep each gift set’s identity, options and photograph beside a regular product', async () => {
+    await renderAt('/cart')
+    const items = screen.getAllByRole('listitem').filter((li) => li.querySelector('img'))
+    expect(items).toHaveLength(4)
+    expected.forEach(([name, src], i) => {
+      expect(items[i]?.textContent).toContain(name)
+      expect(items[i]?.querySelector('img')?.getAttribute('src')).toBe(src)
+    })
+    expect(items[1]?.textContent).toMatch(/Bean type: .*Oloyin/i)
+    expect(items[2]?.textContent).toMatch(/Bean type: .*Drum/i)
+    expect(items[2]?.textContent).toContain('₦80,820') // 2 × ₦40,410, the gift price
+  })
+
+  it('the checkout summary shows each gift set’s photograph', async () => {
+    await renderAt('/checkout')
+    const summary = screen.getByRole('heading', { name: 'Order summary' }).closest('aside')
+    const rows = [...(summary?.querySelectorAll('li') ?? [])]
+    expect(rows).toHaveLength(4)
+    expected.forEach(([name, src], i) => {
+      expect(rows[i]?.textContent).toContain(name)
+      expect(rows[i]?.querySelector('img')?.getAttribute('src')).toBe(src)
+    })
+  })
+})
+
+describe('campaign CTAs', () => {
+  // In-page CTAs are plain anchors: the browser scrolls to the section (smoothly,
+  // under the sticky header via scroll-margin). A router <Link to="#..."> only
+  // changed the URL and never scrolled.
+  const cases = [
+    ['/christmas-sale', 'Get your Christmas bundle', 'offers'],
+    ['/christmas-sale', 'Choose your bundle', 'offers'],
+    ['/christmas-gifts', 'Choose a gift', 'gifts'],
+    ['/christmas-gifts', 'Choose your gift', 'gifts'],
+    ['/christmas-kitchen-power', 'Order your Kitchen Power now', 'order'],
+  ] as const
+  for (const [path, label, target] of cases) {
+    it(`${path}: “${label}” scrolls to #${target}, below the sticky header`, async () => {
+      await renderPage(path)
+      const links = screen.getAllByRole('link', { name: label })
+      expect(links.length).toBeGreaterThan(0)
+      for (const link of links) expect(link.getAttribute('href')).toBe(`#${target}`)
+      const section = document.getElementById(target)
+      expect(section?.className).toContain('scroll-mt-28')
+      if (target === 'offers') expect(section?.querySelectorAll('article').length).toBe(5)
+      if (target === 'gifts') expect(section?.querySelectorAll('article').length).toBe(3)
+      if (target === 'order')
+        expect(section?.querySelector('button')?.textContent ?? '').not.toBe('')
+    })
+  }
+
+  it('cross-page CTAs link to the other campaign page', async () => {
+    await renderPage('/christmas-sale')
+    expect(screen.getByRole('link', { name: /gift/i, current: false }).getAttribute('href')).toBe(
+      '/christmas-gifts',
+    )
   })
 })

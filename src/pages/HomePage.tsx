@@ -1,13 +1,13 @@
 import { Link } from 'react-router'
-import { SectionHeading, Sticker, VideoCredit } from '../components/Brand'
+import { SectionHeading, Spark, VideoCredit } from '../components/Brand'
 import { ButtonLink } from '../components/Button'
+import { buttonClasses } from '../components/buttonClasses'
 import { SiteImg } from '../components/SiteImg'
-import { Spinner } from '../components/Spinner'
 import { VideoPlayer } from '../components/VideoPlayer'
-import { imageSrcSet, imageUrl, siteImages, siteVideos } from '../config/siteImages'
-import { ProductCard } from '../features/catalogue/ProductCard'
-import { useCatalogue } from '../features/catalogue/useCatalogue'
+import { siteImages, siteVideos } from '../config/siteImages'
+import { CHRISTMAS } from '../features/campaign/christmas'
 import { NewsletterForm } from '../features/marketing/NewsletterForm'
+import { ChristmasBanner, HomeChristmasCollections } from './ChristmasPages'
 
 const needs = [
   {
@@ -48,101 +48,56 @@ const steps = [
   'Stir and heat for about one minute, then serve.',
 ]
 
+/** Christmas campaign hero. The pre-Christmas homepage is kept in restore-points/homepage-pre-christmas. */
 function Hero() {
   return (
-    <section className="on-dark relative overflow-hidden bg-ink text-cream">
-      <div className="hero-fill lg:container-page lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-center lg:gap-16 lg:py-14">
-        {/* Photo first on phones (cropped closer to the dish); on the right from lg,
-            with the full frame. */}
-        <div className="relative lg:order-2">
-          <picture className="block overflow-hidden lg:overflow-visible">
-            <source
-              media="(min-width: 1024px)"
-              srcSet={imageSrcSet(siteImages.heroDesktop)}
-              sizes="50vw"
-            />
-            <img
-              src={imageUrl(siteImages.heroMobile)}
-              srcSet={imageSrcSet(siteImages.heroMobile)}
-              sizes="100vw"
-              width={siteImages.heroMobile.width}
-              height={siteImages.heroMobile.height}
-              alt={siteImages.heroMobile.alt}
-              loading="eager"
-              fetchPriority="high"
-              decoding="async"
-              className="aspect-[3/2] w-full origin-[50%_24%] scale-[1.42] object-cover lg:aspect-[5/4] lg:scale-100 lg:rounded-[2.5rem]"
-            />
-          </picture>
-          <Sticker className="absolute right-5 -bottom-10 w-28 -rotate-[10deg] text-[0.8rem] sm:w-32 sm:text-sm lg:right-auto lg:-bottom-8 lg:-left-10 lg:w-40 lg:text-base">
-            Ready in about a minute
-          </Sticker>
-        </div>
-        <div className="container-page pt-16 pb-14 sm:pt-14 lg:w-auto lg:px-0 lg:py-0">
-          <p className="eyebrow text-gold">Ewa Agoyin sauce</p>
-          <h1 className="mt-5 max-w-[12ch] text-display text-cream">
-            The taste of Ewa Agoyin, <span className="accent text-gold">ready when you are.</span>
-          </h1>
-          <p className="mt-6 max-w-lg text-lg leading-relaxed text-cream/80">
-            Our ready-to-eat Agoyin sauce, in an 800g jar for the home kitchen or by the litre for
-            food businesses.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <ButtonLink to="/shop" size="lg">
-              Shop now
-            </ButtonLink>
-            <ButtonLink
-              to="/products/kitchen-power-sauce-by-the-litre"
-              variant="outline-light"
-              size="lg"
-            >
-              Order sauce by the litre
-            </ButtonLink>
-          </div>
-        </div>
-      </div>
-    </section>
+    <ChristmasBanner
+      eyebrow="Christmas at Agoyin Sauce Special"
+      title={
+        <>
+          Make this Christmas taste <span className="accent text-gold">extra special.</span>
+        </>
+      }
+      actions={
+        <>
+          <a href="#christmas-gift-sets" className={buttonClasses('light', 'lg')}>
+            Shop Christmas Gift Sets
+          </a>
+          <a href="#christmas-bundles" className={buttonClasses('outline-light', 'lg')}>
+            Explore Christmas Bundles
+          </a>
+        </>
+      }
+    >
+      <strong className="block text-xl font-bold text-cream">
+        We’ve got something delicious for everyone.
+      </strong>
+      <span className="mt-3 block">
+        Discover our Christmas bundles, beautifully presented gift sets and Kitchen Power offers.
+        Celebrate the season with the authentic taste of Lagos Ewa Agoyin.
+      </span>
+      <span className="mt-4 flex items-center gap-2 text-base font-semibold text-gold">
+        <Spark className="size-3.5 shrink-0" />
+        Christmas prices {CHRISTMAS.period}
+      </span>
+    </ChristmasBanner>
   )
 }
 
-function Range() {
-  const { status, catalogue, error, retry } = useCatalogue()
-  // Staff control the order through each product's sort order (admin).
-  const featured = catalogue?.products.filter((p) => p.offer?.type !== 'gift_set').slice(0, 4) ?? []
+/** After the Christmas offers: a quieter way into the full range. */
+function ShopAll() {
   return (
-    <section className="container-page py-16 sm:py-24">
-      <div className="flex flex-wrap items-end justify-between gap-6">
-        <SectionHeading
-          eyebrow="Our range"
-          title={
-            <>
-              Shop the <span className="accent text-brand">kitchen</span>
-            </>
-          }
-        >
-          Sauce, beans and spicy oil for the classic plate, in the jar or by the litre.
-        </SectionHeading>
-        <ButtonLink to="/shop" variant="outline-brand">
-          View all products
-        </ButtonLink>
-      </div>
-      <div className="mt-12 min-h-[24rem]">
-        {status === 'loading' && <Spinner label="Loading products" />}
-        {status === 'error' && (
-          <p className="text-sm text-brand-deep">
-            {error}{' '}
-            <button type="button" className="underline" onClick={retry}>
-              Try again
-            </button>
+    <section className="border-y border-ink/10 bg-cream">
+      <div className="container-page flex flex-col items-start gap-5 py-10 sm:flex-row sm:items-center sm:justify-between sm:py-12">
+        <div>
+          <h2 className="text-title font-bold text-ink">Looking for something else?</h2>
+          <p className="mt-1 text-ink-muted">
+            Our full range of sauce, beans and Agoyin Oil, in the jar or by the litre.
           </p>
-        )}
-        {status === 'ready' && (
-          <div className="grid grid-cols-1 gap-x-4 gap-y-10 min-[360px]:grid-cols-2 sm:gap-x-6 lg:grid-cols-4">
-            {featured.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        )}
+        </div>
+        <ButtonLink to="/shop" variant="dark" size="lg" className="shrink-0">
+          Shop All Products
+        </ButtonLink>
       </div>
     </section>
   )
@@ -379,7 +334,8 @@ export function HomePage() {
   return (
     <>
       <Hero />
-      <Range />
+      <HomeChristmasCollections />
+      <ShopAll />
       <Needs />
       <TheDish />
       <Serving />

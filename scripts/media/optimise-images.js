@@ -10,8 +10,8 @@ const OUT = join('public', 'images')
 const LIMIT = 300 * 1024 // Phase 1b ceiling per served file
 const QUALITY = 84
 const MIN_QUALITY = 76
-// Christmas gift photographs: their originals are kept in the repo, beside the outputs.
-const GIFTS = join('..', 'public', 'images', 'christmas-gifts', 'source')
+// Christmas gift photographs: originals kept locally (Git-ignored), outside public/.
+const GIFTS = join('..', 'local-assets', 'christmas-gifts', 'source')
 
 // [master, output base, crop [left, top, width, height] or null, widths]
 const jobs = [
@@ -123,6 +123,23 @@ for (const [file, size] of brand) {
     .toBuffer()
   writeFileSync(join('public', 'brand', file), out)
   console.log(`brand/${file}`.padEnd(46), `${String(Math.round(out.length / 1024))} KB`.padStart(7))
+}
+// Christmas logo (owner-supplied, Santa hat; public/brand/logo-christmas.webp, unchanged):
+// transparent margins trimmed, sized for the header (Logo.tsx renders it ~59 px tall).
+for (const height of [120, 180]) {
+  const out = await sharp(
+    await sharp(join('public', 'brand', 'logo-christmas.webp'))
+      .trim()
+      .toBuffer(),
+  )
+    .resize({ height })
+    .webp({ quality: 90, alphaQuality: 100, effort: 6 })
+    .toBuffer()
+  writeFileSync(join('public', 'brand', `logo-christmas-${String(height)}.webp`), out)
+  console.log(
+    `brand/logo-christmas-${String(height)}.webp`.padEnd(46),
+    `${String(Math.round(out.length / 1024))} KB`.padStart(7),
+  )
 }
 const touch = await sharp(LOGO)
   .resize(156, 156)

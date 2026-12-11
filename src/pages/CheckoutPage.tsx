@@ -19,6 +19,7 @@ import {
   type GiftErrors,
 } from '../features/campaign/gift'
 import { leadTimeLabel } from '../features/catalogue/format'
+import { ItemThumb } from '../features/catalogue/ProductImage'
 import { useCatalogue } from '../features/catalogue/useCatalogue'
 import {
   fetchQuote,
@@ -817,6 +818,8 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
               ? quote.lines.map((l) => ({
                   key: `${l.product_id}|${l.option_key}`,
                   name: l.name,
+                  image: estimate.lines.find((e) => e.product.id === l.product_id)?.product
+                    .images[0]?.url,
                   options: l.options.map((o) => `${o.label}: ${o.value_label}`),
                   qty: l.quantity,
                   unit: l.unit_label,
@@ -825,14 +828,16 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
               : estimate.lines.map((l) => ({
                   key: l.key,
                   name: l.product.name,
+                  image: l.product.images[0]?.url,
                   options: l.options.map((o) => `${o.label}: ${o.valueLabel}`),
                   qty: l.quantity,
                   unit: l.product.unitLabel,
                   total: l.lineTotalKobo,
                 }))
             ).map((l) => (
-              <li key={l.key} className="flex justify-between gap-4">
-                <span>
+              <li key={l.key} className="flex items-start gap-3">
+                <ItemThumb src={l.image} />
+                <span className="flex-1">
                   {l.name}{' '}
                   <span className="text-ink-muted">
                     {l.unit === 'litre' ? `· ${String(l.qty)} L` : `× ${String(l.qty)}`}

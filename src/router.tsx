@@ -3,6 +3,11 @@ import { createBrowserRouter, type RouteObject } from 'react-router'
 import { Spinner } from './components/Spinner'
 import { RootLayout } from './layouts/RootLayout'
 import { CartPage } from './pages/CartPage'
+import {
+  ChristmasGiftsPage,
+  ChristmasKitchenPowerPage,
+  ChristmasSalePage,
+} from './pages/ChristmasPages'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProductPage } from './pages/ProductPage'
@@ -10,7 +15,8 @@ import { ShopPage } from './pages/ShopPage'
 
 const AdminApp = lazy(() => import('./features/admin/AdminApp'))
 
-// The shopping path (home, shop, product, cart) is in the main bundle; the
+// The shopping path (home, shop, product, cart, and the Christmas pages the
+// homepage already uses) is in the main bundle; the
 // other pages load on first visit, which keeps the first download small.
 function page<K extends string, T extends Record<K, ComponentType>>(
   load: () => Promise<T>,
@@ -34,12 +40,6 @@ const AccountBusiness = page(() => import('./features/business/BusinessPage'), '
 const WholesaleCheckout = page(
   () => import('./features/business/WholesaleCheckout'),
   'WholesaleCheckout',
-)
-const ChristmasSalePage = page(() => import('./pages/ChristmasPages'), 'ChristmasSalePage')
-const ChristmasGiftsPage = page(() => import('./pages/ChristmasPages'), 'ChristmasGiftsPage')
-const ChristmasKitchenPowerPage = page(
-  () => import('./pages/ChristmasPages'),
-  'ChristmasKitchenPowerPage',
 )
 const AboutPage = page(() => import('./pages/ContentPages'), 'AboutPage')
 const WholesalePage = page(() => import('./pages/ContentPages'), 'WholesalePage')
@@ -76,30 +76,9 @@ export const routes: RouteObject[] = [
       { path: 'shop', element: <ShopPage /> },
       { path: 'products/:slug', element: <ProductPage /> },
       { path: 'cart', element: <CartPage /> },
-      {
-        path: 'christmas-sale',
-        element: (
-          <Loading>
-            <ChristmasSalePage />
-          </Loading>
-        ),
-      },
-      {
-        path: 'christmas-kitchen-power',
-        element: (
-          <Loading>
-            <ChristmasKitchenPowerPage />
-          </Loading>
-        ),
-      },
-      {
-        path: 'christmas-gifts',
-        element: (
-          <Loading>
-            <ChristmasGiftsPage />
-          </Loading>
-        ),
-      },
+      { path: 'christmas-sale', element: <ChristmasSalePage /> },
+      { path: 'christmas-kitchen-power', element: <ChristmasKitchenPowerPage /> },
+      { path: 'christmas-gifts', element: <ChristmasGiftsPage /> },
       {
         path: 'checkout',
         element: (

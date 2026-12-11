@@ -122,7 +122,7 @@ Both scripts read `image-masters/` only and are safe to re-run. Re-running produ
 
 ### Christmas gift collection (`public/images/christmas-gifts/`, 2026-12-11)
 
-AI-generated presentation images supplied and approved by the business. The originals are kept in the repository in `christmas-gifts/source/` (PNG) and are read by `scripts/media/optimise-images.js`; outputs are WebP, quality 84, never upscaled.
+AI-generated presentation images supplied and approved by the business. The original PNGs are kept locally in `local-assets/christmas-gifts/source/` (Git-ignored, outside `public/`, so never deployed) and are read by `scripts/media/optimise-images.js`; outputs are WebP, quality 84, never upscaled.
 
 | Output base (`-{width}.webp`)         | Widths          | From                               | Used on                           |
 | ------------------------------------- | --------------- | ---------------------------------- | --------------------------------- |
@@ -132,7 +132,9 @@ AI-generated presentation images supplied and approved by the business. The orig
 | `gift-set-10-minute-survival`         | 480, 800, 1200  | `gift-set-10-minute-survival.png`  | 10-Minute Survival Gift Set card  |
 | `gift-set-complete-ewa-agoyin`        | 480, 800, 1200  | `gift-set-complete-ewa-agoyin.png` | Complete Ewa Agoyin Gift Set card |
 
-`archive/christmas-gift-collection-campaign-artwork.png` is the earlier campaign artwork with typography, kept unchanged for future use. It is not used on any page.
+`local-assets/christmas-gifts/archive/christmas-gift-collection-campaign-artwork.png` is the earlier campaign artwork with typography, kept unchanged for future use (local only, not deployed, not used on any page).
+
+The gift-set photographs are also the products' catalogue images (`product_images`, migration `20261213220000_gift_set_images.sql`, the 800 px variant), so they appear in the cart, the checkout summary and, through `order_items.image_path`, on order confirmation, order history and admin order details.
 
 ## 4. Videos (`public/videos/`)
 

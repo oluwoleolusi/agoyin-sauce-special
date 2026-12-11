@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { SectionHeading, Spark } from '../components/Brand'
 import { Button, ButtonLink } from '../components/Button'
+import { buttonClasses } from '../components/buttonClasses'
 import { Notice } from '../components/Notice'
 import { PageHeader } from '../components/PageHeader'
 import { SiteImg } from '../components/SiteImg'
@@ -166,7 +167,7 @@ function OfferCard({
 
   return (
     <article
-      className={`flex flex-col overflow-hidden rounded-[2rem] bg-surface ring-1 ring-ink/10 ${featured ? 'lg:flex-row' : ''}`}
+      className={`flex flex-col self-start overflow-hidden rounded-[2rem] bg-surface ring-1 ring-ink/10 ${featured ? 'lg:flex-row' : ''}`}
     >
       {offer.image ? (
         <SiteImg
@@ -179,7 +180,10 @@ function OfferCard({
           <ProductImage product={product} />
         </div>
       )}
-      <div className="flex flex-1 flex-col gap-4 p-6 sm:p-8">
+      {/* Featured (side by side): the photo sets the height, so centre the text beside it. */}
+      <div
+        className={`flex flex-1 flex-col gap-4 p-6 sm:p-8 ${featured ? 'lg:justify-center' : ''}`}
+      >
         {featured && <p className="eyebrow text-brand-deep">Our featured Christmas offer</p>}
         <h3 className="text-title font-bold text-ink">{offer.title}</h3>
         <p className="font-semibold text-ink">{offer.tagline}</p>
@@ -196,7 +200,7 @@ function OfferCard({
             {b}
           </p>
         ))}
-        <div className="mt-auto space-y-2 border-t border-ink/10 pt-4">
+        <div className="space-y-2 border-t border-ink/10 pt-4">
           <p className="text-sm font-bold text-ink-muted">
             {gift ? 'GIFT PRICE' : 'CHRISTMAS PRICE'}
           </p>
@@ -292,6 +296,85 @@ function OfferCard({
   )
 }
 
+/**
+ * The Christmas photo banner (gift-basket artwork): shared by the gift page and the
+ * homepage. Text is real HTML over the photo's dark left side.
+ */
+export function ChristmasBanner({
+  eyebrow,
+  title,
+  children,
+  actions,
+}: {
+  eyebrow: string
+  title: ReactNode
+  children: ReactNode
+  actions: ReactNode
+}) {
+  return (
+    // Phones and tablets: text, then the portrait photo. From xl: one full-width banner,
+    // the landscape photo anchored right at full height (baskets never cropped) and the
+    // wall's dark brown carried to the left edge under the text.
+    <header className="on-dark relative overflow-hidden bg-cocoa text-cream xl:flex xl:min-h-[max(520px,calc(100svh-var(--top-chrome,0px)))] xl:items-center xl:bg-[#3d1b0b]">
+      <div className="relative z-10 container-page py-12 sm:py-16 xl:py-14">
+        <div className="max-w-4xl xl:max-w-[min(42rem,52%)]">
+          <p className="flex items-center gap-3 eyebrow text-cream">
+            <span aria-hidden="true" className="h-0.5 w-8 bg-current" />
+            {eyebrow}
+          </p>
+          <h1 className="mt-4 text-display text-cream xl:text-[clamp(3rem,4.2vw,4.25rem)]">
+            {title}
+          </h1>
+          <p className="mt-4 max-w-2xl text-lg leading-relaxed text-cream/85 xl:max-w-[34rem] xl:text-cream/90">
+            {children}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">{actions}</div>
+        </div>
+      </div>
+      {/* From xl the photo is as tall as the banner, up to 40vw (the approved scale): taller
+          screens show more wall above, so the baskets stay clear of the text. Never cropped. */}
+      <div className="px-5 pb-12 sm:pb-16 xl:absolute xl:right-0 xl:bottom-0 xl:h-[min(100%,40vw)] xl:p-0">
+        <picture className="mx-auto block w-full max-w-xs sm:max-w-sm xl:h-full xl:w-auto xl:max-w-none">
+          <source
+            media="(min-width: 1280px)"
+            srcSet={imageSrcSet(siteImages.giftsHeroDesktop)}
+            sizes="min(80vw, 1120px)"
+            width={siteImages.giftsHeroDesktop.width}
+            height={siteImages.giftsHeroDesktop.height}
+          />
+          <img
+            src={imageUrl(siteImages.giftsHeroMobile)}
+            srcSet={imageSrcSet(siteImages.giftsHeroMobile)}
+            sizes="(min-width: 640px) 24rem, 20rem"
+            width={siteImages.giftsHeroMobile.width}
+            height={siteImages.giftsHeroMobile.height}
+            alt={siteImages.giftsHeroMobile.alt}
+            loading="eager"
+            fetchPriority="high"
+            decoding="async"
+            className="h-auto w-full rounded-[2rem] xl:h-full xl:w-auto xl:max-w-none xl:rounded-none"
+          />
+        </picture>
+        {/* Fades the photo's left edge into the banner colour: no visible seam. */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 hidden bg-[linear-gradient(90deg,#3d1b0b_0%,rgb(61_27_11/0.6)_18%,rgb(61_27_11/0)_42%)] xl:block"
+        />
+        {/* The same fade on the top edge, into the wall above. */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 hidden bg-[linear-gradient(180deg,#3d1b0b_0%,rgb(61_27_11/0)_18%)] xl:block"
+        />
+      </div>
+      {/* Darker behind the text, easing off before the baskets; a faint wash over all. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 hidden bg-[linear-gradient(90deg,rgb(24_10_4/0.72)_0%,rgb(24_10_4/0.55)_28%,rgb(24_10_4/0.2)_50%,rgb(24_10_4/0.08)_68%)] xl:block"
+      />
+    </header>
+  )
+}
+
 function useOffers() {
   const { status, catalogue, error, retry } = useCatalogue()
   return { status, products: catalogue?.products ?? [], error, retry }
@@ -311,6 +394,78 @@ function Loading({ error, retry }: { error: string | null; retry: () => void }) 
         <Spinner label="Loading Christmas offers" />
       )}
     </div>
+  )
+}
+
+/** Homepage: the gift sets, then the bundles (Kitchen Power included), sold from the same cards. */
+export function HomeChristmasCollections() {
+  const { status, products, error, retry } = useOffers()
+  const state = campaignState()
+  const [featured, ...rest] = bundles
+  const loading = status !== 'ready' && <Loading error={error} retry={retry} />
+  return (
+    <>
+      <section id="christmas-gift-sets" className="scroll-mt-28 bg-cream">
+        <div className="container-page space-y-8 py-16 sm:py-24">
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <SectionHeading
+              eyebrow="Christmas gift sets"
+              title={
+                <>
+                  Gifts that taste like <span className="accent text-brand">home</span>
+                </>
+              }
+            >
+              Our Ewa Agoyin favourites in handwoven baskets, with a handwritten card and FREE
+              delivery within Lagos State.
+            </SectionHeading>
+            <ButtonLink to="/christmas-gifts" variant="outline-brand">
+              Explore all gift sets
+            </ButtonLink>
+          </div>
+          <CampaignNotice state={state} />
+          {loading || (
+            <div className="grid gap-6 lg:grid-cols-3">
+              {gifts.map((o) => (
+                <OfferCard key={o.sku} offer={o} products={products} state={state} />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+      <section id="christmas-bundles" className="scroll-mt-28 bg-stone">
+        <div className="container-page space-y-8 py-16 sm:py-24">
+          <div className="flex flex-wrap items-end justify-between gap-6">
+            <SectionHeading
+              eyebrow="Christmas bundles"
+              title={
+                <>
+                  Special Christmas <span className="accent text-brand">bundle prices</span>
+                </>
+              }
+            >
+              Sauce, beans and Agoyin Oil together, and Kitchen Power by the litre. Every offer
+              comes with FREE delivery.
+            </SectionHeading>
+            <ButtonLink to="/christmas-sale" variant="outline-brand">
+              Explore all Christmas bundles
+            </ButtonLink>
+          </div>
+          {loading || (
+            <>
+              {featured && (
+                <OfferCard offer={featured} products={products} state={state} featured />
+              )}
+              <div className="grid gap-6 md:grid-cols-2">
+                {rest.map((o) => (
+                  <OfferCard key={o.sku} offer={o} products={products} state={state} />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </section>
+    </>
   )
 }
 
@@ -350,9 +505,9 @@ export function ChristmasSalePage() {
           Christmas favourites. Just give everyone another reason to get excited about the food!
         </p>
         <div className="mt-6">
-          <ButtonLink to="#offers" variant="light" size="lg">
+          <a href="#offers" className={buttonClasses('light', 'lg')}>
             Get your Christmas bundle
-          </ButtonLink>
+          </a>
         </div>
       </PageHeader>
 
@@ -492,9 +647,9 @@ export function ChristmasSalePage() {
           </p>
         </SectionHeading>
         <div className="mt-8 flex flex-wrap gap-4">
-          <ButtonLink to="#offers" size="lg">
+          <a href="#offers" className={buttonClasses('primary', 'lg')}>
             Choose your bundle
-          </ButtonLink>
+          </a>
           <ButtonLink to="/christmas-gifts" variant="secondary" size="lg">
             See our Christmas gift sets
           </ButtonLink>
@@ -510,7 +665,7 @@ export function ChristmasGiftsPage() {
 
   return (
     <>
-      <PageHeader
+      <ChristmasBanner
         eyebrow={`Christmas gift collection · ${CHRISTMAS.period}`}
         title={
           <>
@@ -518,42 +673,16 @@ export function ChristmasGiftsPage() {
             <span className="accent">We’ve made that easy.</span>
           </>
         }
-        tone="cocoa"
-        aside={
-          <picture className="mx-auto block w-full max-w-xs sm:max-w-sm lg:max-w-none">
-            <source
-              media="(min-width: 1024px)"
-              srcSet={imageSrcSet(siteImages.giftsHeroDesktop)}
-              sizes="45vw"
-              width={siteImages.giftsHeroDesktop.width}
-              height={siteImages.giftsHeroDesktop.height}
-            />
-            <img
-              src={imageUrl(siteImages.giftsHeroMobile)}
-              srcSet={imageSrcSet(siteImages.giftsHeroMobile)}
-              sizes="(min-width: 640px) 24rem, 20rem"
-              width={siteImages.giftsHeroMobile.width}
-              height={siteImages.giftsHeroMobile.height}
-              alt={siteImages.giftsHeroMobile.alt}
-              loading="eager"
-              fetchPriority="high"
-              decoding="async"
-              className="h-auto w-full rounded-[2rem]"
-            />
-          </picture>
+        actions={
+          <a href="#gifts" className={buttonClasses('light', 'lg')}>
+            Choose a gift
+          </a>
         }
       >
-        <p>
-          This Christmas, give the gift of delicious memories with the Agoyin Sauce Special
-          Christmas Gift Collection: our authentic Lagos Ewa Agoyin favourites in beautifully
-          presented gift sets, with a handwritten card and FREE delivery within Lagos State.
-        </p>
-        <div className="mt-6">
-          <ButtonLink to="#gifts" variant="light" size="lg">
-            Choose a gift
-          </ButtonLink>
-        </div>
-      </PageHeader>
+        This Christmas, give the gift of delicious memories with the Agoyin Sauce Special Christmas
+        Gift Collection: our authentic Lagos Ewa Agoyin favourites in beautifully presented gift
+        sets, with a handwritten card and FREE delivery within Lagos State.
+      </ChristmasBanner>
 
       <Section>
         <SectionHeading title="A gift that’s beautiful even before they open it. ❤️">
@@ -678,9 +807,9 @@ export function ChristmasGiftsPage() {
           </p>
         </SectionHeading>
         <div className="mt-8 flex flex-wrap gap-4">
-          <ButtonLink to="#gifts" size="lg">
+          <a href="#gifts" className={buttonClasses('primary', 'lg')}>
             Choose your gift
-          </ButtonLink>
+          </a>
           <ButtonLink to="/christmas-sale" variant="secondary" size="lg">
             See our Christmas bundles
           </ButtonLink>
@@ -754,9 +883,9 @@ export function ChristmasKitchenPowerPage() {
                 This Christmas offer ended on 19 December 2026.
               </p>
             ) : (
-              <ButtonLink to="#order" size="lg" className="w-full">
+              <a href="#order" className={buttonClasses('primary', 'lg', 'w-full')}>
                 Order your Kitchen Power now
-              </ButtonLink>
+              </a>
             )}
           </div>
         }
@@ -796,17 +925,17 @@ export function ChristmasKitchenPowerPage() {
               And that’s exactly why we created KITCHEN POWER!
             </p>
           </SectionHeading>
-          <SiteImg
-            image={siteImages.cateringWide}
-            sizes="(min-width: 1024px) 45vw, 90vw"
-            className="w-full rounded-[2rem] object-cover"
-          />
+          {product && (
+            <div className="aspect-[1080/719] overflow-hidden rounded-[2rem] bg-cream">
+              <ProductImage product={product} />
+            </div>
+          )}
         </div>
       </Section>
 
       <Section tone="stone">
-        <div className="grid items-start gap-10 lg:grid-cols-2">
-          <div className="space-y-6">
+        <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
+          <div>
             <SectionHeading title="Four litres of pure Agoyin goodness. Yes, four whole litres!">
               <p>
                 Imagine having 4 litres of our delicious Agoyin Sauce ready for your Christmas
@@ -823,11 +952,6 @@ export function ChristmasKitchenPowerPage() {
                 the minimum order quantity.
               </p>
             </SectionHeading>
-            {product && (
-              <div className="aspect-[4/3] overflow-hidden rounded-[2rem] bg-cream">
-                <ProductImage product={product} />
-              </div>
-            )}
           </div>
           <div id="order" className="scroll-mt-28 space-y-4">
             <h2 className="text-headline text-ink">Choose your quantity</h2>
@@ -1018,9 +1142,9 @@ export function ChristmasKitchenPowerPage() {
             {CHRISTMAS.period}.
           </p>
           {state !== 'ended' && (
-            <ButtonLink to="#order" size="lg" variant="dark" className="mt-6">
+            <a href="#order" className={buttonClasses('dark', 'lg', 'mt-6')}>
               Order your Kitchen Power now
-            </ButtonLink>
+            </a>
           )}
         </div>
       </Section>

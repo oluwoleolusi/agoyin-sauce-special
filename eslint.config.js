@@ -12,6 +12,8 @@ export default defineConfig([
     'coverage',
     'supabase/.temp',
     'supabase/.branches',
+    // Copies kept for restoring the pre-Christmas homepage; not part of the app.
+    'restore-points',
     // Deno entry points (npm: specifiers, Deno globals). Their logic lives in
     // supabase/functions/_shared/*, which is linted and tested here.
     'supabase/functions/*/index.ts',

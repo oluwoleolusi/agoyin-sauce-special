@@ -8,6 +8,14 @@ import {
   previewOptions,
   previewProducts,
 } from './preview-catalogue'
+import {
+  previewCampaignOffers,
+  previewGiftComponents,
+  previewGiftImages,
+  previewGiftOptionValues,
+  previewGiftOptions,
+  previewGiftProducts,
+} from './preview-campaign'
 import type {
   BundleComponentRow,
   CampaignOfferRow,
@@ -194,16 +202,28 @@ async function fetchLiveCatalogue(client: SupabaseClient): Promise<Catalogue> {
   )
 }
 
-export function previewCatalogue(): Catalogue {
+/**
+ * The preview catalogue (no Supabase project configured). `campaign` adds the
+ * Christmas campaign (gift sets and offers, preview-campaign.ts) for the local
+ * dev server; tests use the plain catalogue so their prices do not depend on
+ * today's date.
+ */
+export function previewCatalogue(options: { campaign?: boolean } = {}): Catalogue {
+  const c = options.campaign
   return buildCatalogue(
     {
-      products: previewProducts,
+      products: c ? [...previewProducts, ...previewGiftProducts] : previewProducts,
       categories: previewCategories,
-      images: previewImages,
-      bundleComponents: previewBundleComponents,
-      options: previewOptions,
-      optionValues: previewOptionValues,
+      images: c ? [...previewImages, ...previewGiftImages] : previewImages,
+      bundleComponents: c
+        ? [...previewBundleComponents, ...previewGiftComponents(previewBundleComponents)]
+        : previewBundleComponents,
+      options: c ? [...previewOptions, ...previewGiftOptions] : previewOptions,
+      optionValues: c
+        ? [...previewOptionValues, ...previewGiftOptionValues(previewOptionValues)]
+        : previewOptionValues,
       stock: new Map(),
+      offers: c ? previewCampaignOffers : [],
     },
     'preview',
   )
@@ -213,7 +233,9 @@ let cache: Promise<Catalogue> | null = null
 
 export function loadCatalogue(options: { refresh?: boolean } = {}): Promise<Catalogue> {
   if (!cache || options.refresh) {
-    cache = supabase ? fetchLiveCatalogue(supabase) : Promise.resolve(previewCatalogue())
+    cache = supabase
+      ? fetchLiveCatalogue(supabase)
+      : Promise.resolve(previewCatalogue({ campaign: true }))
     cache.catch(() => {
       cache = null
     })

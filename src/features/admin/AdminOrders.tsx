@@ -18,6 +18,7 @@ import {
   orderActions,
   type Action,
 } from './order-actions'
+import { ItemThumb } from '../catalogue/ProductImage'
 import { stateLabel } from '../checkout/nigerian-states'
 import { StatusBadge, type BadgeTone } from '../../components/StatusBadge'
 import { AdminField, AdminTitle, DataTable, Select, TextInput } from './admin-ui'
@@ -228,6 +229,8 @@ interface Detail {
     line_total_kobo: number
     selected_options: { code: string; label: string; value_label: string }[]
     product_kind: string
+    /** Snapshot of the product image at order time (absent on older orders). */
+    image_path?: string | null
     products: { availability_model: string | null } | null
   }[]
   gift: {
@@ -562,8 +565,9 @@ export function AdminOrderDetail() {
           <Panel title={`Items (${String(items.length)})`}>
             <ul className="divide-y divide-ink/10">
               {items.map((i) => (
-                <li key={i.id} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2.5">
-                  <span className="min-w-0">
+                <li key={i.id} className="flex items-start gap-x-3 gap-y-1 py-2.5">
+                  <ItemThumb src={i.image_path} />
+                  <span className="min-w-0 flex-1">
                     <span className="font-semibold text-ink">{i.product_name}</span>
                     {i.selected_options.map((o) => (
                       <span key={o.code} className="block">
