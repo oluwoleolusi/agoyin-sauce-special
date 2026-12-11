@@ -258,6 +258,7 @@ describe('landing pages', () => {
     )
     expect(document.body.textContent).toContain('You save ₦7,600!')
     expect(document.body.textContent).toContain('₦67,600') // regular 4 L + delivery
+    expect(document.body.textContent).not.toContain('for comparison')
     expect(document.body.textContent).not.toMatch(/\bWas\b|review/i)
     fireEvent.click(screen.getByRole('button', { name: '12 L' }))
     expect(screen.getByText('₦180,000', { selector: 'span' })).toBeTruthy()
@@ -292,6 +293,32 @@ describe('landing pages', () => {
     const buttons = screen.getAllByRole('button', { name: 'Available from 11 December' })
     expect(buttons).toHaveLength(5)
     expect(buttons.every((b) => (b as HTMLButtonElement).disabled)).toBe(true)
+  })
+
+  it('gift page: dedicated desktop and mobile hero photos, and each set’s own photo', async () => {
+    await renderPage('/christmas-gifts')
+    const source = document.querySelector('header picture source')
+    expect(source?.getAttribute('media')).toBe('(min-width: 1024px)')
+    expect(source?.getAttribute('srcset')).toContain(
+      'christmas-gift-baskets-hero-desktop-1672.webp',
+    )
+    const hero = document.querySelector('header picture img')
+    expect(hero?.getAttribute('src')).toContain('christmas-gift-baskets-hero-mobile')
+    expect(hero?.getAttribute('loading')).toBe('eager')
+    // Every gift set's card shows its own photograph (the fixture stocks Taste of Home).
+    for (const offer of CHRISTMAS_OFFERS.filter((o) => o.type === 'gift_set')) {
+      expect(offer.image?.base).toBe(
+        {
+          'GIFT-TASTE-OF-HOME': 'christmas-gifts/gift-set-taste-of-home',
+          'GIFT-10-MINUTE': 'christmas-gifts/gift-set-10-minute-survival',
+          'GIFT-COMPLETE': 'christmas-gifts/gift-set-complete-ewa-agoyin',
+        }[offer.sku],
+      )
+    }
+    const img = screen.getAllByRole('article')[0]?.querySelector('img')
+    expect(img?.getAttribute('src')).toContain('gift-set-taste-of-home-480.webp')
+    expect(img?.getAttribute('loading')).toBe('lazy')
+    expect(img?.getAttribute('alt')).toMatch(/^Taste of Home gift basket/)
   })
 
   it('gift page states Lagos only before add-to-cart', async () => {

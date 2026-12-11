@@ -100,6 +100,42 @@ export const siteImages = {
     height: 733,
     alt: 'Ingredients laid out: red chilli peppers, red onions, fresh ginger, palm oil, salt and seasoning',
   },
+  // Christmas gift collection (AI-generated presentation images approved by the business).
+  giftsHeroDesktop: {
+    base: 'christmas-gifts/christmas-gift-baskets-hero-desktop',
+    widths: [800, 1200, 1672],
+    width: 1672,
+    height: 941,
+    alt: 'Three Agoyin Sauce Special Christmas gift baskets with red and gold ribbons, filled with Agoyin Sauce, Agoyin Oil and bags of beans',
+  },
+  giftsHeroMobile: {
+    base: 'christmas-gifts/christmas-gift-baskets-hero-mobile',
+    widths: [600, 800, 1086],
+    width: 1086,
+    height: 1448,
+    alt: 'Three Agoyin Sauce Special Christmas gift baskets with red and gold ribbons, filled with Agoyin Sauce, Agoyin Oil and bags of beans',
+  },
+  giftTasteOfHome: {
+    base: 'christmas-gifts/gift-set-taste-of-home',
+    widths: [480, 800, 1200],
+    width: 1200,
+    height: 1097,
+    alt: 'Taste of Home gift basket: a jar of Agoyin Sauce and a bottle of Agoyin Oil with a red bow and a Merry Christmas card',
+  },
+  gift10Minute: {
+    base: 'christmas-gifts/gift-set-10-minute-survival',
+    widths: [480, 800, 1200],
+    width: 1200,
+    height: 1097,
+    alt: '10-Minute Survival gift basket: a jar of Agoyin Sauce and a 3kg bag of clean-picked beans with a red bow and a Merry Christmas card',
+  },
+  giftComplete: {
+    base: 'christmas-gifts/gift-set-complete-ewa-agoyin',
+    widths: [480, 800, 1200],
+    width: 1200,
+    height: 1097,
+    alt: 'Complete Ewa Agoyin gift basket: Agoyin Sauce, a 3kg bag of clean-picked beans and Agoyin Oil with a red bow and a Merry Christmas card',
+  },
   cateringWide: {
     base: 'catering-bulk-service',
     widths: [600, 1100],

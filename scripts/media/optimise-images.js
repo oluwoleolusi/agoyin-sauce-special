@@ -10,6 +10,8 @@ const OUT = join('public', 'images')
 const LIMIT = 300 * 1024 // Phase 1b ceiling per served file
 const QUALITY = 84
 const MIN_QUALITY = 76
+// Christmas gift photographs: their originals are kept in the repo, beside the outputs.
+const GIFTS = join('..', 'public', 'images', 'christmas-gifts', 'source')
 
 // [master, output base, crop [left, top, width, height] or null, widths]
 const jobs = [
@@ -36,9 +38,39 @@ const jobs = [
   ['catering-bulk-service.png', 'catering-bulk-service', null, [600, 1100]],
   ['catering-bulk-service.png', 'catering-bulk-service-square', [256, 0, 1024, 1024], [600, 1024]],
   ['catering-bulk-service.png', 'catering-bulk-service-card', [85, 0, 1365, 1024], [480, 800]],
+  [
+    join(GIFTS, 'christmas-gifts-hero-desktop.png'),
+    'christmas-gifts/christmas-gift-baskets-hero-desktop',
+    null,
+    [800, 1200, 1672],
+  ],
+  [
+    join(GIFTS, 'christmas-gifts-hero-mobile.png'),
+    'christmas-gifts/christmas-gift-baskets-hero-mobile',
+    null,
+    [600, 800, 1086],
+  ],
+  [
+    join(GIFTS, 'gift-set-taste-of-home.png'),
+    'christmas-gifts/gift-set-taste-of-home',
+    null,
+    [480, 800, 1200],
+  ],
+  [
+    join(GIFTS, 'gift-set-10-minute-survival.png'),
+    'christmas-gifts/gift-set-10-minute-survival',
+    null,
+    [480, 800, 1200],
+  ],
+  [
+    join(GIFTS, 'gift-set-complete-ewa-agoyin.png'),
+    'christmas-gifts/gift-set-complete-ewa-agoyin',
+    null,
+    [480, 800, 1200],
+  ],
 ]
 
-mkdirSync(OUT, { recursive: true })
+mkdirSync(join(OUT, 'christmas-gifts'), { recursive: true })
 
 for (const [master, base, crop, widths] of jobs) {
   let source = sharp(join(MASTERS, master))

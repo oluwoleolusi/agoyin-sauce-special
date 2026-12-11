@@ -120,6 +120,20 @@ Both scripts read `image-masters/` only and are safe to re-run. Re-running produ
 - **About lead on mobile** uses the full 4:3 frame. A 4:5 crop would cut both pots in half.
 - **The three preparation-step images** replace the single "How to serve" image (E2) in the brief.
 
+### Christmas gift collection (`public/images/christmas-gifts/`, 2026-12-11)
+
+AI-generated presentation images supplied and approved by the business. The originals are kept in the repository in `christmas-gifts/source/` (PNG) and are read by `scripts/media/optimise-images.js`; outputs are WebP, quality 84, never upscaled.
+
+| Output base (`-{width}.webp`)         | Widths          | From                               | Used on                           |
+| ------------------------------------- | --------------- | ---------------------------------- | --------------------------------- |
+| `christmas-gift-baskets-hero-desktop` | 800, 1200, 1672 | `christmas-gifts-hero-desktop.png` | `/christmas-gifts` hero, ≥1024 px |
+| `christmas-gift-baskets-hero-mobile`  | 600, 800, 1086  | `christmas-gifts-hero-mobile.png`  | `/christmas-gifts` hero, <1024 px |
+| `gift-set-taste-of-home`              | 480, 800, 1200  | `gift-set-taste-of-home.png`       | Taste of Home Gift Set card       |
+| `gift-set-10-minute-survival`         | 480, 800, 1200  | `gift-set-10-minute-survival.png`  | 10-Minute Survival Gift Set card  |
+| `gift-set-complete-ewa-agoyin`        | 480, 800, 1200  | `gift-set-complete-ewa-agoyin.png` | Complete Ewa Agoyin Gift Set card |
+
+`archive/christmas-gift-collection-campaign-artwork.png` is the earlier campaign artwork with typography, kept unchanged for future use. It is not used on any page.
+
 ## 4. Videos (`public/videos/`)
 
 Both are vertical influencer videos, used with the owner's permission.

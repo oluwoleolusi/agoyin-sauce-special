@@ -6,7 +6,7 @@ import { Notice } from '../components/Notice'
 import { PageHeader } from '../components/PageHeader'
 import { SiteImg } from '../components/SiteImg'
 import { Spinner } from '../components/Spinner'
-import { siteImages } from '../config/siteImages'
+import { imageSrcSet, imageUrl, siteImages } from '../config/siteImages'
 import {
   CHRISTMAS,
   CHRISTMAS_OFFERS,
@@ -168,9 +168,17 @@ function OfferCard({
     <article
       className={`flex flex-col overflow-hidden rounded-[2rem] bg-surface ring-1 ring-ink/10 ${featured ? 'lg:flex-row' : ''}`}
     >
-      <div className={`aspect-[4/3] bg-stone ${featured ? 'lg:aspect-auto lg:w-1/2' : ''}`}>
-        <ProductImage product={product} />
-      </div>
+      {offer.image ? (
+        <SiteImg
+          image={offer.image}
+          sizes="(min-width: 1024px) 30vw, 90vw"
+          className="h-auto w-full bg-stone"
+        />
+      ) : (
+        <div className={`aspect-[4/3] bg-stone ${featured ? 'lg:aspect-auto lg:w-1/2' : ''}`}>
+          <ProductImage product={product} />
+        </div>
+      )}
       <div className="flex flex-1 flex-col gap-4 p-6 sm:p-8">
         {featured && <p className="eyebrow text-brand-deep">Our featured Christmas offer</p>}
         <h3 className="text-title font-bold text-ink">{offer.title}</h3>
@@ -511,6 +519,29 @@ export function ChristmasGiftsPage() {
           </>
         }
         tone="cocoa"
+        aside={
+          <picture className="mx-auto block w-full max-w-xs sm:max-w-sm lg:max-w-none">
+            <source
+              media="(min-width: 1024px)"
+              srcSet={imageSrcSet(siteImages.giftsHeroDesktop)}
+              sizes="45vw"
+              width={siteImages.giftsHeroDesktop.width}
+              height={siteImages.giftsHeroDesktop.height}
+            />
+            <img
+              src={imageUrl(siteImages.giftsHeroMobile)}
+              srcSet={imageSrcSet(siteImages.giftsHeroMobile)}
+              sizes="(min-width: 640px) 24rem, 20rem"
+              width={siteImages.giftsHeroMobile.width}
+              height={siteImages.giftsHeroMobile.height}
+              alt={siteImages.giftsHeroMobile.alt}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+              className="h-auto w-full rounded-[2rem]"
+            />
+          </picture>
+        }
       >
         <p>
           This Christmas, give the gift of delicious memories with the Agoyin Sauce Special
@@ -851,10 +882,6 @@ export function ChristmasKitchenPowerPage() {
             <p className="mt-4 font-bold">Now, tell me, why wouldn’t you take advantage of that?</p>
           </div>
         </div>
-        <p className="mt-4 text-sm text-ink-muted">
-          The regular cost is today’s normal Kitchen Power price plus our standard ₦5,000 delivery,
-          for comparison.
-        </p>
       </Section>
 
       <Section tone="stone">

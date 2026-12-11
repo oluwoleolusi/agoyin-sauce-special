@@ -1,4 +1,5 @@
 import type { Product } from '../catalogue/types'
+import { siteImages, type SiteImage } from '../../config/siteImages'
 
 /**
  * Christmas 2026 campaign. Prices and dates here are for display; the server
@@ -37,6 +38,8 @@ export interface ChristmasOffer {
   contents: string[]
   body: string[]
   cta: string
+  /** Gift sets: the campaign photograph shown on the card instead of the product image. */
+  image?: SiteImage
 }
 
 const SAUCE = '800g Ready-to-Eat Agoyin Sauce'
@@ -109,6 +112,7 @@ export const CHRISTMAS_OFFERS: readonly ChristmasOffer[] = [
   },
   {
     sku: 'GIFT-TASTE-OF-HOME',
+    image: siteImages.giftTasteOfHome,
     type: 'gift_set',
     priceKobo: 3_185_000,
     title: 'Taste of Home Gift Set',
@@ -123,6 +127,7 @@ export const CHRISTMAS_OFFERS: readonly ChristmasOffer[] = [
   },
   {
     sku: 'GIFT-10-MINUTE',
+    image: siteImages.gift10Minute,
     type: 'gift_set',
     priceKobo: 3_341_000,
     title: '10-Minute Survival Gift Set',
@@ -137,6 +142,7 @@ export const CHRISTMAS_OFFERS: readonly ChristmasOffer[] = [
   },
   {
     sku: 'GIFT-COMPLETE',
+    image: siteImages.giftComplete,
     type: 'gift_set',
     priceKobo: 4_041_000,
     title: 'Complete Ewa Agoyin Gift Set',
