@@ -3,16 +3,25 @@ import { PageHeader } from '../components/PageHeader'
 import { Spinner } from '../components/Spinner'
 import { ProductCard } from '../features/catalogue/ProductCard'
 import { useCatalogue } from '../features/catalogue/useCatalogue'
+import type { Product } from '../features/catalogue/types'
+import { offerLive } from '../features/cart/pricing'
+
+const GIFT_SETS = 'gift-sets'
 
 export function ShopPage() {
   const { status, catalogue, error, retry } = useCatalogue()
   const [params, setParams] = useSearchParams()
   const active = params.get('category')
-  // Gift sets are ordered from the Christmas gift page, with their gift details.
-  const products =
-    catalogue?.products.filter(
-      (p) => p.offer?.type !== 'gift_set' && (!active || p.category?.slug === active),
-    ) ?? []
+  // Gift sets have no category: they are told apart by their offer, and are
+  // listed only while it runs (outside it they cannot be bought).
+  const isGift = (p: Product) => p.offer?.type === 'gift_set'
+  const all = catalogue?.products ?? []
+  // Gift sets lead the grid; everything else keeps the catalogue order.
+  const listed = [...all.filter((p) => isGift(p) && offerLive(p)), ...all.filter((p) => !isGift(p))]
+  const products = listed.filter((p) =>
+    active === GIFT_SETS ? isGift(p) : !active || p.category?.slug === active,
+  )
+  const hasGifts = listed.some(isGift)
 
   const chip = (selected: boolean) =>
     `min-h-11 shrink-0 rounded-full px-5 text-[0.95rem] font-bold transition-colors ${
@@ -64,6 +73,18 @@ export function ShopPage() {
                 >
                   All
                 </button>
+                {hasGifts && (
+                  <button
+                    type="button"
+                    className={chip(active === GIFT_SETS)}
+                    aria-pressed={active === GIFT_SETS}
+                    onClick={() => {
+                      setParams({ category: GIFT_SETS })
+                    }}
+                  >
+                    Gift Sets
+                  </button>
+                )}
                 {catalogue.categories.map((c) => (
                   <button
                     key={c.id}

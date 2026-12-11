@@ -147,6 +147,30 @@ describe('storefront (preview mode, no backend configured)', () => {
     expect(screen.getAllByText('Free delivery').length).toBeGreaterThan(0)
   })
 
+  it('lists the gift sets in the shop during the campaign, with their own filter', async () => {
+    at(CHRISTMAS.startsAt)
+    renderAt('/shop')
+    const gifts = [
+      'Taste of Home Christmas Gift Set',
+      '10-Minute Survival Christmas Gift Set',
+      'Complete Ewa Agoyin Christmas Gift Set',
+    ]
+    const cards = await screen.findAllByRole('heading', { level: 3 })
+    expect(cards).toHaveLength(11)
+    // Gift sets lead the grid and the filters.
+    expect(cards.slice(0, 3).map((h) => h.textContent)).toEqual(gifts)
+    const chips = within(screen.getByRole('group', { name: 'Filter by category' }))
+    expect(chips.getAllByRole('button')[1]?.textContent).toBe('Gift Sets')
+    fireEvent.click(screen.getByRole('button', { name: 'Gift Sets' }))
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(gifts)
+    fireEvent.click(screen.getByRole('button', { name: 'Bundles' }))
+    const bundles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(bundles.length).toBeGreaterThan(0)
+    expect(bundles.some((n) => n.includes('Gift Set'))).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'All' }))
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(11)
+  })
+
   it('shows the 3-jar bundle with the crossed-out price and the saving', async () => {
     at(BEFORE_CHRISTMAS)
     renderAt('/products/ewa-agoyin-sauce-3-jar-bundle')
