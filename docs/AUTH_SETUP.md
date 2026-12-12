@@ -1,6 +1,6 @@
 # Customer sign-in and email: remaining setup and testing plan
 
-**Updated:** 2026-12-12. **Status:** implemented locally, not deployed. The code, the migration and the email changes are not live yet.
+**Updated:** 2026-12-12. **Status:** live since 2026-12-12 (commits `164ca46`, `38772e6`). Migration `20261214120000` applied, `send-notifications` deployed, email delivery resumed at 01:09 UTC without the backlog (13 old events skipped).
 
 Never paste a secret (client secret, API key, password) into chat. Type secrets only into the Google, Supabase, Resend or Netlify dashboards.
 
@@ -38,7 +38,7 @@ Checked from outside on 2026-12-12 where possible; the rest confirmed by the own
 
 No dashboard action is left for production. Optional: **Supabase → Authentication → Rate Limits → emails per hour** (30 by default with custom SMTP).
 
-## Go-live (only after approval)
+## Go-live (done 2026-12-12)
 
 1. Deploy the site and the `send-notifications` function.
 2. Apply `supabase/migrations/20261214120000_auth_welcome_and_order_alerts.sql`.
