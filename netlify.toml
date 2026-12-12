@@ -5,6 +5,8 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # Public setting ("google"), not a secret: the word appears throughout the code.
+  SECRETS_SCAN_OMIT_KEYS = "VITE_AUTH_PROVIDERS"
 
 # Single-page app: let React Router handle client-side routes.
 [[redirects]]
