@@ -36,6 +36,10 @@ const AccountProfile = page(() => import('./features/account/AccountPages'), 'Ac
 const AccountAddresses = page(() => import('./features/account/AccountPages'), 'AccountAddresses')
 const AccountEmail = page(() => import('./features/account/AccountPages'), 'AccountEmail')
 const AccountAffiliate = page(() => import('./features/account/AccountPages'), 'AccountAffiliate')
+const AccountResetPassword = page(
+  () => import('./features/account/AccountSecurity'),
+  'AccountResetPassword',
+)
 const AccountBusiness = page(() => import('./features/business/BusinessPage'), 'AccountBusiness')
 const WholesaleCheckout = page(
   () => import('./features/business/WholesaleCheckout'),
@@ -209,6 +213,15 @@ export const routes: RouteObject[] = [
         element: (
           <Loading>
             <AccountOrders />
+          </Loading>
+        ),
+      },
+      {
+        // The password-reset email signs the customer in and lands here.
+        path: 'reset-password',
+        element: (
+          <Loading>
+            <AccountResetPassword />
           </Loading>
         ),
       },

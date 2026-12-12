@@ -190,7 +190,7 @@
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["http://localhost:5173", "http://127.0.0.1:5173"],
+    "additional_redirect_urls": ["http://localhost:5173/**", "http://127.0.0.1:5173/**"],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.
@@ -207,9 +207,11 @@
     // Allow/disallow anonymous sign-ins to your project.
     "enable_anonymous_sign_ins": false,
     // Allow/disallow testing manual linking of accounts
-    "enable_manual_linking": false,
+    // On: signed-in customers link Google from Account → Sign-in methods (linkIdentity).
+    "enable_manual_linking": true,
     // Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-    "minimum_password_length": 6,
+    // 8: matches the sign-up form (one simple rule, no character classes).
+    "minimum_password_length": 8,
     // Passwords that do not meet the following requirements will be rejected as weak. Supported values
     // are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
     "password_requirements": "",
@@ -258,7 +260,8 @@
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
-      "enable_confirmations": false,
+      // On, like production (owner decision 2026-12-11): email accounts verify before signing in.
+      "enable_confirmations": true,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
       "secure_password_change": false,
       // If enabled, users will need to provide their current password to change their password, unless
@@ -282,13 +285,25 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Branded Auth emails. Production uses copies pasted into Dashboard → Authentication → Emails.
+      "template": {
+        "confirmation": {
+          "subject": "Confirm your email for Agoyin Sauce Special",
+          "content_path": "./supabase/templates/confirmation.html",
+        },
+        "recovery": {
+          "subject": "Reset your Agoyin Sauce Special password",
+          "content_path": "./supabase/templates/recovery.html",
+        },
+        "magic_link": {
+          "subject": "Your Agoyin Sauce Special sign-in link",
+          "content_path": "./supabase/templates/magic_link.html",
+        },
+        "email_change": {
+          "subject": "Confirm your new email for Agoyin Sauce Special",
+          "content_path": "./supabase/templates/email_change.html",
+        },
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
@@ -379,20 +394,13 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
-      "apple": {
+      // Google only (owner decision 2026-12-12; no Apple). Enabled in the production dashboard;
+      // locally it stays off unless the env values are set (docs/AUTH_SETUP.md).
+      "google": {
         "enabled": false,
-        "client_id": "",
-        // DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
-        "secret": "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)",
-        // Overrides the default auth callback URL derived from auth.external_url.
-        "redirect_uri": "",
-        // Overrides the default auth provider URL. Used to support self-hosted gitlab, single-tenant Azure,
-        // or any other third-party OIDC providers.
-        "url": "",
-        // If enabled, the nonce check will be skipped. Required for local sign in with Google auth.
-        "skip_nonce_check": false,
-        // If enabled, it will allow the user to successfully authenticate when the provider does not return an email address.
-        "email_optional": false,
+        "client_id": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)",
+        "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
+        "skip_nonce_check": true,
       },
     },
 

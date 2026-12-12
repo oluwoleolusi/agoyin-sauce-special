@@ -603,3 +603,181 @@ describe('application emails', () => {
     ).not.toContain('internal')
   })
 })
+
+describe('welcome, gift and attention emails', () => {
+  const ctx = {
+    businessName: 'Agoyin Sauce Special',
+    siteUrl: 'https://x.test',
+    supportEmail: 'help@x.test',
+    supportPhone: '+234 907 951 7387',
+  }
+  const welcomes = async () =>
+    (
+      await db.query<{ recipient: string; payload: { name?: string } }>(
+        "select recipient, payload from public.notification_events where event_type = 'welcome' order by id",
+      )
+    ).rows
+
+  it('welcomes an email account once, when Supabase confirms its address', async () => {
+    const { rows } = await db.query<{ id: string }>(
+      'insert into auth.users (email, email_confirmed_at, raw_user_meta_data) values (\'New@Example.test\', null, \'{"full_name":"Ada Obi"}\') returning id',
+    )
+    expect(await welcomes()).toEqual([]) // not yet confirmed
+    await db.query('update auth.users set email_confirmed_at = now() where id = $1', [rows[0]?.id])
+    await db.query('update auth.users set email_confirmed_at = now() where id = $1', [rows[0]?.id])
+    expect(await welcomes()).toEqual([
+      { recipient: 'new@example.test', payload: { name: 'Ada Obi' } },
+    ])
+  })
+
+  it('welcomes Google accounts at creation, and never existing or email-created ones', async () => {
+    await createUser(db) // confirmed email account created directly: not welcomed
+    await db.query(
+      `insert into auth.users (email, raw_app_meta_data) values ('ada@gmail.example', '{"provider":"google"}')`,
+    )
+    expect((await welcomes()).map((w) => w.recipient)).toEqual(['ada@gmail.example'])
+  })
+
+  it('sends queued welcome and attention emails through the sender, once each', async () => {
+    await db.query(
+      `insert into auth.users (email, raw_app_meta_data) values ('g@example.test', '{"provider":"google"}')`,
+    )
+    const order = await createOrder(db, checkoutPayload())
+    await db.query("update public.orders set needs_attention = 'stock_shortfall' where id = $1", [
+      order.order_id,
+    ])
+    const send = okSender()
+    await handleSendNotifications(post(), deps(send))
+    await handleSendNotifications(post(), deps(send))
+    const sent = send.mock.calls.map(([m]) => [m.to, m.subject])
+    expect(sent).toContainEqual(['g@example.test', 'Welcome to Agoyin Sauce Special'])
+    expect(sent.filter(([, subject]) => subject?.endsWith('needs attention'))).toHaveLength(1)
+    expect(sent.filter(([, subject]) => subject?.startsWith('Welcome'))).toHaveLength(1)
+  })
+
+  it('renders the welcome email with a shop button and support details', () => {
+    const email = renderApplicationEmail('welcome', {}, ctx)
+    expect(email?.subject).toBe('Welcome to Agoyin Sauce Special')
+    expect(email?.text).toContain('Hello,')
+    expect(email?.text).toContain('Visit the shop: https://x.test/shop')
+    expect(email?.html).toContain('href="https://x.test/shop"')
+    expect(email?.html).toContain('+234 907 951 7387')
+    expect(email?.html).toContain('https://x.test/brand/logo-96.png')
+  })
+
+  it('emails the business once per new attention flag, never for clearing', async () => {
+    const order = await createOrder(db, checkoutPayload())
+    const flag = (value: string | null) =>
+      db.query('update public.orders set needs_attention = $2 where id = $1', [
+        order.order_id,
+        value,
+      ])
+    await flag('payment_amount_mismatch')
+    await flag('payment_amount_mismatch')
+    await flag('payment_amount_mismatch; duplicate_payment:REF-2')
+    await flag('duplicate_payment:REF-2')
+    await flag(null)
+    const { rows } = await db.query<{ recipient: string; payload: { flags: string } }>(
+      "select recipient, payload from public.notification_events where event_type = 'business_order_attention' order by id",
+    )
+    expect(rows.map((r) => r.payload.flags)).toEqual([
+      'payment_amount_mismatch',
+      'payment_amount_mismatch; duplicate_payment:REF-2',
+    ])
+    expect(rows[0]?.recipient).toBe('agoyinsaucespecial@gmail.com')
+  })
+
+  it('returns the order date, flags and gift details to the email sender only', async () => {
+    const order = await createOrder(db, checkoutPayload())
+    await db.query(
+      `insert into public.order_gift_details (order_id, deliver_to, recipient_name, recipient_phone_e164, sender_name, message)
+       values ($1, 'recipient', 'Mama Tunde', '+2348030000000', 'Ada', 'Merry Christmas!')`,
+      [order.order_id],
+    )
+    const details = await pgRpc(db)<OrderDetails>('order_details_for_notification', {
+      p_order_id: order.order_id,
+    })
+    expect(details.created_at).toBeTruthy()
+    expect(details.gift).toMatchObject({
+      recipient_name: 'Mama Tunde',
+      message: 'Merry Christmas!',
+    })
+    await expect(
+      rpc(db, anon, 'order_details_for_notification', [order.order_id]),
+    ).rejects.toThrow()
+  })
+
+  const giftOrder: OrderDetails = {
+    order_number: 'AGY-9',
+    created_at: '2026-12-12T10:00:00+01:00',
+    status: 'payment_confirmed',
+    payment_method: 'paystack',
+    payment_status: 'paid',
+    contact_name: 'Ada',
+    email: 'ada@example.test',
+    phone_e164: '+2348031111111',
+    address_line1: '2 Close',
+    address_line2: null,
+    area: 'Ikeja',
+    state: 'Lagos',
+    waybill_terminal: null,
+    delivery: { method: 'doorstep', transit_min: 24, transit_max: 48, transit_unit: 'hours' },
+    subtotal_kobo: 3185000,
+    discount_kobo: 0,
+    delivery_fee_kobo: 0,
+    total_kobo: 3185000,
+    items: [
+      {
+        name: 'Taste of Home Christmas Gift Set',
+        unit_label: 'item',
+        quantity: 1,
+        line_total_kobo: 3185000,
+        options: [],
+      },
+    ],
+    gift: {
+      deliver_to: 'recipient',
+      recipient_name: 'Mama Tunde',
+      recipient_phone_e164: '+2348030000000',
+      sender_name: 'Ada',
+      message: 'Merry Christmas!',
+      message_help: false,
+      help_relationship: null,
+      help_message: null,
+      help_occasion: null,
+    },
+  }
+
+  it('shows gift details, date and payment to the customer without the recipient phone', () => {
+    const email = renderEmail('payment_confirmed', giftOrder, ctx)
+    expect(email?.text).toContain('Gift for Mama Tunde: we will deliver it to them, from Ada.')
+    expect(email?.text).toContain('Card message: “Merry Christmas!”')
+    expect(email?.text).toContain('Order date: 12 December 2026')
+    expect(email?.text).toContain('Payment: Paid')
+    expect(email?.text).not.toContain('2348030000000')
+  })
+
+  it('gives the business everything needed to prepare a gift order', () => {
+    const email = renderEmail('business_new_order', giftOrder, ctx)
+    expect(email?.subject).toBe('New Christmas gift order AGY-9: ₦31,850 (paid online)')
+    expect(email?.text).toContain('Recipient: Mama Tunde · +2348030000000')
+    expect(email?.text).toContain('Sender (name on the card): Ada')
+    expect(email?.text).toContain('Card message (write exactly): “Merry Christmas!”')
+    expect(email?.text).not.toContain('Questions? Reply')
+  })
+
+  it('renders processing and attention emails; attention needs a flag', () => {
+    expect(renderEmail('order_processing', giftOrder, ctx)?.subject).toBe(
+      'We are preparing your order AGY-9',
+    )
+    expect(renderEmail('business_order_attention', giftOrder, ctx)).toBeNull()
+    const alert = renderEmail(
+      'business_order_attention',
+      { ...giftOrder, needs_attention: 'payment_amount_mismatch; duplicate_payment:R1' },
+      ctx,
+    )
+    expect(alert?.subject).toBe('Order AGY-9 needs attention')
+    expect(alert?.text).toContain('• Payment amount does not match the order total')
+    expect(alert?.text).toContain('• Duplicate payment (R1)')
+  })
+})

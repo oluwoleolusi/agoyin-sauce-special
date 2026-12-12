@@ -9,6 +9,8 @@ export interface PublicEnv {
   supabaseUrl: string | undefined
   supabaseAnonKey: string | undefined
   appBaseUrl: string | undefined
+  /** Sign-in buttons to show: only providers the owner has enabled in Supabase (Google). */
+  authProviders: 'google'[]
 }
 
 function read(value: string | undefined): string | undefined {
@@ -35,6 +37,13 @@ export function parsePublicEnv(source: ImportMetaEnv): PublicEnv {
     supabaseUrl,
     supabaseAnonKey: read(source.VITE_SUPABASE_ANON_KEY),
     appBaseUrl: read(source.VITE_APP_BASE_URL),
+    authProviders: (['google'] as const).filter((p) =>
+      (source.VITE_AUTH_PROVIDERS ?? '')
+        .toLowerCase()
+        .split(',')
+        .map((v) => v.trim())
+        .includes(p),
+    ),
   }
 }
 

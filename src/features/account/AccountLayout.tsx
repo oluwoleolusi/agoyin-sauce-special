@@ -190,8 +190,15 @@ export function AccountLayout() {
       <div className="container-page py-12">
         <h1 className="mb-6 text-title">Your account</h1>
         <Notice tone="warning" title="Accounts are not available in preview mode">
-          The store backend is not connected yet.
+          The store backend is not connected yet. The sign-in form below is shown for review only.
         </Notice>
+        <div className="mt-8">
+          <SignInForm
+            redirectPath="/account"
+            offerNewsletter
+            initialMode={params.get('mode') === 'register' ? 'register' : 'signin'}
+          />
+        </div>
       </div>
     )
   } else if (auth.loading) {
@@ -207,8 +214,8 @@ export function AccountLayout() {
           <p className="eyebrow text-brand-deep">Your account</p>
           <h1 className="text-headline">Sign in to your account</h1>
           <p className="text-lg text-ink-soft">
-            See your orders in one place, manage your email preferences and join the affiliate
-            programme. We email you a sign-in link; there is no password to remember.
+            See your orders in one place, check out faster, manage your email preferences and join
+            the affiliate programme. New here? Choose “Create account”.
           </p>
           <p className="text-ink-muted">You can always check out as a guest without an account.</p>
         </div>
@@ -218,6 +225,7 @@ export function AccountLayout() {
           }
           initialEmail={params.get('email') ?? ''}
           offerNewsletter
+          initialMode={params.get('mode') === 'register' ? 'register' : 'signin'}
         />
       </div>
     )

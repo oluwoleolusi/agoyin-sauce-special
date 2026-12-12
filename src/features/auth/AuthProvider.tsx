@@ -2,6 +2,15 @@ import type { Session } from '@supabase/supabase-js'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { callRpc, supabase } from '../../lib/supabase'
 import { AuthContext, type AuthContextValue, type StaffRole } from './auth-context'
+import { AuthMessage, friendlyAuthError } from './auth-errors'
+
+function client() {
+  if (!supabase) throw new AuthMessage('Sign-in is not available yet.')
+  return supabase
+}
+
+/** An absolute URL on this site, for Supabase redirects. */
+const here = (path: string) => `${window.location.origin}${path}`
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
@@ -54,15 +63,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       roles,
       hasRole: (role) => roles.includes('super_admin') || roles.includes(role),
       async sendMagicLink(email, redirectPath = '/account', signUpData) {
-        if (!supabase) throw new Error('Sign-in is not available yet.')
-        const { error } = await supabase.auth.signInWithOtp({
+        const { error } = await client().auth.signInWithOtp({
           email,
           options: {
-            emailRedirectTo: `${window.location.origin}${redirectPath}`,
+            emailRedirectTo: here(redirectPath),
             ...(signUpData ? { data: signUpData } : {}),
           },
         })
-        if (error) throw new Error(error.message)
+        if (error) throw friendlyAuthError(error)
+      },
+      async signInWithPassword(email, password) {
+        const { error } = await client().auth.signInWithPassword({ email, password })
+        if (error) throw friendlyAuthError(error)
+      },
+      async signUpWithPassword(email, password, redirectPath = '/account', signUpData) {
+        const { error } = await client().auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: here(redirectPath),
+            ...(signUpData ? { data: signUpData } : {}),
+          },
+        })
+        if (error) throw friendlyAuthError(error)
+      },
+      async resendVerification(email, redirectPath = '/account') {
+        const { error } = await client().auth.resend({
+          type: 'signup',
+          email,
+          options: { emailRedirectTo: here(redirectPath) },
+        })
+        if (error) throw friendlyAuthError(error)
+      },
+      async sendPasswordReset(email) {
+        const { error } = await client().auth.resetPasswordForEmail(email, {
+          redirectTo: here('/account/reset-password'),
+        })
+        // Rate limits are worth saying; anything else stays silent so the reply
+        // never reveals whether this email has an account.
+        if (error && friendlyAuthError(error).code?.startsWith('over_')) {
+          throw friendlyAuthError(error)
+        }
+      },
+      async updatePassword(password) {
+        const { error } = await client().auth.updateUser({ password })
+        if (error) throw friendlyAuthError(error)
+      },
+      async signInWithProvider(provider, redirectPath = '/account') {
+        const { error } = await client().auth.signInWithOAuth({
+          provider,
+          options: { redirectTo: here(redirectPath) },
+        })
+        if (error) throw friendlyAuthError(error)
+      },
+      async linkProvider(provider) {
+        const c = client()
+        const { data } = await c.auth.getUser()
+        // A verified email proves who owns this account before another sign-in joins it.
+        if (!data.user?.email_confirmed_at) {
+          throw new AuthMessage(
+            'Please confirm your email address before linking another sign-in method.',
+          )
+        }
+        const { error } = await c.auth.linkIdentity({
+          provider,
+          options: { redirectTo: here('/account/profile') },
+        })
+        if (error) throw friendlyAuthError(error)
       },
       async signOut() {
         await supabase?.auth.signOut()

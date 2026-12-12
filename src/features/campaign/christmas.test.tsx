@@ -5,6 +5,7 @@ import { imageUrl } from '../../config/siteImages'
 import { previewCatalogue } from '../catalogue/catalogue-api'
 import type { Product } from '../catalogue/types'
 import { AuthContext, type AuthContextValue } from '../auth/auth-context'
+import { fakeAuth } from '../auth/fake-auth'
 import { CartProvider } from '../cart/CartProvider'
 import { CART_STORAGE_KEY } from '../cart/cart-state'
 import { useCart } from '../cart/cart-context'
@@ -382,15 +383,7 @@ describe('gift sets through the purchase journey', () => {
     localStorage.setItem(CART_STORAGE_KEY, JSON.stringify({ lines }))
     const { CartPage } = await import('../../pages/CartPage')
     const { CheckoutPage } = await import('../../pages/CheckoutPage')
-    const auth: AuthContextValue = {
-      available: false,
-      loading: false,
-      session: null,
-      roles: [],
-      hasRole: () => false,
-      sendMagicLink: () => Promise.resolve(),
-      signOut: () => Promise.resolve(),
-    }
+    const auth: AuthContextValue = fakeAuth({ available: false })
     render(
       <AuthContext value={auth}>
         <CartProvider>

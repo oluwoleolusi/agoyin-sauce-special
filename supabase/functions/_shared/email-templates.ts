@@ -2,9 +2,27 @@
 // unit-tested in Vitest and run unchanged in the Edge Function.
 // Wording follows the owner-approved policies; it makes no product claims.
 
+/** Christmas gift-set details (order_gift_details); null for ordinary orders. */
+export interface GiftDetails {
+  deliver_to: 'recipient' | 'sender'
+  recipient_name: string
+  recipient_phone_e164: string | null
+  sender_name: string
+  message: string | null
+  message_help: boolean
+  help_relationship: string | null
+  help_message: string | null
+  help_occasion: string | null
+}
+
 export interface OrderDetails {
   order_number: string
+  /** ISO timestamp; older callers may omit it. */
+  created_at?: string
   status: string
+  /** Staff flags such as payment_amount_mismatch; business emails only. */
+  needs_attention?: string | null
+  gift?: GiftDetails | null
   payment_method: 'paystack' | 'pay_on_delivery'
   payment_status: string
   contact_name: string
@@ -53,11 +71,13 @@ export interface RenderedEmail {
 export const TRANSACTIONAL_EVENTS = [
   'order_placed',
   'payment_confirmed',
+  'order_processing',
   'order_dispatched',
   'order_delivered',
   'order_cancelled',
   'order_refunded',
   'business_new_order', // to the business inbox, not the customer
+  'business_order_attention', // business inbox: an order needs manual attention
 ] as const
 
 export function formatNaira(kobo: number): string {
@@ -99,11 +119,70 @@ function productionText(order: OrderDetails): string | null {
   return `Kitchen Power sauce is made to order: production takes ${String(p.min_working_days)}–${String(p.max_working_days)} working days after payment is confirmed, and delivery starts once production is complete.`
 }
 
+function dateText(iso: string | undefined): string | null {
+  if (!iso) return null
+  return new Date(iso).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Africa/Lagos',
+  })
+}
+
+function paymentText(order: OrderDetails): string {
+  if (order.payment_status === 'paid') return 'Paid'
+  if (order.payment_status === 'refunded') return 'Refunded'
+  return order.payment_method === 'pay_on_delivery' ? 'Pay on delivery' : 'Awaiting payment'
+}
+
+/** What the customer chose for their gift (no recipient phone: they typed it). */
+function giftCustomerLines(gift: GiftDetails): string[] {
+  return [
+    gift.deliver_to === 'recipient'
+      ? `Gift for ${gift.recipient_name}: we will deliver it to them, from ${gift.sender_name}.`
+      : `Gift for ${gift.recipient_name}: delivered to you to present personally.`,
+    gift.message
+      ? `Card message: “${gift.message}”`
+      : 'We will help write your card message and contact you if we need anything.',
+  ]
+}
+
+/** Everything the business needs to prepare and deliver a gift. */
+function giftBusinessLines(gift: GiftDetails): string[] {
+  return [
+    `GIFT ORDER. Deliver to: ${gift.deliver_to === 'recipient' ? 'the recipient' : 'the sender (customer)'}`,
+    `Recipient: ${gift.recipient_name}${gift.recipient_phone_e164 ? ` · ${gift.recipient_phone_e164}` : ''}`,
+    `Sender (name on the card): ${gift.sender_name}`,
+    gift.message
+      ? `Card message (write exactly): “${gift.message}”`
+      : 'Card message: the customer asked for help writing it.',
+    ...(gift.message_help
+      ? [
+          `Help requested. Relationship: ${gift.help_relationship ?? '-'}; what to say: ${gift.help_message ?? '-'}${gift.help_occasion ? `; occasion: ${gift.help_occasion}` : ''}`,
+        ]
+      : []),
+  ]
+}
+
+const ATTENTION_LABELS: Record<string, string> = {
+  payment_amount_mismatch: 'Payment amount does not match the order total',
+  stock_shortfall: 'Not enough stock to fulfil the order',
+  location_needed: 'Stock location needs choosing for some items',
+}
+
+function attentionText(flag: string): string {
+  if (flag.startsWith('duplicate_payment:')) return `Duplicate payment (${flag.slice(18)})`
+  if (flag.startsWith('paid_while_'))
+    return `Paid while the order was ${flag.slice(11).replace(/_/g, ' ')}`
+  return ATTENTION_LABELS[flag] ?? flag
+}
+
 interface Block {
   paragraphs: string[]
   showOrder: boolean
   /** Sent to the business itself: no customer-facing contact footer. */
   internal?: boolean
+  button?: { label: string; url: string }
 }
 
 function body(
@@ -124,11 +203,13 @@ function body(
           paragraphs: pod
             ? [
                 `Thank you, ${order.contact_name}. Your order ${n} has been placed with Pay on Delivery.`,
+                ...(order.gift ? giftCustomerLines(order.gift) : []),
                 `Please have the full amount of ${total} ready when it arrives. Once an order is dispatched, quantities cannot be reduced or exchanged at the door.`,
                 deliveryText(order),
               ]
             : [
                 `Thank you, ${order.contact_name}. We have received your order ${n}.`,
+                ...(order.gift ? giftCustomerLines(order.gift) : []),
                 order.payment_status === 'paid'
                   ? 'Your payment has been received.'
                   : `Your order is confirmed once your online payment of ${total} is complete. If you have already paid, you will receive a payment confirmation shortly.`,
@@ -144,8 +225,21 @@ function body(
           showOrder: true,
           paragraphs: [
             `Thank you, ${order.contact_name}. We have received your payment of ${total} for order ${n}.`,
+            ...(order.gift ? giftCustomerLines(order.gift) : []),
             ...(production ? [production] : []),
             'We will let you know when your order is dispatched.',
+          ],
+        },
+      }
+    case 'order_processing':
+      return {
+        subject: `We are preparing your order ${n}`,
+        block: {
+          showOrder: false,
+          paragraphs: [
+            `Hello ${order.contact_name}, we have started preparing your order ${n}.`,
+            ...(production ? [production] : []),
+            'We will let you know as soon as it is dispatched.',
           ],
         },
       }
@@ -211,7 +305,7 @@ function body(
           ? `Waybill to terminal: ${order.waybill_terminal ?? '(not given)'} (${order.area}, ${order.state})`
           : `Doorstep: ${[order.address_line1, order.address_line2, order.area, order.state].filter(Boolean).join(', ')}`
       return {
-        subject: `New order ${n}: ${total} (${pod ? 'Pay on Delivery' : 'paid online'})`,
+        subject: `${order.gift ? 'New Christmas gift order' : 'New order'} ${n}: ${total} (${pod ? 'Pay on Delivery' : 'paid online'})`,
         block: {
           showOrder: true,
           internal: true,
@@ -220,6 +314,7 @@ function body(
               ? `New Pay on Delivery order ${n}. Collect ${total} on delivery.`
               : `New order ${n}. Online payment of ${total} has been verified.`,
             `Customer: ${order.contact_name} · ${order.phone_e164 ?? 'no phone'} · ${order.email ?? 'no email'}`,
+            ...(order.gift ? giftBusinessLines(order.gift) : []),
             where,
             ...(order.delivery_notes ? [`Delivery notes: ${order.delivery_notes}`] : []),
             ...(production
@@ -229,6 +324,27 @@ function body(
               : []),
             `Process it in Admin → Orders: ${ctx.siteUrl.replace(/\/$/, '')}/admin/orders`,
           ],
+        },
+      }
+    }
+    case 'business_order_attention': {
+      const flags = (order.needs_attention ?? '').split('; ').filter(Boolean)
+      if (!flags.length) return null
+      return {
+        subject: `Order ${n} needs attention`,
+        block: {
+          showOrder: true,
+          internal: true,
+          paragraphs: [
+            `Order ${n} (${total}, ${paymentText(order).toLowerCase()}) needs manual attention:`,
+            ...flags.map((f) => `• ${attentionText(f)}`),
+            `Customer: ${order.contact_name} · ${order.phone_e164 ?? 'no phone'} · ${order.email ?? 'no email'}`,
+            ...(order.gift ? ['This is a Christmas gift order.'] : []),
+          ],
+          button: {
+            label: 'Open Admin → Orders',
+            url: `${ctx.siteUrl.replace(/\/$/, '')}/admin/orders`,
+          },
         },
       }
     }
@@ -242,7 +358,10 @@ function orderSummaryText(order: OrderDetails): string[] {
     const options = i.options.map((o) => ` (${o.label}: ${o.value_label})`).join('')
     return `- ${i.name}${options} ${quantityText(i)}: ${formatNaira(i.line_total_kobo)}`
   })
+  const date = dateText(order.created_at)
   return [
+    ...(date ? [`Order date: ${date}`] : []),
+    `Payment: ${paymentText(order)}`,
     ...lines,
     `Products: ${formatNaira(order.subtotal_kobo)}`,
     ...(order.discount_kobo > 0 ? [`Discounts: −${formatNaira(order.discount_kobo)}`] : []),
@@ -258,6 +377,79 @@ function contactLines(ctx: EmailContext): string[] {
   ].filter((l): l is string => l !== null)
 }
 
+// Brand colours (match the site): cocoa header, cream page, red buttons.
+const C = {
+  cocoa: '#3d1b0b',
+  cream: '#faf6f0',
+  ink: '#221d18',
+  muted: '#6b6157',
+  line: '#e4dccf',
+  brand: '#c8262c',
+  gold: '#e9b22a',
+}
+
+/**
+ * The shared email frame: logo and name on a cocoa band, white card, optional
+ * button, contact footer. Table layout and inline styles for email clients;
+ * every fact is text, so nothing is lost when images are blocked.
+ */
+function layout(
+  ctx: EmailContext,
+  opts: {
+    title: string
+    content: string
+    button?: { label: string; url: string }
+    internal?: boolean
+  },
+): string {
+  const site = ctx.siteUrl.replace(/\/$/, '')
+  const contact = opts.internal ? [] : contactLines(ctx)
+  const button = opts.button
+    ? `<p style="margin:24px 0 8px"><a href="${escapeHtml(opts.button.url)}" style="display:inline-block;background:${C.brand};color:#ffffff;text-decoration:none;font-weight:700;padding:13px 26px;border-radius:999px">${escapeHtml(opts.button.label)}</a></p>`
+    : ''
+  return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(opts.title)}</title></head>
+<body style="margin:0;background:${C.cream};font-family:Arial,Helvetica,sans-serif;color:${C.ink};font-size:15px;line-height:1.55">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.cream}"><tr><td align="center" style="padding:20px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+<tr><td style="background:${C.cocoa};border-radius:18px 18px 0 0;padding:18px 24px">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+<td style="padding-right:12px"><img src="${escapeHtml(site)}/brand/logo-96.png" width="48" height="48" alt="" style="display:block;border-radius:50%"></td>
+<td style="color:${C.cream};font-size:19px;font-weight:700">${escapeHtml(ctx.businessName)}</td>
+</tr></table></td></tr>
+<tr><td style="background:#ffffff;border-radius:0 0 18px 18px;padding:28px 24px">
+${opts.content}
+${button}
+${
+  opts.internal
+    ? ''
+    : `<p style="margin:26px 0 6px;padding-top:18px;border-top:1px solid ${C.line};font-weight:700">Questions? Reply to this email or contact us:</p>
+${contact.map((c) => `<p style="margin:0 0 4px">${escapeHtml(c)}</p>`).join('')}`
+}
+</td></tr>
+<tr><td align="center" style="padding:16px 8px;font-size:13px;color:${C.muted}"><a href="${escapeHtml(site)}" style="color:${C.muted}">${escapeHtml(site.replace(/^https?:\/\//, ''))}</a></td></tr>
+</table></td></tr></table></body></html>`
+}
+
+function textEmail(
+  ctx: EmailContext,
+  paragraphs: string[],
+  internal: boolean,
+  extra: string[] = [],
+): string {
+  return [
+    ...paragraphs,
+    ...extra,
+    ...(internal
+      ? []
+      : ['', 'Questions? Reply to this email or contact us:', ...contactLines(ctx)]),
+    '',
+    ctx.businessName,
+    ctx.siteUrl,
+  ].join('\n')
+}
+
+const para = (s: string) => `<p style="margin:0 0 14px">${escapeHtml(s)}</p>`
+
 /** Renders a transactional email, or null when the event has no template. */
 export function renderEmail(
   event: string,
@@ -269,65 +461,51 @@ export function renderEmail(
   if (!content) return null
   const { subject, block } = content
   const summary = block.showOrder ? orderSummaryText(order) : []
-  const contact = block.internal ? [] : contactLines(ctx)
 
-  const text = [
-    ...block.paragraphs,
+  const text = textEmail(ctx, block.paragraphs, Boolean(block.internal), [
+    ...(block.button ? ['', `${block.button.label}: ${block.button.url}`] : []),
     ...(summary.length ? ['', `Order ${order.order_number}`, ...summary] : []),
-    ...(block.internal ? [] : ['', 'Questions? Reply to this email or contact us:', ...contact]),
-    '',
-    ctx.businessName,
-    ctx.siteUrl,
-  ].join('\n')
+  ])
 
-  const p = (s: string) => `<p style="margin:0 0 14px">${escapeHtml(s)}</p>`
-  const rows = block.showOrder
-    ? order.items
-        .map((i) => {
-          const options = i.options
-            .map(
-              (o) =>
-                `<br><span style="color:#6b6157;font-size:13px">${escapeHtml(`${o.label}: ${o.value_label}`)}</span>`,
-            )
-            .join('')
-          return `<tr><td style="padding:6px 0">${escapeHtml(i.name)} ${escapeHtml(quantityText(i))}${options}</td><td style="padding:6px 0;text-align:right">${escapeHtml(formatNaira(i.line_total_kobo))}</td></tr>`
-        })
-        .join('')
-    : ''
-  const totals = block.showOrder
-    ? [
-        ['Products', formatNaira(order.subtotal_kobo)],
-        ...(order.discount_kobo > 0 ? [['Discounts', `−${formatNaira(order.discount_kobo)}`]] : []),
-        ['Delivery', formatNaira(order.delivery_fee_kobo)],
-        ['Total', formatNaira(order.total_kobo)],
-      ]
+  const cell = 'padding:7px 0;vertical-align:top'
+  const rows = order.items
+    .map((i) => {
+      const options = i.options
         .map(
-          ([label, value], i, all) =>
-            `<tr><td style="padding:4px 0${i === all.length - 1 ? ';font-weight:700' : ''}">${escapeHtml(label ?? '')}</td><td style="padding:4px 0;text-align:right${i === all.length - 1 ? ';font-weight:700' : ''}">${escapeHtml(value ?? '')}</td></tr>`,
+          (o) =>
+            `<br><span style="color:${C.muted};font-size:13px">${escapeHtml(`${o.label}: ${o.value_label}`)}</span>`,
         )
         .join('')
+      return `<tr><td style="${cell}">${escapeHtml(i.name)} <span style="color:${C.muted}">${escapeHtml(quantityText(i))}</span>${options}</td><td style="${cell};text-align:right;white-space:nowrap">${escapeHtml(formatNaira(i.line_total_kobo))}</td></tr>`
+    })
+    .join('')
+  const totals = [
+    ['Products', formatNaira(order.subtotal_kobo)],
+    ...(order.discount_kobo > 0 ? [['Discounts', `−${formatNaira(order.discount_kobo)}`]] : []),
+    ['Delivery', formatNaira(order.delivery_fee_kobo)],
+    ['Total', formatNaira(order.total_kobo)],
+  ]
+    .map(([label, value], i, all) => {
+      const bold = i === all.length - 1 ? ';font-weight:700;font-size:16px' : ''
+      return `<tr><td style="padding:4px 0${bold}">${escapeHtml(label ?? '')}</td><td style="padding:4px 0;text-align:right${bold}">${escapeHtml(value ?? '')}</td></tr>`
+    })
+    .join('')
+  const date = dateText(order.created_at)
+  const orderHtml = block.showOrder
+    ? `<div style="margin:22px 0 0;padding:18px;background:${C.cream};border-radius:14px">
+<p style="margin:0 0 4px;font-weight:700;font-size:16px">Order ${escapeHtml(order.order_number)}</p>
+<p style="margin:0 0 10px;color:${C.muted};font-size:13px">${date ? `${escapeHtml(date)} · ` : ''}Payment: ${escapeHtml(paymentText(order))}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">${rows}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-top:1px solid ${C.line};margin-top:8px">${totals}</table>
+</div>`
     : ''
 
-  const html = `<!doctype html><html><body style="margin:0;background:#faf6f0;font-family:Arial,Helvetica,sans-serif;color:#221d18">
-<div style="max-width:560px;margin:0 auto;padding:24px">
-<p style="font-size:20px;font-weight:700;margin:0 0 20px">${escapeHtml(ctx.businessName)}</p>
-${block.paragraphs.map(p).join('\n')}
-${
-  block.showOrder
-    ? `<p style="margin:20px 0 6px;font-weight:700">Order ${escapeHtml(order.order_number)}</p>
-<table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px">${rows}</table>
-<table role="presentation" style="width:100%;border-collapse:collapse;font-size:14px;border-top:1px solid #e4dccf;margin-top:8px">${totals}</table>`
-    : ''
-}
-${
-  block.internal
-    ? ''
-    : `<p style="margin:24px 0 6px">Questions? Reply to this email or contact us:</p>
-${contact.map((c) => `<p style="margin:0 0 4px">${escapeHtml(c)}</p>`).join('')}`
-}
-<p style="margin:24px 0 0;font-size:13px;color:#6b6157"><a href="${escapeHtml(ctx.siteUrl)}" style="color:#6b6157">${escapeHtml(ctx.siteUrl)}</a></p>
-</div></body></html>`
-
+  const html = layout(ctx, {
+    title: subject,
+    content: `${block.paragraphs.map(para).join('\n')}\n${orderHtml}`,
+    button: block.button,
+    internal: block.internal,
+  })
   return { subject, html, text }
 }
 
@@ -346,6 +524,7 @@ export const APPLICATION_EVENTS = [
   'business_application_rejected',
   'business_application_more_info_requested',
   'staff_invitation',
+  'welcome', // a new customer account (Supabase Auth confirmed it)
 ] as const
 
 const ROLE_NAMES: Record<string, string> = {
@@ -380,7 +559,12 @@ function applicationBody(
   event: string,
   d: Payload,
   site: string,
-): { subject: string; paragraphs: string[]; internal: boolean } | null {
+): {
+  subject: string
+  paragraphs: string[]
+  internal: boolean
+  button?: { label: string; url: string }
+} | null {
   const hello = str(d.name) ? `Hello ${String(d.name)},` : 'Hello,'
   const message = str(d.message)
   const business = str(d.business_name) ?? 'your business'
@@ -479,7 +663,7 @@ function applicationBody(
         paragraphs: [
           'Hello,',
           `${str(d.invited_by) ?? 'A super admin'} has invited you to help run the Agoyin Sauce Special shop${roles.length ? ` as: ${roles.join(', ')}` : ''}.`,
-          `To accept, sign in at ${site}/account with this email address. We will email you a sign-in link; there is no password to set.`,
+          `To accept, sign in at ${site}/account with this email address: continue with Google if it is that account's address, or use email (create a password, or ask for a sign-in link).`,
           ...(expires
             ? [
                 `The invitation expires on ${new Date(expires).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' })}.`,
@@ -489,6 +673,18 @@ function applicationBody(
         ],
       }
     }
+    case 'welcome':
+      return {
+        subject: 'Welcome to Agoyin Sauce Special',
+        internal: false,
+        paragraphs: [
+          hello,
+          'Welcome, and thank you for creating an account with Agoyin Sauce Special.',
+          'We make Lagos-style Ewa Agoyin sauce, and sell it with the beans and oil to go with it. With your account you can check out faster, follow your orders and see your order history.',
+          'You can always shop as a guest too; your account is there when it helps.',
+        ],
+        button: { label: 'Visit the shop', url: `${site}/shop` },
+      }
     default:
       return null
   }
@@ -502,26 +698,17 @@ export function renderApplicationEmail(
 ): RenderedEmail | null {
   const content = applicationBody(event, payload ?? {}, ctx.siteUrl.replace(/\/$/, ''))
   if (!content) return null
-  const contact = content.internal ? [] : contactLines(ctx)
-  const text = [
-    ...content.paragraphs,
-    ...(content.internal ? [] : ['', 'Questions? Reply to this email or contact us:', ...contact]),
-    '',
-    ctx.businessName,
-    ctx.siteUrl,
-  ].join('\n')
-  const p = (s: string) => `<p style="margin:0 0 14px">${escapeHtml(s)}</p>`
-  const html = `<!doctype html><html><body style="margin:0;background:#faf6f0;font-family:Arial,Helvetica,sans-serif;color:#221d18">
-<div style="max-width:560px;margin:0 auto;padding:24px">
-<p style="font-size:20px;font-weight:700;margin:0 0 20px">${escapeHtml(ctx.businessName)}</p>
-${content.paragraphs.map(p).join('\n')}
-${
-  content.internal
-    ? ''
-    : `<p style="margin:24px 0 6px">Questions? Reply to this email or contact us:</p>
-${contact.map((c) => `<p style="margin:0 0 4px">${escapeHtml(c)}</p>`).join('')}`
-}
-<p style="margin:24px 0 0;font-size:13px;color:#6b6157"><a href="${escapeHtml(ctx.siteUrl)}" style="color:#6b6157">${escapeHtml(ctx.siteUrl)}</a></p>
-</div></body></html>`
+  const text = textEmail(
+    ctx,
+    content.paragraphs,
+    content.internal,
+    content.button ? ['', `${content.button.label}: ${content.button.url}`] : [],
+  )
+  const html = layout(ctx, {
+    title: content.subject,
+    content: content.paragraphs.map(para).join('\n'),
+    button: content.button,
+    internal: content.internal,
+  })
   return { subject: content.subject, html, text }
 }

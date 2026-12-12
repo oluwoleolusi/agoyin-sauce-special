@@ -13,6 +13,7 @@ import { callRpc, rowsOf, supabase } from '../../lib/supabase'
 import { AffiliateSection } from '../affiliate/AffiliateSection'
 import { useAuth } from '../auth/auth-context'
 import { ItemThumb } from '../catalogue/ProductImage'
+import { SignInMethods } from './AccountSecurity'
 import { stateLabel } from '../checkout/nigerian-states'
 import { ORDER_STATUS_LABELS, type OrderStatus } from '../orders/status'
 
@@ -376,6 +377,7 @@ export function AccountProfile() {
           onSaved={profile.reload}
         />
       )}
+      <SignInMethods />
     </div>
   )
 }

@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { AuthContext, type AuthContextValue, type StaffRole } from '../auth/auth-context'
+import { fakeAuth } from '../auth/fake-auth'
 import { CartProvider } from '../cart/CartProvider'
 import { AccountLayout } from './AccountLayout'
 import { AccountOverview } from './AccountPages'
@@ -10,15 +11,11 @@ import { AccountOverview } from './AccountPages'
 afterEach(cleanup)
 
 function renderSignedIn(roles: StaffRole[], session = true) {
-  const auth: AuthContextValue = {
-    available: true,
-    loading: false,
+  const auth: AuthContextValue = fakeAuth({
     session: session ? ({ user: { id: 'u1', email: 'customer@example.com' } } as Session) : null,
     roles,
     hasRole: (role) => roles.includes('super_admin') || roles.includes(role),
-    sendMagicLink: () => Promise.resolve(),
-    signOut: () => Promise.resolve(),
-  }
+  })
   render(
     <AuthContext value={auth}>
       <CartProvider>

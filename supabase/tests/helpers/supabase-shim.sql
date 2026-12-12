@@ -11,6 +11,7 @@ create table auth.users (
   email text unique,
   phone text,
   raw_user_meta_data jsonb,
+  raw_app_meta_data jsonb,
   email_confirmed_at timestamptz default now(),
   last_sign_in_at timestamptz,
   created_at timestamptz not null default now()

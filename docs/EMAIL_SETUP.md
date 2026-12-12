@@ -15,8 +15,14 @@
 | Sign-in link (magic link), which also confirms a new account | Supabase Auth                 | The person signing in                                | `/account` sign-in                                                                                                                           |
 | Marketing                                                    | Nothing                       | —                                                    | Not sent; it needs separate approval and an unsubscribe link                                                                                 |
 
-- **No password emails.** Sign-in is by magic link only, so there are no password-reset or password emails. Supabase's "Confirm signup" or "Magic Link" email serves both new and returning users.
-- **No other admin alerts.** Problems such as payment mismatches or stock shortfalls are not emailed; they show as **Needs attention** in Admin → Orders.
+- **Update 2026-12-11 (local, not deployed; see AUTH_SETUP.md):**
+  - Customers can also sign in with a password or Google (no Apple, owner decision 2026-12-12). Supabase Auth now sends verification, password-reset, sign-in-link and email-change emails, from branded templates in `supabase/templates/`.
+  - The queue adds three emails:
+    - `welcome`: to the customer, once, when Supabase confirms a new account;
+    - `order_processing`: to the customer;
+    - `business_order_attention`: to the business inbox when an order gains a **Needs attention** flag (payment mismatch, duplicate payment, paid while cancelled, stock shortfall or location needed).
+  - Order emails now show the order date, payment status and Christmas gift details.
+  - All emails share one branded layout.
 
 All order emails go through one queue (`notification_events`): one row per email, each with its own idempotency key, so the customer email and the business email succeed or fail independently.
 
