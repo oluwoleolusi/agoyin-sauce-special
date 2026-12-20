@@ -314,7 +314,7 @@ describe('abandoned carts', () => {
     expect(summary.attempts.attempts).toBe(0) // reported separately
   })
 
-  it('sends no email and keeps the two kinds of lost demand apart', async () => {
+  it('emails only the business (once) and keeps the two kinds of lost demand apart', async () => {
     const cart = newKey()
     await track(cart, {
       items: tooMany,
@@ -335,7 +335,13 @@ describe('abandoned carts', () => {
       product_id: PRODUCT.sauce800g,
       quantity: TEST_OPENING_STOCK + 1,
     })
-    expect(await count('select count(*) from public.notification_events')).toBe(0)
+    // Nothing to the shopper; one business alert because they left an email address.
+    expect(await count('select count(*) from public.notification_events')).toBe(1)
+    expect(
+      await count(
+        "select count(*) from public.notification_events where event_type = 'business_abandoned_cart'",
+      ),
+    ).toBe(1)
   })
 })
 

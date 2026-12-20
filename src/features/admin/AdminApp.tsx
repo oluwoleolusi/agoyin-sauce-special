@@ -8,6 +8,7 @@ import { AdminAuditLog } from './AdminAuditLog'
 import { AdminCommissions } from './AdminCommissions'
 import { AdminDashboard } from './AdminDashboard'
 import { AdminDelivery } from './AdminDelivery'
+import { AdminFinance } from './AdminFinance'
 import { AdminInventory } from './AdminInventory'
 import { AdminLayout } from './AdminLayout'
 import {
@@ -93,6 +94,8 @@ export default function AdminApp() {
         <Route path="subscribers" element={guarded('super_admin', <AdminSubscribers />)} />
         <Route path="settings" element={guarded('super_admin', <AdminSettings />)} />
         <Route path="settings/team" element={guarded('super_admin', <AdminTeam />)} />
+        {/* Super admins only for now (has_finance_access() in the database). */}
+        <Route path="finance" element={guarded('super_admin', <AdminFinance />)} />
         <Route path="audit" element={guarded('finance_operator', <AdminAuditLog />)} />
         <Route path="*" element={<AdminNotFound />} />
       </Route>

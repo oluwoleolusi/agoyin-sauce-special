@@ -2,7 +2,7 @@
 // unit-tested in Vitest and run unchanged in the Edge Function.
 // Wording follows the owner-approved policies; it makes no product claims.
 
-/** Christmas gift-set details (order_gift_details); null for ordinary orders. */
+/** Gift Service details (order_gift_details); null for ordinary orders. */
 export interface GiftDetails {
   deliver_to: 'recipient' | 'sender'
   recipient_name: string
@@ -45,6 +45,8 @@ export interface OrderDetails {
   subtotal_kobo: number
   discount_kobo: number
   delivery_fee_kobo: number
+  /** Gift Service charge; 0 or absent for ordinary orders. */
+  gift_fee_kobo?: number
   total_kobo: number
   items: {
     name: string
@@ -78,6 +80,10 @@ export const TRANSACTIONAL_EVENTS = [
   'order_refunded',
   'business_new_order', // to the business inbox, not the customer
   'business_order_attention', // business inbox: an order needs manual attention
+  'business_abandoned_cart', // business inbox: a shopper with contact details left a cart
+  'offline_order_preparing', // offline orders with a customer email (no order row)
+  'offline_order_dispatched',
+  'offline_order_delivered',
 ] as const
 
 export function formatNaira(kobo: number): string {
@@ -143,7 +149,9 @@ function giftCustomerLines(gift: GiftDetails): string[] {
       : `Gift for ${gift.recipient_name}: delivered to you to present personally.`,
     gift.message
       ? `Card message: “${gift.message}”`
-      : 'We will help write your card message and contact you if we need anything.',
+      : gift.message_help
+        ? 'We will help write your card message and contact you if we need anything.'
+        : 'No card message: the card will carry your name only.',
   ]
 }
 
@@ -155,7 +163,9 @@ function giftBusinessLines(gift: GiftDetails): string[] {
     `Sender (name on the card): ${gift.sender_name}`,
     gift.message
       ? `Card message (write exactly): “${gift.message}”`
-      : 'Card message: the customer asked for help writing it.',
+      : gift.message_help
+        ? 'Card message: the customer asked for help writing it.'
+        : 'Card message: none (sender name only).',
     ...(gift.message_help
       ? [
           `Help requested. Relationship: ${gift.help_relationship ?? '-'}; what to say: ${gift.help_message ?? '-'}${gift.help_occasion ? `; occasion: ${gift.help_occasion}` : ''}`,
@@ -305,7 +315,7 @@ function body(
           ? `Waybill to terminal: ${order.waybill_terminal ?? '(not given)'} (${order.area}, ${order.state})`
           : `Doorstep: ${[order.address_line1, order.address_line2, order.area, order.state].filter(Boolean).join(', ')}`
       return {
-        subject: `${order.gift ? 'New Christmas gift order' : 'New order'} ${n}: ${total} (${pod ? 'Pay on Delivery' : 'paid online'})`,
+        subject: `${order.gift ? 'New gift order' : 'New order'} ${n}: ${total} (${pod ? 'Pay on Delivery' : 'paid online'})`,
         block: {
           showOrder: true,
           internal: true,
@@ -366,6 +376,7 @@ function orderSummaryText(order: OrderDetails): string[] {
     `Products: ${formatNaira(order.subtotal_kobo)}`,
     ...(order.discount_kobo > 0 ? [`Discounts: −${formatNaira(order.discount_kobo)}`] : []),
     `Delivery: ${formatNaira(order.delivery_fee_kobo)}`,
+    ...(order.gift_fee_kobo ? [`Gift Service: ${formatNaira(order.gift_fee_kobo)}`] : []),
     `Total: ${formatNaira(order.total_kobo)}`,
   ]
 }
@@ -483,6 +494,7 @@ export function renderEmail(
     ['Products', formatNaira(order.subtotal_kobo)],
     ...(order.discount_kobo > 0 ? [['Discounts', `−${formatNaira(order.discount_kobo)}`]] : []),
     ['Delivery', formatNaira(order.delivery_fee_kobo)],
+    ...(order.gift_fee_kobo ? [['Gift Service', formatNaira(order.gift_fee_kobo)]] : []),
     ['Total', formatNaira(order.total_kobo)],
   ]
     .map(([label, value], i, all) => {
@@ -672,6 +684,74 @@ function applicationBody(
           'If you were not expecting this, you can ignore this email.',
         ],
       }
+    }
+    case 'business_abandoned_cart': {
+      const items = Array.isArray(d.items) ? (d.items as Payload[]) : []
+      const stage =
+        {
+          cart: 'Cart',
+          checkout: 'Checkout (no contact details yet)',
+          contact: 'Checkout, contact details entered',
+          submitted: 'Submitted',
+        }[str(d.stage) ?? ''] ??
+        str(d.stage) ??
+        'unknown'
+      return {
+        subject: `Abandoned cart: ${str(d.contact_name) ?? str(d.email) ?? str(d.phone_e164) ?? 'a shopper'} · ${formatNaira(Number(d.subtotal_kobo) || 0)}`,
+        internal: true,
+        paragraphs: [
+          'A shopper left items in their cart without ordering. They may not have pressed submit: these are the details they typed.',
+          ...items.map((i) => {
+            const opts = Array.isArray(i.options)
+              ? (i.options as Payload[])
+                  .map((o) => `${String(o.label)}: ${String(o.value_label)}`)
+                  .join(', ')
+              : ''
+            return `• ${String(i.name)} × ${String(i.quantity)}${opts ? ` (${opts})` : ''}: ${formatNaira(Number(i.line_total_kobo) || 0)}`
+          }),
+          `Subtotal: ${formatNaira(Number(d.subtotal_kobo) || 0)}`,
+          `Got as far as: ${stage}`,
+          `Name: ${str(d.contact_name) ?? '(not given)'}`,
+          `Email: ${str(d.email) ?? '(not given)'}`,
+          `Phone: ${str(d.phone_e164) ?? '(not given)'}`,
+          `Marketing emails: ${d.marketing_opt_in === true ? 'opted in' : 'not opted in (do not add them to marketing)'}`,
+        ],
+        button: {
+          label: 'Open the cart in Admin',
+          url: `${site}/admin/abandoned-carts/${String(d.cart_id)}`,
+        },
+      }
+    }
+    case 'offline_order_preparing':
+    case 'offline_order_dispatched':
+    case 'offline_order_delivered': {
+      const ref = str(d.reference) ?? 'your order'
+      const items = Array.isArray(d.items) ? (d.items as Payload[]) : []
+      const greeting = str(d.customer_name) ? `Hello ${String(d.customer_name)},` : 'Hello,'
+      const total = Number(d.total_kobo) || 0
+      const paid = Number(d.amount_paid_kobo) || 0
+      const summary = [
+        ...items.map(
+          (i) =>
+            `• ${String(i.name)} ${i.unit_label === 'litre' ? `· ${String(i.quantity)} L` : `× ${String(i.quantity)}`}: ${formatNaira(Number(i.line_total_kobo) || 0)}`,
+        ),
+        `Total: ${formatNaira(total)}${paid < total ? ` (${formatNaira(total - paid)} still to pay)` : ''}`,
+      ]
+      const [subject, line] = {
+        offline_order_preparing: [
+          `Your order ${ref} is being prepared`,
+          `We have started preparing your order ${ref}.`,
+        ],
+        offline_order_dispatched: [
+          `Your order ${ref} is on its way`,
+          `Your order ${ref} has been dispatched and is on its way to you.`,
+        ],
+        offline_order_delivered: [
+          `Your order ${ref} has been delivered`,
+          `Your order ${ref} has been delivered. Thank you for buying from us.`,
+        ],
+      }[event] as [string, string]
+      return { subject, internal: false, paragraphs: [greeting, line, ...summary] }
     }
     case 'welcome':
       return {

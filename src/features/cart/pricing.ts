@@ -113,32 +113,13 @@ export function normaliseQuantity(product: Product, quantity: number): number {
   return product.maxQuantity !== null ? Math.min(stepped, product.maxQuantity) : stepped
 }
 
-/** A campaign offer is live now (the server checks again at checkout). */
-export function offerLive(product: Product, now: number = Date.now()): boolean {
-  const o = product.offer
-  return Boolean(o?.isActive && now >= Date.parse(o.startsAt) && now < Date.parse(o.endsAt))
-}
-
-/** The campaign price applies to this line (Kitchen Power: only at its exact quantity). */
-export function offerApplies(product: Product, quantity: number, now?: number): boolean {
-  const o = product.offer
-  return offerLive(product, now) && (o?.exactQuantity == null || o.exactQuantity === quantity)
-}
-
 /** One price rule per context; wholesale tiers will add an entry here. */
-const unitPrice: Record<PricingContext, (product: Product, quantity: number) => number> = {
-  retail: (product, quantity) =>
-    offerApplies(product, quantity) && product.offer
-      ? product.offer.unitPriceKobo
-      : product.unitPriceKobo,
+const unitPrice: Record<PricingContext, (product: Product) => number> = {
+  retail: (product) => product.unitPriceKobo,
 }
 
-/** Retail unit price for a quantity, campaign offer included (display estimate). */
-export const retailUnitPriceKobo = (product: Product, quantity: number) =>
-  unitPrice.retail(product, quantity)
-
-function unitPriceKobo(product: Product, context: PricingContext, quantity: number): number {
-  return unitPrice[context](product, quantity)
+function unitPriceKobo(product: Product, context: PricingContext): number {
+  return unitPrice[context](product)
 }
 
 export interface PricedLine {
@@ -180,14 +161,11 @@ export function priceCart(
       unknownLineKeys.push(lineKey(entry))
       continue
     }
-    const unit = unitPriceKobo(product, context, entry.quantity)
+    const unit = unitPriceKobo(product, context)
     const resolved = resolveOptions(product, entry.options)
-    // Gift sets are sold only while their campaign offer is live.
-    const sellable = product.offer?.type === 'gift_set' ? offerLive(product) : true
-    const issue =
-      product.isAvailable && sellable
-        ? (resolved.issue ?? quantityIssue(product, entry.quantity))
-        : 'unavailable'
+    const issue = product.isAvailable
+      ? (resolved.issue ?? quantityIssue(product, entry.quantity))
+      : 'unavailable'
     lines.push({
       key: lineKey(entry),
       product,

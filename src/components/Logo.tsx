@@ -1,12 +1,6 @@
 import { useState } from 'react'
 import { business } from '../config/business'
-
-/**
- * Christmas: the owner-supplied Santa-hat logo (public/brand/logo-christmas.webp)
- * replaces the original everywhere. Set to false after Christmas to show the
- * original again; neither asset is touched by the switch.
- */
-const CHRISTMAS_LOGO = true as boolean
+import { christmasLogoActive } from './logo-season'
 
 /**
  * Shows the original brand logo unaltered (resized copies of the master at
@@ -21,7 +15,7 @@ export function Logo({ className = 'h-10' }: { className?: string }) {
       </span>
     )
   }
-  if (CHRISTMAS_LOGO) {
+  if (christmasLogoActive()) {
     return (
       // Keeps the original logo's square footprint: the emblem fills it exactly (the circle is
       // 1/1.184 of the trimmed image's height) and the hat rises above, so no layout moves.

@@ -24,15 +24,20 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   refunded: 'Refunded',
 }
 
-/** Staff transitions offered in the admin UI. Mirrors admin_update_order_status(). */
-export const STAFF_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  pending_payment: ['cancelled'],
-  payment_confirmed: ['processing', 'refunded'],
-  processing: ['ready_for_dispatch', 'cancelled', 'refunded'],
-  ready_for_dispatch: ['dispatched', 'processing', 'cancelled', 'refunded'],
-  dispatched: ['delivered', 'ready_for_dispatch'],
-  delivered: ['completed', 'refunded'],
-  completed: ['refunded'],
-  cancelled: [],
-  refunded: [],
+/** Position in the normal flow; cancelled and refunded have none. */
+export function statusRank(status: OrderStatus): number | null {
+  const i = ORDER_STATUSES.indexOf(status)
+  return i <= ORDER_STATUSES.indexOf('completed') ? i : null
+}
+
+/**
+ * Whether admin_update_order_status() insists on a reason: moving back,
+ * cancelling, refunding, or reopening a completed, cancelled or refunded order.
+ */
+export function statusChangeNeedsReason(from: OrderStatus, to: OrderStatus): boolean {
+  const terminal = (s: OrderStatus) => s === 'cancelled' || s === 'refunded'
+  if (terminal(to) || terminal(from) || from === 'completed') return true
+  const a = statusRank(from)
+  const b = statusRank(to)
+  return a !== null && b !== null && b < a
 }

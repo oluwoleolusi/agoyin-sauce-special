@@ -28,7 +28,7 @@ describe('catalogue access', () => {
     const rows = await as(db, anon, (tx) =>
       tx.query<{ id: string }>('select id from public.products'),
     )
-    expect(rows.rows).toHaveLength(10) // includes the 3 Christmas gift sets
+    expect(rows.rows).toHaveLength(7)
     expect(rows.rows.map((r) => r.id)).not.toContain(PRODUCT.beans)
   })
 
@@ -253,13 +253,15 @@ describe('order status workflow', () => {
     ])
   })
 
-  it('rejects invalid transitions and staff confirmation of payment', async () => {
+  it('rejects staff confirmation of payment and fulfilling unpaid online orders', async () => {
     const operator = await createUser(db, { roles: ['order_operator'] })
     const order = await createOrder(db, checkoutPayload())
-    await expect(move(operator, order.order_id, 'payment_confirmed')).rejects.toThrow(/Cannot move/)
-    await expect(move(operator, order.order_id, 'delivered')).rejects.toThrow(/Cannot move/)
+    await expect(move(operator, order.order_id, 'payment_confirmed')).rejects.toThrow(
+      /not been confirmed/,
+    )
+    await expect(move(operator, order.order_id, 'delivered')).rejects.toThrow(/not paid/)
     const paid = await paidOrder()
-    await expect(move(operator, paid, 'cancelled', 'Customer asked')).rejects.toThrow(/Cannot move/)
+    await expect(move(operator, paid, 'cancelled', 'Customer asked')).rejects.toThrow(/refund/)
     await move(operator, paid, 'processing')
     await expect(move(operator, paid, 'cancelled', 'Customer asked')).rejects.toThrow(/refund/)
   })

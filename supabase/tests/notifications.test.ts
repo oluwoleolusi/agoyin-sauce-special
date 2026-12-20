@@ -86,13 +86,20 @@ async function events() {
 describe('transactional email queue', () => {
   it('queues order, dispatch, delivery, cancellation and refund emails once each', async () => {
     const operator = await createUser(db, { roles: ['order_operator'] })
-    const move = (id: string | undefined, to: string) =>
-      rpc(db, user(operator), 'admin_update_order_status', [id, to, 'Workflow step'])
+    // goodsBack: answers "did the goods come back?" when moving back after dispatch.
+    const move = (id: string | undefined, to: string, goodsBack: boolean | null = null) =>
+      rpc(db, user(operator), 'admin_update_order_status', [
+        id,
+        to,
+        'Workflow step',
+        goodsBack,
+        null,
+      ])
     const pod = await createOrder(db, checkoutPayload({ payment_method: 'pay_on_delivery' }))
     await move(pod.order_id, 'ready_for_dispatch')
     await supplyFrom(db, pod.order_id)
     await move(pod.order_id, 'dispatched')
-    await move(pod.order_id, 'ready_for_dispatch')
+    await move(pod.order_id, 'ready_for_dispatch', true)
     await move(pod.order_id, 'dispatched')
     await move(pod.order_id, 'delivered')
     const unpaid = await createOrder(db, checkoutPayload())
@@ -759,7 +766,7 @@ describe('welcome, gift and attention emails', () => {
 
   it('gives the business everything needed to prepare a gift order', () => {
     const email = renderEmail('business_new_order', giftOrder, ctx)
-    expect(email?.subject).toBe('New Christmas gift order AGY-9: ₦31,850 (paid online)')
+    expect(email?.subject).toBe('New gift order AGY-9: ₦31,850 (paid online)')
     expect(email?.text).toContain('Recipient: Mama Tunde · +2348030000000')
     expect(email?.text).toContain('Sender (name on the card): Ada')
     expect(email?.text).toContain('Card message (write exactly): “Merry Christmas!”')

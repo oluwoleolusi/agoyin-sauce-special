@@ -1,7 +1,5 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router'
-import { Spark } from '../components/Brand'
-import { CHRISTMAS, campaignState } from '../features/campaign/christmas'
 import { supabase } from '../lib/supabase'
 import { ReferralCapture } from '../features/attribution/ReferralCapture'
 import { SiteFooter } from './SiteFooter'
@@ -18,46 +16,6 @@ function PreviewBanner() {
   )
 }
 
-/**
- * Christmas 2026 announcement: a slow, looping marquee (text only, not a link);
- * disappears by itself when the offer ends. Reduced motion gets a still line.
- */
-function CampaignStrip() {
-  const state = campaignState()
-  if (state === 'ended') return null
-  const items = [
-    state === 'live' ? 'Christmas offers are now on' : `Christmas offers ${CHRISTMAS.period}`,
-    'Christmas gift sets',
-    'Special Christmas bundle prices',
-    'Free delivery on qualifying offers',
-  ]
-  // Each half of the track is wide enough for a 1920px screen; moving by half loops seamlessly.
-  const run = [...items, ...items, ...items]
-  return (
-    <div className="overflow-hidden bg-brand py-2 text-xs font-bold tracking-[0.12em] text-cream uppercase sm:text-sm">
-      <p className="sr-only">{items.join('. ')}.</p>
-      <div
-        aria-hidden="true"
-        className="flex w-max animate-marquee hover:[animation-play-state:paused] motion-reduce:hidden"
-      >
-        {[0, 1].map((half) => (
-          <span key={half} className="flex shrink-0">
-            {run.map((t, i) => (
-              <span key={i} className="flex items-center gap-4 pr-4 whitespace-nowrap">
-                {t}
-                <Spark className="size-2.5 text-gold" />
-              </span>
-            ))}
-          </span>
-        ))}
-      </div>
-      <p aria-hidden="true" className="hidden px-4 text-center motion-reduce:block">
-        {items[0]} · free delivery on qualifying offers
-      </p>
-    </div>
-  )
-}
-
 export function ScrollToTop() {
   const { pathname } = useLocation()
   useEffect(() => {
@@ -67,30 +25,7 @@ export function ScrollToTop() {
   return null
 }
 
-/**
- * Publishes the height above <main> (preview bar, campaign strip, header) as
- * --top-chrome, so a hero can fill exactly the rest of the first screen.
- */
-function useTopChrome() {
-  const main = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    const el = main.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const update = () => {
-      document.documentElement.style.setProperty('--top-chrome', `${String(el.offsetTop)}px`)
-    }
-    // Any change above <main> (a bar wrapping, fonts loading, the window resizing) resizes the body.
-    const observer = new ResizeObserver(update)
-    observer.observe(document.body)
-    return () => {
-      observer.disconnect()
-    }
-  }, [])
-  return main
-}
-
 export function RootLayout() {
-  const main = useTopChrome()
   return (
     <div className="flex min-h-dvh flex-col bg-cream">
       <a
@@ -100,11 +35,10 @@ export function RootLayout() {
         Skip to content
       </a>
       <PreviewBanner />
-      <CampaignStrip />
       <SiteHeader />
       <ScrollToTop />
       <ReferralCapture />
-      <main ref={main} id="main" className="flex flex-1 flex-col">
+      <main id="main" className="flex flex-1 flex-col">
         <Outlet />
       </main>
       <SiteFooter />

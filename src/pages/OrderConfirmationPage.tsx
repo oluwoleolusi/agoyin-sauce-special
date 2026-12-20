@@ -40,6 +40,15 @@ interface OrderSummary {
   subtotal_kobo: number
   discount_kobo: number
   delivery_fee_kobo: number
+  /** Gift Service charge (absent on older orders). */
+  gift_fee_kobo?: number
+  gift?: {
+    deliver_to: 'recipient' | 'sender'
+    recipient_name: string
+    sender_name: string
+    message: string | null
+    message_help: boolean
+  } | null
   total_kobo: number
   created_at: string
   items: {
@@ -230,6 +239,25 @@ export function OrderConfirmationPage() {
             </p>
           </section>
 
+          {summary.gift && (
+            <section className="rounded-[2rem] bg-surface p-6 ring-1 ring-ink/10 sm:p-8">
+              <h2 className="text-title">Gift Service</h2>
+              <p className="mt-3 text-ink-soft">
+                For <strong>{summary.gift.recipient_name}</strong>, from {summary.gift.sender_name}.{' '}
+                {summary.gift.deliver_to === 'recipient'
+                  ? 'We will deliver it to them.'
+                  : 'Delivered to you to present personally.'}
+              </p>
+              <p className="mt-2 text-ink-soft">
+                {summary.gift.message
+                  ? `Card message: “${summary.gift.message}”`
+                  : summary.gift.message_help
+                    ? 'We will help write your card message and contact you if we need anything.'
+                    : 'No card message: the card will carry your name.'}
+              </p>
+            </section>
+          )}
+
           <div className="flex flex-wrap gap-3">
             <ButtonLink to="/shop" variant="primary">
               Continue shopping
@@ -291,6 +319,12 @@ export function OrderConfirmationPage() {
               <dt>Delivery</dt>
               <dd>{formatNaira(summary.delivery_fee_kobo)}</dd>
             </div>
+            {(summary.gift_fee_kobo ?? 0) > 0 && (
+              <div className="flex justify-between">
+                <dt>Gift Service</dt>
+                <dd>{formatNaira(summary.gift_fee_kobo ?? 0)}</dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between border-t border-ink/15 pt-3 text-2xl font-extrabold text-ink tabular-nums">
               <dt>Total</dt>
               <dd>{formatNaira(summary.total_kobo)}</dd>

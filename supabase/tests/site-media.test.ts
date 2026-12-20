@@ -42,11 +42,8 @@ describe('homepage hero preload (index.html)', () => {
   it('names the same hero files and widths as the config', async () => {
     const { readFileSync } = await import('node:fs')
     const html = readFileSync(join(process.cwd(), 'index.html'), 'utf8')
-    // Christmas homepage hero; restore-points/homepage-pre-christmas has the regular one.
-    for (const hero of [siteImages.giftsHeroMobile, siteImages.giftsHeroDesktop]) {
-      // Same base and widths; Prettier may wrap the entry across lines.
-      const entry = `'${hero.base}',\\s*\\[${hero.widths.join(', ')}\\]`
-      expect(html).toMatch(new RegExp(entry))
+    for (const hero of [siteImages.heroMobile, siteImages.heroDesktop]) {
+      expect(html).toContain(`'${hero.base}', [${hero.widths.join(', ')}]`)
     }
   })
 })

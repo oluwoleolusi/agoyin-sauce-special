@@ -1,13 +1,8 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
-import { createBrowserRouter, type RouteObject } from 'react-router'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router'
 import { Spinner } from './components/Spinner'
 import { RootLayout } from './layouts/RootLayout'
 import { CartPage } from './pages/CartPage'
-import {
-  ChristmasGiftsPage,
-  ChristmasKitchenPowerPage,
-  ChristmasSalePage,
-} from './pages/ChristmasPages'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProductPage } from './pages/ProductPage'
@@ -15,8 +10,7 @@ import { ShopPage } from './pages/ShopPage'
 
 const AdminApp = lazy(() => import('./features/admin/AdminApp'))
 
-// The shopping path (home, shop, product, cart, and the Christmas pages the
-// homepage already uses) is in the main bundle; the
+// The shopping path (home, shop, product, cart) is in the main bundle; the
 // other pages load on first visit, which keeps the first download small.
 function page<K extends string, T extends Record<K, ComponentType>>(
   load: () => Promise<T>,
@@ -80,9 +74,11 @@ export const routes: RouteObject[] = [
       { path: 'shop', element: <ShopPage /> },
       { path: 'products/:slug', element: <ProductPage /> },
       { path: 'cart', element: <CartPage /> },
-      { path: 'christmas-sale', element: <ChristmasSalePage /> },
-      { path: 'christmas-kitchen-power', element: <ChristmasKitchenPowerPage /> },
-      { path: 'christmas-gifts', element: <ChristmasGiftsPage /> },
+      // Christmas 2026 has ended (pages kept in restore-points/christmas-2026); old links go to the shop.
+      ...['christmas-sale', 'christmas-kitchen-power', 'christmas-gifts'].map((path) => ({
+        path,
+        element: <Navigate to="/shop" replace />,
+      })),
       {
         path: 'checkout',
         element: (

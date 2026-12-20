@@ -107,7 +107,7 @@ export async function handleCheckout(request: Request, deps: CheckoutDeps): Prom
       marketing_opt_in: body.marketing_opt_in === true,
       // Links the browser's cart to the order (abandoned-cart reporting only).
       ...(typeof body.cart_id === 'string' ? { cart_id: body.cart_id } : {}),
-      // Christmas gift sets: recipient and card details, validated by the database.
+      // Gift Service: recipient and card details, validated by the database.
       ...(typeof body.gift === 'object' && body.gift !== null && !Array.isArray(body.gift)
         ? { gift: body.gift }
         : {}),

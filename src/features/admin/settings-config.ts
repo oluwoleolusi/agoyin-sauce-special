@@ -119,10 +119,17 @@ export const SETTING_DEFS: SettingDef[] = [
     kind: 'minutes',
   },
   {
+    key: 'gift_service_fee_kobo',
+    section: 'checkout',
+    label: 'Gift Service charge',
+    help: 'Flat charge per retail order for gift packaging and a personalised card. Added to the order total; gift orders are paid online.',
+    kind: 'naira',
+  },
+  {
     key: 'abandoned_cart_minutes',
     section: 'checkout',
     label: 'Abandoned cart after',
-    help: 'Minutes without cart activity before a cart counts as abandoned (5 to 10,080). Reporting only: no email is sent.',
+    help: 'Minutes without cart activity before a cart counts as abandoned (5 to 10,080). The business inbox gets one email per abandoned cart that left contact details; shoppers get none.',
     kind: 'minutes',
   },
   {

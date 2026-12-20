@@ -64,8 +64,8 @@ export interface Quote {
   discount_kobo: number
   delivery_fee_kobo: number | null
   total_kobo: number | null
-  /** A Christmas offer in the order makes its delivery free. */
-  free_delivery?: boolean
+  /** Gift Service charge (server-set; 0 when not a gift). */
+  gift_fee_kobo?: number
   delivery: {
     status: string
     zone_code: string | null
@@ -102,9 +102,15 @@ export interface WholesaleOrder {
 const pricingPayload = (w?: WholesaleOrder) =>
   w ? { pricing_context: 'wholesale', ...(w.quoteId ? { quote_id: w.quoteId } : {}) } : {}
 
-export function quotePayload(lines: CartLine[], form: CheckoutForm, wholesale?: WholesaleOrder) {
+export function quotePayload(
+  lines: CartLine[],
+  form: CheckoutForm,
+  wholesale?: WholesaleOrder,
+  isGift = false,
+) {
   return {
     ...pricingPayload(wholesale),
+    ...(isGift ? { gift: true } : {}),
     items: itemsPayload(lines),
     delivery: {
       state: form.state,
@@ -124,9 +130,10 @@ export async function fetchQuote(
   lines: CartLine[],
   form: CheckoutForm,
   wholesale?: WholesaleOrder,
+  isGift = false,
 ): Promise<Quote> {
   if (!supabase) throw new Error('Checkout is not available in preview mode.')
-  return callRpc<Quote>('quote_order', { p: quotePayload(lines, form, wholesale) })
+  return callRpc<Quote>('quote_order', { p: quotePayload(lines, form, wholesale, isGift) })
 }
 
 export interface CheckoutResponse {

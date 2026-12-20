@@ -39,8 +39,15 @@ const enable = () =>
     `update public.app_settings set value = 'true' where key = 'affiliate_level_progression_enabled'`,
   )
 const progress = () => rpc<Progress>(db, user(affiliate.userId), 'my_affiliate_level_progress')
+// Refunds after delivery answer "did the goods come back?" with no (stock unchanged).
 const move = (orderId: string, to: string) =>
-  rpc(db, user(operator), 'admin_update_order_status', [orderId, to, 'Routine update'])
+  rpc(db, user(operator), 'admin_update_order_status', [
+    orderId,
+    to,
+    'Routine update',
+    to === 'refunded' ? false : null,
+    null,
+  ])
 
 // 10 × 800g = ₦125,300: above the ₦120,000 Level 2 threshold.
 async function order(quantity = 10, extra: Record<string, unknown> = {}) {

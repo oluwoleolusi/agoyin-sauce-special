@@ -7,17 +7,14 @@ import { Spinner } from '../../components/Spinner'
 import { useAsync } from '../../hooks/useAsync'
 import { formatLagosDateTime } from '../../lib/dates'
 import { formatNaira } from '../../lib/money'
-import { requireSupabase } from '../../lib/supabase'
-import { ORDER_STATUS_LABELS, ORDER_STATUSES, type OrderStatus } from '../orders/status'
+import { callRpc, requireSupabase } from '../../lib/supabase'
 import {
-  FULFILMENT_ROUTE_TEXT,
-  noteRequired,
-  statusChangeReason,
-  attentionText,
-  fulfilmentRoute,
-  orderActions,
-  type Action,
-} from './order-actions'
+  ORDER_STATUS_LABELS,
+  ORDER_STATUSES,
+  statusChangeNeedsReason,
+  type OrderStatus,
+} from '../orders/status'
+import { FULFILMENT_ROUTE_TEXT, attentionText, fulfilmentRoute } from './order-actions'
 import { ItemThumb } from '../catalogue/ProductImage'
 import { stateLabel } from '../checkout/nigerian-states'
 import { StatusBadge, type BadgeTone } from '../../components/StatusBadge'
@@ -49,6 +46,7 @@ interface OrderRow {
   }
   subtotal_kobo: number
   delivery_fee_kobo: number
+  gift_fee_kobo: number
   total_kobo: number
   needs_attention: string | null
   fulfilment_location_id: string | null
@@ -62,35 +60,92 @@ function statusTone(status: OrderStatus): BadgeTone {
   return 'info'
 }
 
+/** One row of admin_all_orders(): an online (AGY-) or offline (OFS-) order. */
+interface ListRow {
+  kind: 'online' | 'offline'
+  id: string
+  reference: string
+  placed_at: string
+  customer_name: string | null
+  customer_phone: string | null
+  state: string | null
+  status: string
+  shared_status: SharedStatus
+  payment_method: string | null
+  payment_status: string
+  pricing_context: 'retail' | 'wholesale'
+  total_kobo: number
+  needs_attention: string | null
+  is_gift: boolean
+  needs_preparation: boolean
+  needs_procurement: boolean
+  channel: string | null
+}
+
+/** Statuses shared by both kinds of order (see admin_all_orders). */
+const SHARED_STATUSES = [
+  ['awaiting_payment', 'Awaiting payment'],
+  ['received', 'Received'],
+  ['processing', 'Processing'],
+  ['ready_for_dispatch', 'Ready for dispatch'],
+  ['dispatched', 'Dispatched'],
+  ['delivered', 'Delivered'],
+  ['completed', 'Completed'],
+  ['cancelled', 'Cancelled'],
+  ['refunded', 'Refunded'],
+] as const
+type SharedStatus = (typeof SHARED_STATUSES)[number][0]
+const SHARED_LABELS = Object.fromEntries(SHARED_STATUSES) as Record<SharedStatus, string>
+
+function sharedTone(status: SharedStatus): BadgeTone {
+  if (status === 'cancelled' || status === 'refunded') return 'danger'
+  if (status === 'completed') return 'success'
+  if (status === 'awaiting_payment') return 'warning'
+  return 'info'
+}
+
+/** What Processing means for this order: prepare, procure, or both. */
+function workLabel(o: Pick<ListRow, 'needs_preparation' | 'needs_procurement'>): string | null {
+  if (o.needs_preparation && o.needs_procurement) return 'Procure and prepare'
+  if (o.needs_preparation) return 'Prepare'
+  if (o.needs_procurement) return 'Procure'
+  return null
+}
+
+const OFFLINE_PAYMENT_LABELS: Record<string, string> = {
+  paid: 'Paid',
+  part_paid: 'Part-paid',
+  unpaid: 'Not paid',
+}
+
 export function AdminOrders() {
-  const [status, setStatus] = useState<OrderStatus | ''>('')
+  const [status, setStatus] = useState<SharedStatus | ''>('')
+  const [kind, setKind] = useState<'' | 'online' | 'offline'>('')
   const [attentionOnly, setAttentionOnly] = useState(false)
   const [search, setSearch] = useState('')
   const [term, setTerm] = useState('')
-  const orders = useAsync(async () => {
-    let query = requireSupabase()
-      .from('orders')
-      .select(
-        'id, order_number, status, payment_method, payment_status, pricing_context, contact_name, phone_e164, state, total_kobo, needs_attention, created_at',
-      )
-      .order('created_at', { ascending: false })
-      .limit(100)
-    if (status) query = query.eq('status', status)
-    if (attentionOnly) query = query.not('needs_attention', 'is', null)
-    // Characters with meaning in PostgREST filters are dropped from the search.
-    const t = term.replace(/[^\p{L}\p{N}@+ -]/gu, '').trim()
-    if (t)
-      query = query.or(
-        `order_number.ilike.*${t}*,contact_name.ilike.*${t}*,phone_e164.ilike.*${t}*,email.ilike.*${t}*`,
-      )
-    const { data, error } = await query
-    if (error) throw error
-    return data as OrderRow[]
-  }, [status, attentionOnly, term])
+  const orders = useAsync(
+    () =>
+      callRpc<ListRow[]>('admin_all_orders', {
+        p_search: term.trim() || null,
+        p_status: status || null,
+        p_kind: kind || null,
+        p_attention_only: attentionOnly,
+        p_limit: 200,
+      }),
+    [status, kind, attentionOnly, term],
+  )
 
   return (
     <div>
-      <AdminTitle description="Find an order, open it to see everything about it and take the next step. Newest first.">
+      <AdminTitle
+        description="Online (AGY-) and offline (OFS-) orders together, newest first. Open one to see everything about it and change its status."
+        action={
+          <Link to="/admin/offline-sales" className="text-sm font-semibold underline">
+            Record an offline sale
+          </Link>
+        }
+      >
         Orders
       </AdminTitle>
       <div className="mb-4 flex flex-wrap items-end gap-4">
@@ -122,15 +177,27 @@ export function AdminOrders() {
           <Select
             value={status}
             onChange={(e) => {
-              setStatus(e.target.value as OrderStatus | '')
+              setStatus(e.target.value as SharedStatus | '')
             }}
           >
             <option value="">All</option>
-            {ORDER_STATUSES.map((s) => (
+            {SHARED_STATUSES.map(([s, label]) => (
               <option key={s} value={s}>
-                {ORDER_STATUS_LABELS[s]}
+                {label}
               </option>
             ))}
+          </Select>
+        </AdminField>
+        <AdminField label="Type">
+          <Select
+            value={kind}
+            onChange={(e) => {
+              setKind(e.target.value as '' | 'online' | 'offline')
+            }}
+          >
+            <option value="">Online and offline</option>
+            <option value="online">Online only</option>
+            <option value="offline">Offline only</option>
           </Select>
         </AdminField>
         <label className="flex items-center gap-2 text-sm">
@@ -151,7 +218,7 @@ export function AdminOrders() {
         <DataTable
           label="Orders"
           rows={orders.data}
-          rowKey={(o) => o.id}
+          rowKey={(o) => `${o.kind}:${o.id}`}
           empty="No orders match these filters."
           columns={[
             {
@@ -159,11 +226,19 @@ export function AdminOrders() {
               primary: true,
               cell: (o) => (
                 <>
-                  <Link to={`/admin/orders/${o.id}`} className="font-semibold text-ink underline">
-                    {o.order_number}
+                  <Link
+                    to={
+                      o.kind === 'online' ? `/admin/orders/${o.id}` : `/admin/offline-sales/${o.id}`
+                    }
+                    className="font-semibold text-ink underline"
+                  >
+                    {o.reference}
                   </Link>
                   <span className="block text-xs font-normal text-ink-muted">
-                    {formatLagosDateTime(o.created_at)}
+                    {o.kind === 'online'
+                      ? 'Online'
+                      : `Offline · ${o.channel?.replace(/_/g, ' ') ?? ''}`}{' '}
+                    · {formatLagosDateTime(o.placed_at)}
                   </span>
                 </>
               ),
@@ -172,37 +247,50 @@ export function AdminOrders() {
               header: 'Customer',
               cell: (o) => (
                 <>
-                  {o.contact_name}
+                  {o.customer_name ?? '—'}
                   <span className="block text-xs text-ink-muted">
-                    {o.phone_e164} · {stateLabel(o.state)}
+                    {[o.customer_phone, o.state ? stateLabel(o.state) : null]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                 </>
               ),
             },
             {
               header: 'Status',
-              cell: (o) => (
-                <>
-                  <StatusBadge tone={statusTone(o.status)}>
-                    {ORDER_STATUS_LABELS[o.status]}
-                  </StatusBadge>
-                  {o.pricing_context === 'wholesale' && (
-                    <span className="ml-1">
-                      <StatusBadge tone="info">Wholesale</StatusBadge>
-                    </span>
-                  )}
-                  {o.needs_attention && (
-                    <span className="mt-1 block text-xs font-semibold text-brand-deep">
-                      Needs attention: {attentionText(o.needs_attention)}
-                    </span>
-                  )}
-                </>
-              ),
+              cell: (o) => {
+                const work = o.shared_status === 'processing' ? workLabel(o) : null
+                return (
+                  <>
+                    <StatusBadge tone={sharedTone(o.shared_status)}>
+                      {SHARED_LABELS[o.shared_status]}
+                      {work ? ` · ${work}` : ''}
+                    </StatusBadge>
+                    {o.pricing_context === 'wholesale' && (
+                      <span className="ml-1">
+                        <StatusBadge tone="info">Wholesale</StatusBadge>
+                      </span>
+                    )}
+                    {o.is_gift && (
+                      <span className="ml-1">
+                        <StatusBadge tone="info">Gift</StatusBadge>
+                      </span>
+                    )}
+                    {o.needs_attention && (
+                      <span className="mt-1 block text-xs font-semibold text-brand-deep">
+                        Needs attention: {attentionText(o.needs_attention)}
+                      </span>
+                    )}
+                  </>
+                )
+              },
             },
             {
               header: 'Payment',
               cell: (o) =>
-                `${o.payment_method === 'paystack' ? 'Online' : 'Pay on Delivery'} · ${PAYMENT_LABELS[o.payment_status] ?? o.payment_status}`,
+                o.kind === 'online'
+                  ? `${o.payment_method === 'paystack' ? 'Online' : 'Pay on Delivery'} · ${PAYMENT_LABELS[o.payment_status] ?? o.payment_status}`
+                  : (OFFLINE_PAYMENT_LABELS[o.payment_status] ?? o.payment_status),
             },
             {
               header: 'Total',
@@ -320,7 +408,12 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
 
 export function AdminOrderDetail() {
   const { orderId = '' } = useParams()
-  const [action, setAction] = useState<Action | 'collected' | 'failed' | null>(null)
+  const [action, setAction] = useState<{ to: OrderStatus } | 'collected' | 'failed' | null>(null)
+  const [target, setTarget] = useState<OrderStatus | ''>('')
+  // Asked when the order has left the building and is moved back or cancelled.
+  const [goodsAsked, setGoodsAsked] = useState(false)
+  const [goodsBack, setGoodsBack] = useState<'' | 'yes' | 'no'>('')
+  const [returnPlace, setReturnPlace] = useState('')
   const [note, setNote] = useState('')
   const [noteError, setNoteError] = useState<string | null>(null)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
@@ -382,19 +475,28 @@ export function AdminOrderDetail() {
     detail.reload()
   }
 
-  function open(a: Action | 'collected' | 'failed') {
+  function open(a: { to: OrderStatus } | 'collected' | 'failed') {
     setAction(a)
     setNote('')
     setNoteError(null)
     setMessage(null)
+    setGoodsAsked(false)
+    setGoodsBack('')
+    setReturnPlace('')
   }
 
-  async function confirm() {
+  async function confirm(from: OrderStatus) {
     if (!action) return
-    const change = typeof action === 'object' ? statusChangeReason(action, note) : null
-    if (change && 'error' in change) {
-      setNoteError(change.error)
-      return
+    const reason = note.trim()
+    if (typeof action === 'object') {
+      if (statusChangeNeedsReason(from, action.to) && reason.length < 3) {
+        setNoteError('Please give a reason (at least 3 characters).')
+        return
+      }
+      if (goodsAsked && !goodsBack) {
+        setNoteError('Say whether the goods came back.')
+        return
+      }
     }
     const client = requireSupabase()
     const { error } =
@@ -402,13 +504,21 @@ export function AdminOrderDetail() {
         ? await client.rpc('admin_update_order_status', {
             p_order_id: orderId,
             p_to: action.to,
-            p_reason: change?.reason ?? null,
+            p_reason: reason || null,
+            p_goods_returned: goodsAsked ? goodsBack === 'yes' : null,
+            p_return_location:
+              goodsAsked && goodsBack === 'yes' && returnPlace ? returnPlace : null,
           })
         : await client.rpc('admin_record_pod_collection', {
             p_order_id: orderId,
             p_status: action,
             p_note: note,
           })
+    if (error && 'hint' in error && error.hint === 'confirm_goods_return') {
+      setGoodsAsked(true)
+      setNoteError(null)
+      return
+    }
     const done =
       typeof action === 'object'
         ? `Order moved to “${ORDER_STATUS_LABELS[action.to]}”.`
@@ -437,13 +547,15 @@ export function AdminOrderDetail() {
   const { order, items, history, payments, attribution, gift } = detail.data
   const paid = order.payment_status === 'paid'
   const route = fulfilmentRoute(items, gift !== null)
-  const actions = orderActions(order.status, paid, route)
   const pod = order.payment_method === 'pay_on_delivery'
   const canCollect =
     pod &&
     ['dispatched', 'delivered'].includes(order.status) &&
     order.pod_collection_status !== 'collected'
-  const needsNote = typeof action === 'object' && action !== null && noteRequired(action)
+  const needsNote =
+    typeof action === 'object' &&
+    action !== null &&
+    statusChangeNeedsReason(order.status, action.to)
   const current = detail.data.places.find((p) => p.id === order.fulfilment_location_id)
   const currentIsReal = current !== undefined && !current.holds_unassigned
   const canPlace = !['cancelled', 'refunded'].includes(order.status)
@@ -493,72 +605,66 @@ export function AdminOrderDetail() {
             {['payment_confirmed', 'processing', 'ready_for_dispatch'].includes(order.status) && (
               <p className="mb-3 text-sm text-ink-muted">{FULFILMENT_ROUTE_TEXT[route]}</p>
             )}
-            {actions.length === 0 && !canCollect ? (
-              <p className="text-ink-muted">
-                Nothing more to do: this order is {ORDER_STATUS_LABELS[order.status].toLowerCase()}.
-              </p>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {actions
-                  .filter((a) => a.kind === 'primary')
-                  .map((a) => (
-                    <Button
-                      key={a.to}
-                      size="sm"
-                      onClick={() => {
-                        open(a)
-                      }}
-                    >
-                      {a.label}
-                    </Button>
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (target) open({ to: target })
+              }}
+            >
+              <AdminField label="Change status to">
+                <Select
+                  value={target}
+                  onChange={(e) => {
+                    setTarget(e.target.value as OrderStatus | '')
+                  }}
+                >
+                  <option value="">Choose…</option>
+                  {ORDER_STATUSES.filter((s) => s !== order.status).map((s) => (
+                    <option key={s} value={s}>
+                      {ORDER_STATUS_LABELS[s]}
+                    </option>
                   ))}
-                {canCollect && (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        open('collected')
-                      }}
-                    >
-                      Cash collected
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        open('failed')
-                      }}
-                    >
-                      Collection failed
-                    </Button>
-                  </>
-                )}
-              </div>
-            )}
+                </Select>
+              </AdminField>
+              <Button type="submit" size="sm" disabled={!target}>
+                Change status
+              </Button>
+              {canCollect && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    type="button"
+                    onClick={() => {
+                      open('collected')
+                    }}
+                  >
+                    Cash collected
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    type="button"
+                    onClick={() => {
+                      open('failed')
+                    }}
+                  >
+                    Collection failed
+                  </Button>
+                </>
+              )}
+            </form>
+            <p className="text-xs text-ink-muted">
+              Any status can be chosen, forward or back. Moving back, cancelling, refunding or
+              reopening needs a reason. Completed needs full payment. Recording a refund never sends
+              money: refund in Paystack or by transfer first.
+            </p>
             {order.status === 'delivered' && !paid && (
               <p className="text-warning">
                 The order can be completed once payment is received
                 {pod ? ' (record the cash collection first)' : ''}.
               </p>
-            )}
-            {actions.some((a) => a.kind !== 'primary') && (
-              <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-ink/10 pt-3">
-                {actions
-                  .filter((a) => a.kind !== 'primary')
-                  .map((a) => (
-                    <button
-                      key={a.to}
-                      type="button"
-                      onClick={() => {
-                        open(a)
-                      }}
-                      className={`text-sm font-semibold underline underline-offset-4 ${a.kind === 'danger' ? 'text-brand-deep' : 'text-ink'}`}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-              </div>
             )}
           </Panel>
 
@@ -590,11 +696,18 @@ export function AdminOrderDetail() {
                 <dt>Items</dt>
                 <dd className="tabular-nums">{formatNaira(order.subtotal_kobo)}</dd>
               </div>
-              {order.subtotal_kobo + order.delivery_fee_kobo !== order.total_kobo && (
+              {order.subtotal_kobo + order.delivery_fee_kobo + order.gift_fee_kobo !==
+                order.total_kobo && (
                 <div className="flex justify-between">
                   <dt>Discount</dt>
                   <dd className="tabular-nums">
-                    −{formatNaira(order.subtotal_kobo + order.delivery_fee_kobo - order.total_kobo)}
+                    −
+                    {formatNaira(
+                      order.subtotal_kobo +
+                        order.delivery_fee_kobo +
+                        order.gift_fee_kobo -
+                        order.total_kobo,
+                    )}
                   </dd>
                 </div>
               )}
@@ -602,6 +715,12 @@ export function AdminOrderDetail() {
                 <dt>Delivery</dt>
                 <dd className="tabular-nums">{formatNaira(order.delivery_fee_kobo)}</dd>
               </div>
+              {order.gift_fee_kobo > 0 && (
+                <div className="flex justify-between">
+                  <dt>Gift Service</dt>
+                  <dd className="tabular-nums">{formatNaira(order.gift_fee_kobo)}</dd>
+                </div>
+              )}
               <div className="flex justify-between text-base font-bold text-ink">
                 <dt>Total</dt>
                 <dd className="tabular-nums">{formatNaira(order.total_kobo)}</dd>
@@ -642,7 +761,10 @@ export function AdminOrderDetail() {
             <ol className="space-y-3 border-l-2 border-ink/10 pl-4">
               {[...history].reverse().map((h) => (
                 <li key={h.id}>
-                  <span className="font-semibold text-ink">{ORDER_STATUS_LABELS[h.to_status]}</span>
+                  <span className="font-semibold text-ink">
+                    {h.from_status ? `${ORDER_STATUS_LABELS[h.from_status]} → ` : ''}
+                    {ORDER_STATUS_LABELS[h.to_status]}
+                  </span>
                   <span className="block text-xs text-ink-muted">
                     {formatLagosDateTime(h.created_at)} ·{' '}
                     {ACTOR_LABELS[h.actor_type] ?? h.actor_type}
@@ -715,7 +837,7 @@ export function AdminOrderDetail() {
             </p>
           </Panel>
           {gift && (
-            <Panel title="Christmas gift">
+            <Panel title="Gift Service">
               <dl className="space-y-1">
                 <div>
                   <dt className="inline text-ink-muted">Deliver to: </dt>
@@ -847,35 +969,86 @@ export function AdminOrderDetail() {
         open={action !== null}
         title={
           typeof action === 'object' && action
-            ? `${action.label}?`
+            ? `Move this order to “${ORDER_STATUS_LABELS[action.to]}”?`
             : action === 'collected'
               ? 'Record cash collected?'
               : 'Record failed collection?'
         }
-        confirmLabel={typeof action === 'object' && action ? action.label : 'Record'}
-        // Cancelling, refunding and moving an order back are never confirmed by Enter.
-        destructive={
-          typeof action === 'object' &&
-          action !== null &&
-          (action.label === 'Cancel order' ||
-            action.label === 'Record refund' ||
-            action.label.startsWith('Move back'))
-        }
+        confirmLabel={typeof action === 'object' && action ? 'Change status' : 'Record'}
+        // Corrections, cancellations and refunds are never confirmed by Enter.
+        destructive={needsNote}
         onCancel={() => {
           setAction(null)
         }}
-        onConfirm={() => void confirm()}
+        onConfirm={() => void confirm(order.status)}
       >
         <p>
           {typeof action === 'object' && action
-            ? action.help
+            ? action.to === 'refunded'
+              ? 'Records that the customer’s money has been returned. This does not send money: make the refund in Paystack or by transfer first.'
+              : action.to === 'cancelled'
+                ? 'Cancels the order and releases any stock held for it.'
+                : `From “${ORDER_STATUS_LABELS[order.status]}”. The customer gets the email for this status only the first time the order reaches it.`
             : action === 'collected'
               ? `Confirms that ${formatNaira(order.total_kobo)} was collected from the customer.`
               : 'Records that the rider could not collect payment.'}
         </p>
+        {goodsAsked && (
+          <fieldset className="space-y-2 rounded-xl bg-stone p-3">
+            <legend className="font-semibold text-ink">
+              This order left with the rider or customer. Did the goods physically come back?
+            </legend>
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="goods-back"
+                className="accent-brand"
+                checked={goodsBack === 'yes'}
+                onChange={() => {
+                  setGoodsBack('yes')
+                  setNoteError(null)
+                }}
+              />
+              Yes, put them back in stock
+            </label>
+            {goodsBack === 'yes' && (
+              <AdminField label="Back into stock at">
+                <Select
+                  value={returnPlace}
+                  onChange={(e) => {
+                    setReturnPlace(e.target.value)
+                  }}
+                >
+                  <option value="">Where it was supplied from</option>
+                  {detail.data.places
+                    .filter((p) => !p.holds_unassigned)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </Select>
+              </AdminField>
+            )}
+            <label className="flex items-center gap-2">
+              <input
+                type="radio"
+                name="goods-back"
+                className="accent-brand"
+                checked={goodsBack === 'no'}
+                onChange={() => {
+                  setGoodsBack('no')
+                  setNoteError(null)
+                }}
+              />
+              No, stock stays as it is
+            </label>
+          </fieldset>
+        )}
         <label className="block">
           <span className="mb-1 block font-semibold text-ink">
-            Note {needsNote ? '(required)' : '(optional)'}
+            {typeof action === 'object' && action ? 'Reason' : 'Note'}{' '}
+            {needsNote ? '(required)' : '(optional)'}
           </span>
           <TextInput
             value={note}

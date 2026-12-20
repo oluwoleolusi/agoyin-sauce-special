@@ -10,14 +10,6 @@ import { useAuth } from '../features/auth/auth-context'
 import { useCart } from '../features/cart/cart-context'
 import { linkCartToOrder, reportCart } from '../features/cart/cart-tracking'
 import { priceCart } from '../features/cart/pricing'
-import {
-  emptyGift,
-  giftPayload,
-  MESSAGE_MAX,
-  validateGift,
-  type GiftDetails,
-  type GiftErrors,
-} from '../features/campaign/gift'
 import { leadTimeLabel } from '../features/catalogue/format'
 import { ItemThumb } from '../features/catalogue/ProductImage'
 import { useCatalogue } from '../features/catalogue/useCatalogue'
@@ -30,6 +22,15 @@ import {
   type ServerError,
   type WholesaleOrder,
 } from '../features/checkout/checkout-api'
+import {
+  emptyGift,
+  GIFT_FEE_FALLBACK_KOBO,
+  giftPayload,
+  MESSAGE_MAX,
+  validateGift,
+  type GiftDetails,
+  type GiftErrors,
+} from '../features/checkout/gift'
 import { NIGERIAN_STATES, stateLabel } from '../features/checkout/nigerian-states'
 import { fieldForServerError, validateCheckoutForm } from '../features/checkout/validation'
 import { rememberOrderToken } from '../features/orders/order-tokens'
@@ -56,6 +57,7 @@ const emptyForm: CheckoutForm = {
 }
 
 const podReasons: Record<string, string> = {
+  gift_order: 'Gift orders are paid online.',
   zone_not_enabled:
     'Pay on Delivery is available in Lagos, Mowe and Redemption Camp. Please pay online for this location.',
   product_not_eligible:
@@ -127,13 +129,19 @@ const inputClass =
 const sectionClass = 'space-y-4 rounded-[2rem] bg-surface p-6 ring-1 ring-ink/10 sm:p-8'
 const legendClass =
   'float-left mb-6 flex w-full items-center gap-3 text-title font-bold text-ink [&+*]:clear-both'
-/** Recipient and card details for a Christmas Gift Set (one per order). */
+/** The Gift Service tick box and, once ticked, recipient and card details (one per order). */
 function GiftFields({
+  on,
+  setOn,
+  feeKobo,
   gift,
   setGift,
   errors,
   id,
 }: {
+  on: boolean
+  setOn: (on: boolean) => void
+  feeKobo: number
   gift: GiftDetails
   setGift: (update: (g: GiftDetails) => GiftDetails) => void
   errors: GiftErrors
@@ -172,102 +180,124 @@ function GiftFields({
         >
           ★
         </span>
-        Gift details
+        Sending it as a gift?
       </legend>
-      <fieldset className="space-y-2">
-        <legend className="mb-2 text-sm font-bold text-ink">Deliver the gift to</legend>
-        <label className={choice}>
-          <input
-            type="radio"
-            name="gift-deliver-to"
-            className="mt-1 size-5 accent-brand"
-            checked={gift.deliverTo === 'recipient'}
-            onChange={() => {
-              set('deliverTo', 'recipient')
-            }}
-          />
-          <span className="font-semibold text-ink">The recipient, at their address in Lagos</span>
-        </label>
-        <label className={choice}>
-          <input
-            type="radio"
-            name="gift-deliver-to"
-            className="mt-1 size-5 accent-brand"
-            checked={gift.deliverTo === 'sender'}
-            onChange={() => {
-              set('deliverTo', 'sender')
-            }}
-          />
-          <span className="font-semibold text-ink">Me, so I can present it personally</span>
-        </label>
-        {errors.deliverTo && (
-          <p className="text-sm font-bold text-brand-deep">{errors.deliverTo}</p>
-        )}
-      </fieldset>
-      {text('recipientName', 'Recipient’s full name')}
-      {gift.deliverTo === 'recipient' &&
-        text('recipientPhone', 'Recipient’s phone number', {
-          type: 'tel',
-          hint: 'Our dispatch rider uses this to arrange delivery with them.',
-        })}
-      {text('senderName', 'From (as it should appear on the card)')}
-      <Field
-        id={id('gift-message')}
-        label={gift.messageHelp ? 'Your message (optional)' : 'Your personal message for the card'}
-        error={errors.message}
-        hint={`Handwritten on the card exactly as you write it. Up to ${String(MESSAGE_MAX)} characters.`}
-      >
-        <textarea
-          id={id('gift-message')}
-          rows={4}
-          maxLength={MESSAGE_MAX}
-          className={inputClass}
-          value={gift.message}
-          aria-invalid={Boolean(errors.message)}
-          onChange={(e) => {
-            set('message', e.target.value)
-          }}
-        />
-      </Field>
-      <label className="flex items-start gap-3 text-[0.95rem] text-ink-soft">
+      <label className={choice}>
         <input
           type="checkbox"
           className="mt-1 size-5 shrink-0 accent-brand"
-          checked={gift.messageHelp}
+          checked={on}
           onChange={(e) => {
-            set('messageHelp', e.target.checked)
+            setOn(e.target.checked)
           }}
         />
-        <span>Help me write my message</span>
+        <span>
+          <span className="block font-semibold text-ink">
+            Gift Service — {formatNaira(feeKobo)}
+          </span>
+          <span className="text-sm text-ink-muted">
+            Includes gift packaging and a personalised gift card with your optional message.
+          </span>
+        </span>
       </label>
-      {gift.messageHelp && (
-        <div className="space-y-4 rounded-2xl bg-stone p-4">
-          <p className="text-sm text-ink-muted">
-            Tell us who the recipient is and what you would like to communicate. We’ll help you
-            craft a thoughtful message for the occasion.
-          </p>
-          {text('helpRelationship', 'Who is the recipient to you?')}
+      {on && (
+        <>
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-bold text-ink">Deliver the gift to</legend>
+            <label className={choice}>
+              <input
+                type="radio"
+                name="gift-deliver-to"
+                className="mt-1 size-5 accent-brand"
+                checked={gift.deliverTo === 'recipient'}
+                onChange={() => {
+                  set('deliverTo', 'recipient')
+                }}
+              />
+              <span className="font-semibold text-ink">The recipient, at their address</span>
+            </label>
+            <label className={choice}>
+              <input
+                type="radio"
+                name="gift-deliver-to"
+                className="mt-1 size-5 accent-brand"
+                checked={gift.deliverTo === 'sender'}
+                onChange={() => {
+                  set('deliverTo', 'sender')
+                }}
+              />
+              <span className="font-semibold text-ink">Me, so I can present it personally</span>
+            </label>
+            {errors.deliverTo && (
+              <p className="text-sm font-bold text-brand-deep">{errors.deliverTo}</p>
+            )}
+          </fieldset>
+          {text('recipientName', 'Recipient’s full name')}
+          {gift.deliverTo === 'recipient' &&
+            text('recipientPhone', 'Recipient’s phone number', {
+              type: 'tel',
+              hint: 'Our dispatch rider uses this to arrange delivery with them.',
+            })}
+          {text('senderName', 'From (as it should appear on the card)')}
           <Field
-            id={id('gift-helpMessage')}
-            label="What would you like to say to them?"
-            error={errors.helpMessage}
+            id={id('gift-message')}
+            label="Your message for the card (optional)"
+            error={errors.message}
+            hint={`Handwritten on the card exactly as you write it. Up to ${String(MESSAGE_MAX)} characters.`}
           >
             <textarea
-              id={id('gift-helpMessage')}
-              rows={3}
-              maxLength={1000}
+              id={id('gift-message')}
+              rows={4}
+              maxLength={MESSAGE_MAX}
               className={inputClass}
-              value={gift.helpMessage}
-              aria-invalid={Boolean(errors.helpMessage)}
+              value={gift.message}
+              aria-invalid={Boolean(errors.message)}
               onChange={(e) => {
-                set('helpMessage', e.target.value)
+                set('message', e.target.value)
               }}
             />
           </Field>
-          {text('helpOccasion', 'Occasion (optional)', {
-            hint: 'For example, Christmas or a thank-you.',
-          })}
-        </div>
+          <label className="flex items-start gap-3 text-[0.95rem] text-ink-soft">
+            <input
+              type="checkbox"
+              className="mt-1 size-5 shrink-0 accent-brand"
+              checked={gift.messageHelp}
+              onChange={(e) => {
+                set('messageHelp', e.target.checked)
+              }}
+            />
+            <span>Help me write my message</span>
+          </label>
+          {gift.messageHelp && (
+            <div className="space-y-4 rounded-2xl bg-stone p-4">
+              <p className="text-sm text-ink-muted">
+                Tell us who the recipient is and what you would like to communicate. We’ll help you
+                craft a thoughtful message for the occasion.
+              </p>
+              {text('helpRelationship', 'Who is the recipient to you?')}
+              <Field
+                id={id('gift-helpMessage')}
+                label="What would you like to say to them?"
+                error={errors.helpMessage}
+              >
+                <textarea
+                  id={id('gift-helpMessage')}
+                  rows={3}
+                  maxLength={1000}
+                  className={inputClass}
+                  value={gift.helpMessage}
+                  aria-invalid={Boolean(errors.helpMessage)}
+                  onChange={(e) => {
+                    set('helpMessage', e.target.value)
+                  }}
+                />
+              </Field>
+              {text('helpOccasion', 'Occasion (optional)', {
+                hint: 'For example, a birthday or a thank-you.',
+              })}
+            </div>
+          )}
+        </>
       )}
     </fieldset>
   )
@@ -302,6 +332,9 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
     email: auth.session?.user.email ?? '',
   }))
   const [gift, setGift] = useState<GiftDetails>(emptyGift)
+  const [giftChosen, setGiftChosen] = useState(false)
+  // Gift Service is retail only.
+  const isGift = !wholesale && giftChosen
   const [touched, setTouched] = useState(false)
   const [serverErrors, setServerErrors] = useState<ServerError[]>([])
   const [submitting, setSubmitting] = useState(false)
@@ -328,6 +361,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
     form.deliveryMethod,
     form.paymentMethod,
     form.phone,
+    isGift,
   ])
   // Wholesale prices are shown as soon as possible: they need no destination.
   const canQuote =
@@ -339,7 +373,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
     if (!canQuote) return
     let active = true
     const timer = window.setTimeout(() => {
-      fetchQuote(cart.lines, form, wholesale)
+      fetchQuote(cart.lines, form, wholesale, isGift)
         .then((q) => {
           if (!active) return
           setQuote(q)
@@ -428,10 +462,8 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
     )
 
   const estimate = priceCart(cart.lines, catalogue.products)
-  const hasGiftSet = estimate.lines.some((l) => l.product.offer?.type === 'gift_set')
-  const hasOffer = estimate.lines.some((l) => l.product.offer)
-  const giftErrors: GiftErrors = hasGiftSet && touched ? validateGift(gift) : {}
-  const feeLabel = (fee: number) => (fee === 0 && quote?.free_delivery ? 'Free' : formatNaira(fee))
+  const giftErrors: GiftErrors = isGift && touched ? validateGift(gift) : {}
+  const giftFee = quote?.gift_fee_kobo ?? GIFT_FEE_FALLBACK_KOBO
   const areas = (deliveryOptions.data?.areas ?? []).filter((a) => a.state === form.state)
   const podAvailable = quote?.payment_options.pay_on_delivery ?? false
   const podReason = quote ? podReasons[quote.payment_options.pay_on_delivery_reason] : null
@@ -444,7 +476,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
     setTouched(true)
     setSubmitError(null)
     if (Object.keys(validateCheckoutForm(form, deliveryMethod)).length > 0) return
-    if (hasGiftSet && Object.keys(validateGift(gift)).length > 0) return
+    if (isGift && Object.keys(validateGift(gift)).length > 0) return
     setSubmitting(true)
     try {
       const result = await submitCheckout(
@@ -453,7 +485,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
         checkoutKey(keyStorage),
         checkoutAttribution(),
         wholesale,
-        hasGiftSet ? giftPayload(gift) : undefined,
+        isGift ? giftPayload(gift) : undefined,
       )
       if (result.errors?.length) {
         setServerErrors(result.errors)
@@ -564,26 +596,29 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
             </Field>
           </fieldset>
 
-          {hasGiftSet && <GiftFields gift={gift} setGift={setGift} errors={giftErrors} id={id} />}
+          {!wholesale && (
+            <GiftFields
+              on={giftChosen}
+              setOn={(on) => {
+                setGiftChosen(on)
+                // Gift orders are paid online.
+                if (on) set('paymentMethod', 'paystack')
+              }}
+              feeKobo={giftFee}
+              gift={gift}
+              setGift={setGift}
+              errors={giftErrors}
+              id={id}
+            />
+          )}
 
           <fieldset className={sectionClass}>
             <legend className={legendClass}>
               <StepNumber n={2} />
-              {hasGiftSet && gift.deliverTo === 'recipient'
+              {isGift && gift.deliverTo === 'recipient'
                 ? 'Recipient’s delivery address'
                 : 'Delivery address'}
             </legend>
-            {hasGiftSet && (
-              <Notice tone="info">
-                Christmas Gift Sets are delivered within Lagos State only, to one address per order.
-              </Notice>
-            )}
-            {hasOffer && !hasGiftSet && (
-              <Notice tone="info">
-                Each order goes to one address. To send to different addresses, please place a
-                separate order for each.
-              </Notice>
-            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field id={id('state')} label="State" error={fieldErrors.state}>
                 <select
@@ -688,7 +723,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
                     <span className="flex-1">
                       <span className="flex justify-between gap-3 font-semibold text-ink">
                         <span>{methodNames[m.method]}</span>
-                        {m.fee_kobo !== null && <span>{feeLabel(m.fee_kobo)}</span>}
+                        {m.fee_kobo !== null && <span>{formatNaira(m.fee_kobo)}</span>}
                       </span>
                       {transitLabel(m) && (
                         <span className="text-sm text-ink-muted">{transitLabel(m)}</span>
@@ -876,7 +911,7 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
               </dt>
               <dd className="font-semibold text-ink">
                 {quote?.delivery_fee_kobo != null
-                  ? feeLabel(quote.delivery_fee_kobo)
+                  ? formatNaira(quote.delivery_fee_kobo)
                   : quoteNeeded
                     ? 'Quote needed'
                     : offeredMethods.length > 1
@@ -884,6 +919,12 @@ export function CheckoutPage({ wholesale }: { wholesale?: WholesaleOrder } = {})
                       : 'Enter your address'}
               </dd>
             </div>
+            {isGift && (
+              <div className="flex justify-between">
+                <dt>Gift Service</dt>
+                <dd className="font-semibold text-ink">{formatNaira(giftFee)}</dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between border-t border-ink/15 pt-4">
               <dt className="text-lg font-bold text-ink">Total</dt>
               <dd className="text-3xl font-extrabold tracking-tight text-ink tabular-nums">

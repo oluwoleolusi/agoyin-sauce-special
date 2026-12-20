@@ -4,20 +4,15 @@ import { formatLagosDateTime } from '../../lib/dates'
 import { formatNaira } from '../../lib/money'
 import { callRpc, requireSupabase } from '../../lib/supabase'
 import { useAuth } from '../auth/auth-context'
-import type { OrderStatus } from '../orders/status'
 import { AdminSection, AdminTitle, DataTable } from './admin-ui'
 import { STOCK_STATE_LABELS, loadStockStatus, needsRestock } from './stock-status'
 import { describeEvent, type AuditEvent } from './audit-format'
 import { recoveryRate, type LostDemandSummary } from './lost-demand'
 import { offlineOrderState, type OfflineGroup, type OfflineOrderFigures } from './offline-sale-form'
 
-async function countOrders(statuses: OrderStatus[] | null, attention = false): Promise<number> {
-  let q = requireSupabase().from('orders').select('id', { count: 'exact', head: true })
-  if (statuses) q = q.in('status', statuses)
-  if (attention) q = q.not('needs_attention', 'is', null)
-  const { count, error } = await q
-  if (error) throw error
-  return count ?? 0
+interface OrderCounts {
+  by_status: Record<string, number | undefined>
+  needs_attention: number
 }
 
 function Tile({
@@ -45,23 +40,40 @@ function Tile({
   )
 }
 
+/** Online and offline orders together (admin_order_counts). */
 function OrderTiles() {
-  const pending = useAsync(() => countOrders(['pending_payment']).then(String), [])
-  const prepare = useAsync(() => countOrders(['payment_confirmed', 'processing']).then(String), [])
-  const transit = useAsync(() => countOrders(['ready_for_dispatch', 'dispatched']).then(String), [])
-  const attention = useAsync(() => countOrders(null, true).then(String), [])
+  const counts = useAsync(() => callRpc<OrderCounts>('admin_order_counts'), [])
+  const tile = (pick: (c: OrderCounts) => number): AsyncState<string> =>
+    counts.status === 'ready'
+      ? { status: 'ready', data: String(pick(counts.data)), error: null }
+      : counts
+  const n = (c: OrderCounts, ...keys: string[]) =>
+    keys.reduce((sum, k) => sum + (c.by_status[k] ?? 0), 0)
   return (
-    <AdminSection title="Orders">
+    <AdminSection title="Orders" description="Online and offline orders together.">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Tile
           label="Needs attention"
-          state={attention}
+          state={tile((c) => c.needs_attention)}
           to="/admin/orders"
           hint="Flagged by the system"
         />
-        <Tile label="Awaiting payment" state={pending} to="/admin/orders" />
-        <Tile label="To fulfil" state={prepare} to="/admin/orders" hint="Paid or being processed" />
-        <Tile label="Ready or out for delivery" state={transit} to="/admin/orders" />
+        <Tile
+          label="Awaiting payment"
+          state={tile((c) => n(c, 'awaiting_payment'))}
+          to="/admin/orders"
+        />
+        <Tile
+          label="To fulfil"
+          state={tile((c) => n(c, 'received', 'processing'))}
+          to="/admin/orders"
+          hint="Received or being processed"
+        />
+        <Tile
+          label="Ready or out for delivery"
+          state={tile((c) => n(c, 'ready_for_dispatch', 'dispatched'))}
+          to="/admin/orders"
+        />
         <WholesaleApplicationsTile />
       </div>
     </AdminSection>

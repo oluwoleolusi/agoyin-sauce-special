@@ -41,8 +41,15 @@ async function balances(affiliateId = affiliate.affiliateId): Promise<Balances> 
   return b
 }
 
+// Refunds after delivery answer "did the goods come back?" with no (stock unchanged).
 const move = (orderId: string, to: string, reason = 'Routine update') =>
-  rpc(db, user(operator), 'admin_update_order_status', [orderId, to, reason])
+  rpc(db, user(operator), 'admin_update_order_status', [
+    orderId,
+    to,
+    reason,
+    to === 'refunded' ? false : null,
+    null,
+  ])
 
 async function referredOrder(overrides: Record<string, unknown> = {}, customerId?: string) {
   const order = await createOrder(

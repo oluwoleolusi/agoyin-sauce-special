@@ -55,6 +55,10 @@ export const ADMIN_NAV: { label: string; items: AdminNavItem[] }[] = [
     ],
   },
   {
+    label: 'Finance',
+    items: [{ to: '/admin/finance', label: 'Financial reports', role: 'super_admin' }],
+  },
+  {
     label: 'Administration',
     items: [
       { to: '/admin/settings', label: 'Settings', role: 'super_admin', end: true },

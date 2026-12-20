@@ -571,7 +571,7 @@ describe('offline order fulfilment and payments', () => {
       rpc(db, user(operator), 'admin_set_offline_fulfilment', [s.id, to, null])
     await move('preparing')
     await move('ready_for_dispatch')
-    await expect(move('preparing')).rejects.toThrow(/only move forward/)
+    await expect(move('preparing')).rejects.toThrow(/reason is required/)
     await expect(move('shipped')).rejects.toThrow(/Unknown order status/)
     await move('delivered') // dispatched may be skipped
     const row = await saleRow(s.id)
@@ -591,7 +591,7 @@ describe('offline order fulfilment and payments', () => {
     expect((await saleRow(s.id)).fulfilment_status).toBe('completed')
     await expect(
       rpc(db, user(operator), 'admin_set_offline_fulfilment', [s.id, 'completed', null]),
-    ).rejects.toThrow(/only move forward/)
+    ).rejects.toThrow(/already completed/)
   })
 
   it('records part payments towards the balance without allowing overpayment', async () => {

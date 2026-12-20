@@ -742,6 +742,7 @@ interface SaleRefund {
 
 interface SaleDetail extends Omit<SaleSummary, 'items'> {
   payment_method: string | null
+  pricing_context: 'retail' | 'wholesale'
   location_id: string
   customer_phone: string | null
   customer_email: string | null
@@ -899,9 +900,12 @@ export function AdminOfflineSaleDetail() {
   const owed = s.total_kobo - s.amount_paid_kobo
   const refundDue = s.refund_owed_kobo - s.refunded_kobo
   const state = offlineOrderState(s)
-  const nextStages = FULFILMENT_ORDER.slice(
-    FULFILMENT_ORDER.indexOf(s.fulfilment_status) + 1,
-  ).filter((st) => st !== 'completed' || s.payment_status === 'paid')
+  // Any stage, forward or back (moving back needs a reason; completed needs full payment).
+  const nextStages = FULFILMENT_ORDER.filter(
+    (st) => st !== s.fulfilment_status && (st !== 'completed' || s.payment_status === 'paid'),
+  )
+  const isBack = (to: string) =>
+    FULFILMENT_ORDER.indexOf(to) < FULFILMENT_ORDER.indexOf(s.fulfilment_status)
 
   async function suggestRefund(item: SaleItem, quantity: number) {
     try {
@@ -963,6 +967,10 @@ export function AdminOfflineSaleDetail() {
   async function confirm() {
     if (dialog?.kind === 'fulfilment') {
       if (!edit.to) return
+      if (isBack(edit.to) && reason.trim().length < 3) {
+        setDialogError('Moving an order back needs a reason (at least 3 characters).')
+        return
+      }
       await run(
         'admin_set_offline_fulfilment',
         { p_sale_id: s.id, p_status: edit.to, p_note: reason.trim() || null },
@@ -1478,6 +1486,15 @@ export function AdminOfflineSaleDetail() {
             </p>
             {s.note && <p>“{s.note}”</p>}
           </Panel>
+          <OfflineGiftPanel
+            saleId={s.id}
+            canEdit={canEdit && open}
+            wholesale={s.pricing_context === 'wholesale'}
+            onSaved={(text) => {
+              setMessage({ ok: true, text })
+              sale.reload()
+            }}
+          />
           <Panel title="Stock movements">
             {s.movements.length === 0 ? (
               <p className="text-ink-muted">
@@ -1620,8 +1637,10 @@ export function AdminOfflineSaleDetail() {
               </Select>,
             )}
             <p className="text-xs">
-              Stages can be skipped but not undone. Payment is recorded separately; an order can be
-              completed only once it is fully paid.
+              Any stage can be chosen. Moving back needs a reason. Payment is recorded separately;
+              an order can be completed only once it is fully paid. With a customer email, the
+              customer is emailed the first time the order is being prepared, dispatched or
+              delivered.
             </p>
           </>
         )}
@@ -1666,7 +1685,9 @@ export function AdminOfflineSaleDetail() {
         )}
         <label className="block">
           <span className="mb-1 block font-semibold text-ink">
-            {dialog && OPTIONAL_NOTE.includes(dialog.kind)
+            {dialog &&
+            OPTIONAL_NOTE.includes(dialog.kind) &&
+            !(dialog.kind === 'fulfilment' && edit.to && isBack(edit.to))
               ? 'Note (optional)'
               : 'Reason (required)'}
           </span>
@@ -1682,5 +1703,166 @@ export function AdminOfflineSaleDetail() {
         {dialogError && <p className="font-semibold text-brand-deep">{dialogError}</p>}
       </ConfirmDialog>
     </div>
+  )
+}
+
+/** Gift details and wholesale marking for an offline order (staff-recorded). */
+function OfflineGiftPanel({
+  saleId,
+  canEdit,
+  wholesale,
+  onSaved,
+}: {
+  saleId: string
+  canEdit: boolean
+  wholesale: boolean
+  onSaved: (text: string) => void
+}) {
+  const gift = useAsync(async () => {
+    const { data, error } = await requireSupabase()
+      .from('offline_sale_gift_details')
+      .select('recipient_name, recipient_phone_e164, message')
+      .eq('sale_id', saleId)
+      .maybeSingle<{
+        recipient_name: string
+        recipient_phone_e164: string | null
+        message: string | null
+      }>()
+    if (error) throw error
+    return data
+  }, [saleId])
+  const [editing, setEditing] = useState(false)
+  const [form, setForm] = useState({ name: '', phone: '', message: '' })
+  const [error, setError] = useState<string | null>(null)
+
+  async function save(remove = false) {
+    try {
+      await callRpc('admin_set_offline_gift', {
+        p_sale_id: saleId,
+        p_recipient_name: remove ? null : form.name,
+        p_recipient_phone: remove ? null : form.phone,
+        p_message: remove ? null : form.message,
+      })
+      setEditing(false)
+      setError(null)
+      gift.reload()
+      onSaved(remove ? 'No longer a gift.' : 'Gift details saved.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save')
+    }
+  }
+  async function setWholesale(on: boolean) {
+    try {
+      await callRpc('admin_set_offline_pricing_context', {
+        p_sale_id: saleId,
+        p_context: on ? 'wholesale' : 'retail',
+      })
+      onSaved(on ? 'Marked as a wholesale sale.' : 'Marked as a retail sale.')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save')
+    }
+  }
+
+  const g = gift.data
+  return (
+    <Panel title="Gift and sale type">
+      {g ? (
+        <p>
+          Gift for <strong>{g.recipient_name}</strong>
+          {g.recipient_phone_e164 ? ` · ${g.recipient_phone_e164}` : ''}
+          {g.message && <span className="mt-1 block whitespace-pre-wrap">Card: “{g.message}”</span>}
+        </p>
+      ) : (
+        <p className="text-ink-muted">Not a gift.</p>
+      )}
+      {canEdit && !editing && (
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            setForm({
+              name: g?.recipient_name ?? '',
+              phone: g?.recipient_phone_e164 ?? '',
+              message: g?.message ?? '',
+            })
+            setEditing(true)
+          }}
+        >
+          {g ? 'Edit gift details' : 'Mark as a gift'}
+        </Button>
+      )}
+      {editing && (
+        <form
+          className="space-y-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <AdminField label="Recipient name">
+            <TextInput
+              value={form.name}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, name: e.target.value }))
+              }}
+            />
+          </AdminField>
+          <AdminField label="Recipient phone (optional)">
+            <TextInput
+              type="tel"
+              value={form.phone}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, phone: e.target.value }))
+              }}
+            />
+          </AdminField>
+          <AdminField label="Card message (optional, up to 600 characters)">
+            <TextArea
+              rows={3}
+              maxLength={600}
+              value={form.message}
+              onChange={(e) => {
+                setForm((f) => ({ ...f, message: e.target.value }))
+              }}
+            />
+          </AdminField>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" type="submit">
+              Save gift details
+            </Button>
+            {g && (
+              <Button size="sm" variant="secondary" type="button" onClick={() => void save(true)}>
+                Not a gift
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="secondary"
+              type="button"
+              onClick={() => {
+                setEditing(false)
+              }}
+            >
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          className="accent-brand"
+          checked={wholesale}
+          disabled={!canEdit}
+          onChange={(e) => void setWholesale(e.target.checked)}
+        />
+        Wholesale sale (for financial reports)
+      </label>
+      {error && (
+        <p role="alert" className="font-semibold text-brand-deep">
+          {error}
+        </p>
+      )}
+    </Panel>
   )
 }

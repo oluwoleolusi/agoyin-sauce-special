@@ -11,8 +11,6 @@ export function ProductCard({ product }: { product: Product }) {
   const cart = useCart()
   const [added, setAdded] = useState(false)
   const minimum = minimumLabel(product)
-  // Gift sets have no category; label them so they read apart from bundles.
-  const eyebrow = product.category?.name ?? (product.offer?.type === 'gift_set' ? 'Gift Set' : null)
   const needsChoice = product.options.some((o) => o.required)
   const quickAdd = product.isAvailable && product.unitLabel !== 'litre' && !needsChoice
   const chooseLabel = needsChoice
@@ -56,7 +54,9 @@ export function ProductCard({ product }: { product: Product }) {
         )}
       </Link>
       <div className="flex flex-1 flex-col pt-4">
-        {eyebrow && <p className="eyebrow text-[0.65rem] text-brand-deep">{eyebrow}</p>}
+        {product.category && (
+          <p className="eyebrow text-[0.65rem] text-brand-deep">{product.category.name}</p>
+        )}
         <h3 className="mt-1 text-base leading-snug font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-lg">
           <Link to={`/products/${product.slug}`} className="hover:text-brand-deep">
             {product.name}
@@ -69,7 +69,7 @@ export function ProductCard({ product }: { product: Product }) {
         )}
         <div className="pt-3">
           <Price product={product} />
-          {minimum && <p className="mt-1.5 text-xs text-ink-muted">{minimum}</p>}
+          {minimum && <p className="text-xs text-ink-muted">{minimum}</p>}
         </div>
         <div className="mt-auto pt-4">
           {quickAdd ? (

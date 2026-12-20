@@ -1,6 +1,6 @@
 import { normaliseNgPhone } from '../../lib/phone'
 
-/** Gift details for an order with a Christmas Gift Set (one recipient and card per order). */
+/** Gift Service details (one recipient and card per order). */
 export interface GiftDetails {
   deliverTo: 'recipient' | 'sender' | ''
   recipientName: string
@@ -42,8 +42,6 @@ export function validateGift(g: GiftDetails): GiftErrors {
     errors.senderName = 'Enter the name the gift is from.'
   if (len(g.message) > MESSAGE_MAX)
     errors.message = `The card message can be up to ${String(MESSAGE_MAX)} characters.`
-  else if (len(g.message) === 0 && !g.messageHelp)
-    errors.message = 'Write your card message, or ask us to help you write it.'
   if (g.messageHelp) {
     if (len(g.helpRelationship) < 2 || len(g.helpRelationship) > 200)
       errors.helpRelationship = 'Tell us who the recipient is to you.'
@@ -53,6 +51,9 @@ export function validateGift(g: GiftDetails): GiftErrors {
   }
   return errors
 }
+
+/** Flat Gift Service charge shown before the server quote arrives; the server's fee is the one charged. */
+export const GIFT_FEE_FALLBACK_KOBO = 800_000
 
 /** Sent with the order; the customer's own words, trimmed, never rewritten. */
 export function giftPayload(g: GiftDetails) {
