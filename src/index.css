@@ -198,3 +198,26 @@
     -webkit-tap-highlight-color: transparent;
   }
 }
+
+/* Date inputs never grow wider than their container. iOS WebKit gives a native
+   date input an intrinsic width it will not shrink below (width: 100% and
+   min-width: 0 are ignored) until its native appearance is dropped; tapping it
+   still opens the iOS date picker. Elsewhere the native look is kept. */
+@layer base {
+  input[type='date'] {
+    min-width: 0;
+    max-width: 100%;
+  }
+  @supports (-webkit-touch-callout: none) {
+    input[type='date'] {
+      -webkit-appearance: none;
+      appearance: none;
+      display: block;
+      /* An empty field would otherwise collapse to less than a text input's height. */
+      min-height: calc(1.25rem + 1rem + 2px);
+    }
+    input[type='date']::-webkit-date-and-time-value {
+      text-align: left;
+    }
+  }
+}
