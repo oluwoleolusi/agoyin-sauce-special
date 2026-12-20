@@ -6,11 +6,11 @@ import type {
 } from 'react'
 
 export const adminInput =
-  'w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm text-ink focus:border-ink focus:ring-2 focus:ring-ink/25 focus:outline-none'
+  'w-full min-w-0 rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm text-ink focus:border-ink focus:ring-2 focus:ring-ink/25 focus:outline-none'
 
 export function AdminField({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="block">
+    <label className="block min-w-0">
       <span className="mb-1 block text-xs font-semibold text-ink-muted uppercase">{label}</span>
       {children}
     </label>

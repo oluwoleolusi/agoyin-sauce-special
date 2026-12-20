@@ -417,7 +417,7 @@ function Costs() {
         description="What one unit costs you (Kitchen Power per litre). Bundles are costed from their components, so cost the components. A bean type can have its own cost."
       >
         <form
-          className="flex flex-wrap items-end gap-3"
+          className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
           onSubmit={(e) => {
             e.preventDefault()
             void save()
@@ -462,7 +462,7 @@ function Costs() {
               onChange={(e) => {
                 setForm((f) => ({ ...f, amount: e.target.value }))
               }}
-              className="w-32"
+              className="sm:w-32"
             />
           </AdminField>
           <AdminField label="From">
@@ -474,7 +474,7 @@ function Costs() {
               }}
             />
           </AdminField>
-          <label className="flex items-center gap-2 pb-2 text-sm">
+          <label className="flex items-center gap-2 text-sm sm:pb-2">
             <input
               type="checkbox"
               className="accent-brand"
@@ -493,7 +493,7 @@ function Costs() {
               }}
             />
           </AdminField>
-          <Button type="submit" size="sm">
+          <Button type="submit" size="sm" className="self-start sm:self-auto">
             Save cost
           </Button>
         </form>
@@ -741,6 +741,7 @@ function Expenses() {
           >
             <input
               type="file"
+              className="block w-full min-w-0 text-sm"
               accept={RECEIPT_TYPES.join(',')}
               onChange={(e) => {
                 setFile(e.target.files?.[0] ?? null)
@@ -815,7 +816,7 @@ function Expenses() {
           </Button>
         }
       >
-        <div className="mb-3 flex flex-wrap items-end gap-3">
+        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           <AdminField label="From">
             <TextInput
               type="date"
@@ -834,7 +835,7 @@ function Expenses() {
               }}
             />
           </AdminField>
-          <label className="flex items-center gap-2 pb-2 text-sm">
+          <label className="flex items-center gap-2 text-sm sm:pb-2">
             <input
               type="checkbox"
               className="accent-brand"
