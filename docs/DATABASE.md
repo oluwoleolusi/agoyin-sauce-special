@@ -225,7 +225,7 @@ Applied to the development project only (dry run clean; additive: new types, tab
 - **POD:** commission stays `pending` through dispatch and delivery until collection is recorded (D58). A failed collection leaves it pending.
 - **Refunds:** the order system supports only full refunds; every line is reversed. Lines are separate, so a future partial refund can reverse individual lines.
 - **Balances:** `commission_balances()` sums each bucket, minus amounts held by open withdrawal requests. A refund after a payout can make `available` negative; later commission repays it and withdrawals are blocked meanwhile.
-- **Withdrawals:** `request_withdrawal()` refuses unless `affiliate_withdrawals_enabled` is true **and** a minimum is set (both owner decisions, A5). Finance approves or rejects (`admin_review_withdrawal`), then records a manual payout (`admin_record_payout`: reference, destination snapshot, actor), which moves the amount from `available` to `withdrawn` once. No bank details are stored on profiles.
+- **Withdrawals:** `request_withdrawal()` refuses unless `affiliate_withdrawals_enabled` is true **and** a minimum is set (both owner decisions, A5). A super admin approves or rejects (`admin_review_withdrawal`, permission `affiliate_withdrawals.review`), then records a manual payout (`admin_record_payout`, permission `affiliate_payouts.record`: reference, destination snapshot, actor), which moves the amount from `available` to `withdrawn` once. No bank details are stored on profiles.
 
 ### Marketing subscriptions
 

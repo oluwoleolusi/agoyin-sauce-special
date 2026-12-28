@@ -16,7 +16,7 @@ const ROLE_ACCESS: { role: StaffRole; access: string }[] = [
   {
     role: 'super_admin',
     access:
-      'Everything, including recording and editing product costs and expenses, Settings, Team & Permissions and email subscribers. Every other role is included.',
+      'Everything, including recording and editing product costs and expenses, approving affiliate withdrawals and recording payouts, Settings, Team & Permissions and email subscribers. Every other role is included.',
   },
   {
     role: 'order_operator',
@@ -30,7 +30,7 @@ const ROLE_ACCESS: { role: StaffRole; access: string }[] = [
   {
     role: 'finance_operator',
     access:
-      'View only: Financial reports, product costs, expenses and receipts, Offline Sales and payments, and the Audit log. Cannot add, edit or archive any of them. Also handles Affiliates and Commissions, including withdrawal requests.',
+      'View only: Financial reports, product costs, expenses and receipts, Offline Sales and payments, and the Audit log. Cannot add, edit or archive any of them. Can also see Affiliates and Commissions, but not approve withdrawals or record payouts.',
   },
 ]
 const ROLES = ROLE_ACCESS.map((r) => r.role)

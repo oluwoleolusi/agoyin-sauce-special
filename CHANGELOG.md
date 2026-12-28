@@ -10,7 +10,8 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 - **Permissions** are per action (`role_permissions`, `has_permission()`), enforced in table and storage policies and in functions, and replace the all-or-nothing `has_finance_access()`.
 - **Product costs can be edited** (product, variant, amount, date, estimate, note). Past sales keep their cost snapshots; old and new values are in the audit log. A second cost for the same product, variant and date is refused instead of overwriting the first.
 - Role changes reach an open admin screen on the next section opened, without signing out.
-- **Database:** `20261228120000_role_permissions`.
+- **Affiliate withdrawals and payouts:** approving or rejecting a withdrawal and recording a payout are now super admin only, as two separate permissions. Finance can still see them.
+- **Database:** `20261228120000_role_permissions`, `20261228130000_affiliate_payout_permissions`.
 
 ### Production conversion — 2026-12-09
 

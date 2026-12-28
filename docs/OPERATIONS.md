@@ -61,9 +61,11 @@ What each role can do with money records (enforced by the database):
 | Open expense receipts                                         | Yes         | Yes     | No     | No        |
 | Record or edit product costs; fill older sales with estimates | Yes         | No      | No     | No        |
 | Record, edit or archive expenses                              | Yes         | No      | No     | No        |
+| Approve or reject affiliate withdrawals                       | Yes         | No      | No     | No        |
+| Record affiliate payouts                                      | Yes         | No      | No     | No        |
 | See the team, invite, change roles, suspend                   | Yes         | No      | No     | No        |
 
-Finance also reads Offline Sales and the Audit log, and handles Affiliates and Commissions. Role changes apply in the database at once and on the person's screen when they next open a section.
+Finance also reads Offline Sales and the Audit log, and can see Affiliates and Commissions. Role changes apply in the database at once and on the person's screen when they next open a section.
 
 **Correcting a product cost:** Finance → Product costs → **Edit**. Sales already recorded keep the cost they were saved with; new sales use the corrected cost from its date. The old and new values, who and when are in the Audit log.
 

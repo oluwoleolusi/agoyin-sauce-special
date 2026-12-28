@@ -3,6 +3,7 @@ import type { PGliteInterface as PGlite } from '@electric-sql/pglite'
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   PRODUCT,
+  anon,
   as,
   checkoutPayload,
   createAffiliate,
@@ -18,12 +19,14 @@ import {
 let db: PGlite
 let operator: string
 let finance: string
+let admin: string
 let affiliate: { userId: string; affiliateId: string }
 
 beforeEach(async () => {
   db = await createTestDb()
   operator = await createUser(db, { roles: ['order_operator'] })
   finance = await createUser(db, { roles: ['finance_operator'] })
+  admin = await createUser(db, { roles: ['super_admin'] })
   affiliate = await createAffiliate(db, 'EARNER')
 })
 
@@ -295,10 +298,10 @@ describe('withdrawals', () => {
     await expect(
       rpc(db, user(affiliate.userId), 'admin_review_withdrawal', [id, true, null]),
     ).rejects.toThrow(/Not authorised/)
-    await rpc(db, user(finance), 'admin_review_withdrawal', [id, true, null])
-    await rpc(db, user(finance), 'admin_record_payout', [id, 'TRF-0001', 'GTBank ****1234'])
+    await rpc(db, user(admin), 'admin_review_withdrawal', [id, true, null])
+    await rpc(db, user(admin), 'admin_record_payout', [id, 'TRF-0001', 'GTBank ****1234'])
     await expect(
-      rpc(db, user(finance), 'admin_record_payout', [id, 'TRF-0002', 'GTBank ****1234']),
+      rpc(db, user(admin), 'admin_record_payout', [id, 'TRF-0002', 'GTBank ****1234']),
     ).rejects.toThrow(/Only approved/)
     expect(await balances()).toMatchObject({
       available: 50_000,
@@ -312,17 +315,82 @@ describe('withdrawals', () => {
     expect(audit.rows).toHaveLength(1)
   })
 
-  it('lets affiliates cancel unreviewed requests and finance reject with a reason', async () => {
+  it('lets affiliates cancel unreviewed requests and super admins reject with a reason', async () => {
     await availableCommission()
     await openWithdrawals(50_000)
     const first = await request(60_000)
     await rpc(db, user(affiliate.userId), 'cancel_my_withdrawal', [first])
     const second = await request(60_000)
     await expect(
-      rpc(db, user(finance), 'admin_review_withdrawal', [second, false, '']),
+      rpc(db, user(admin), 'admin_review_withdrawal', [second, false, '']),
     ).rejects.toThrow(/reason/)
-    await rpc(db, user(finance), 'admin_review_withdrawal', [second, false, 'Bank details missing'])
+    await rpc(db, user(admin), 'admin_review_withdrawal', [second, false, 'Bank details missing'])
     expect(await balances()).toMatchObject({ held_kobo: 0, withdrawable_kobo: SAUCE_PAIR })
+  })
+
+  it('lets only super admins review requests and record payouts, by any route', async () => {
+    await availableCommission()
+    await openWithdrawals(50_000)
+    const id = await request(60_000)
+    const review = (who: string, approve = true) =>
+      rpc(db, user(who), 'admin_review_withdrawal', [id, approve, 'Checked'])
+    const payout = (who: string) =>
+      rpc(db, user(who), 'admin_record_payout', [id, 'TRF-0009', 'GTBank ****1234'])
+    const status = async () =>
+      (await db.query<{ status: string }>('select status from public.withdrawal_requests')).rows
+    const refused = [finance, operator, affiliate.userId]
+
+    for (const who of refused) {
+      await expect(review(who)).rejects.toThrow(/Not authorised/)
+      await expect(review(who, false)).rejects.toThrow(/Not authorised/)
+    }
+    await expect(rpc(db, anon, 'admin_review_withdrawal', [id, true, null])).rejects.toThrow(
+      /permission denied/,
+    )
+    await expect(rpc(db, anon, 'admin_record_payout', [id, 'TRF-0009', 'x'])).rejects.toThrow(
+      /permission denied/,
+    )
+    expect(await status()).toEqual([{ status: 'requested' }])
+
+    await review(admin)
+    for (const who of refused) await expect(payout(who)).rejects.toThrow(/Not authorised/)
+
+    // Straight to the tables: finance still reads, but cannot write.
+    const direct = (sql: string) =>
+      as(db, user(finance), async (tx) => (await tx.query(sql)).rows.length)
+    expect(await direct('select * from public.withdrawal_requests')).toBe(1)
+    expect(await direct("update public.withdrawal_requests set status = 'paid' returning id")).toBe(
+      0,
+    )
+    await expect(
+      direct(`insert into public.withdrawal_payouts
+                (withdrawal_request_id, affiliate_id, amount_kobo, payout_reference, destination_snapshot, actor_id)
+              values ('${id}', '${affiliate.affiliateId}', 60000, 'TRF-0009', 'x', '${finance}')`),
+    ).rejects.toThrow(/row-level security/)
+    expect(await status()).toEqual([{ status: 'approved' }])
+
+    await payout(admin)
+    expect(await status()).toEqual([{ status: 'paid' }])
+    const { rows } = await db.query(
+      `select action, after_data ->> 'status' as status from public.admin_audit_log
+        where entity_type = 'withdrawal_requests' and entity_id = $1 and actor_id = $2 order by id`,
+      [id, admin],
+    )
+    expect(rows).toContainEqual({ action: 'update', status: 'approved' })
+    expect(rows).toContainEqual({ action: 'withdrawal_paid', status: 'paid' })
+  })
+
+  it('keeps reviewing and paying as separate permissions', async () => {
+    await availableCommission()
+    await openWithdrawals(50_000)
+    const id = await request(60_000)
+    await db.query(
+      "insert into public.role_permissions values ('finance_operator', 'affiliate_withdrawals.review')",
+    )
+    await rpc(db, user(finance), 'admin_review_withdrawal', [id, true, null])
+    await expect(
+      rpc(db, user(finance), 'admin_record_payout', [id, 'TRF-0010', 'GTBank ****1234']),
+    ).rejects.toThrow(/Not authorised/)
   })
 
   it('a refund after payout leaves a negative available balance that blocks withdrawals', async () => {
@@ -334,8 +402,8 @@ describe('withdrawals', () => {
     }
     await openWithdrawals(50_000)
     const id = await request(SAUCE_PAIR)
-    await rpc(db, user(finance), 'admin_review_withdrawal', [id, true, null])
-    await rpc(db, user(finance), 'admin_record_payout', [id, 'TRF-0003', 'Bank ****9'])
+    await rpc(db, user(admin), 'admin_review_withdrawal', [id, true, null])
+    await rpc(db, user(admin), 'admin_record_payout', [id, 'TRF-0003', 'Bank ****9'])
     await move(order.id, 'refunded', 'Returned')
     expect(await balances()).toMatchObject({
       available: -SAUCE_PAIR,
