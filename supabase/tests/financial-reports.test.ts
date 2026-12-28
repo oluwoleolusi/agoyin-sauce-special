@@ -403,7 +403,12 @@ describe('editing a product cost', () => {
   const edit = (
     id: string,
     kobo: number,
-    { product = PRODUCT.sauce800g, option = '', from = '2026-01-01', reason = '' } = {},
+    {
+      product = PRODUCT.sauce800g,
+      option = '',
+      from = '2026-01-01',
+      reason = '',
+    }: { product?: string; option?: string; from?: string; reason?: string } = {},
   ) =>
     rpc<string>(db, user(admin), 'admin_save_product_cost', [
       product,
