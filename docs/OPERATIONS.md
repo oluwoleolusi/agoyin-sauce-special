@@ -53,6 +53,20 @@ All dev balances were set to zero with `supabase/scripts/2026-12-09_dev_inventor
 
 Admin → Settings → **Team & Permissions** (super admins only). Invite by email with one or more roles; the person signs in at `/account` with that address (email link) and gets the roles. Invitations last 7 days. Change roles, suspend or reinstate with a reason. The last active super admin cannot be removed, demoted or suspended.
 
+What each role can do with money records (enforced by the database):
+
+| Action                                                        | Super admin | Finance | Orders | Catalogue |
+| ------------------------------------------------------------- | ----------- | ------- | ------ | --------- |
+| See financial reports, product costs, expenses                | Yes         | Yes     | No     | No        |
+| Open expense receipts                                         | Yes         | Yes     | No     | No        |
+| Record or edit product costs; fill older sales with estimates | Yes         | No      | No     | No        |
+| Record, edit or archive expenses                              | Yes         | No      | No     | No        |
+| See the team, invite, change roles, suspend                   | Yes         | No      | No     | No        |
+
+Finance also reads Offline Sales and the Audit log, and handles Affiliates and Commissions. Role changes apply in the database at once and on the person's screen when they next open a section.
+
+**Correcting a product cost:** Finance → Product costs → **Edit**. Sales already recorded keep the cost they were saved with; new sales use the corrected cost from its date. The old and new values, who and when are in the Audit log.
+
 ### First administrator
 
 1. Sign in once on `/account` with the administrator's email (magic link).

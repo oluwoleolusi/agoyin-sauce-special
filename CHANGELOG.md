@@ -4,6 +4,14 @@ All meaningful implementation changes. Dates in Africa/Lagos.
 
 ## [Unreleased]
 
+### Team permissions and product cost editing — 2026-12-28
+
+- **Finance role** opens Financial reports, product costs, expenses and receipts, view only. Recording, editing and archiving stay with super admins.
+- **Permissions** are per action (`role_permissions`, `has_permission()`), enforced in table and storage policies and in functions, and replace the all-or-nothing `has_finance_access()`.
+- **Product costs can be edited** (product, variant, amount, date, estimate, note). Past sales keep their cost snapshots; old and new values are in the audit log. A second cost for the same product, variant and date is refused instead of overwriting the first.
+- Role changes reach an open admin screen on the next section opened, without signing out.
+- **Database:** `20261228120000_role_permissions`.
+
 ### Production conversion — 2026-12-09
 
 - The Agoyin Supabase project becomes production (D75). Test and operational records removed by `supabase/scripts/2026-12-09_production_cleanup.sql` after a verified, restore-tested backup; catalogue, prices, bundles, options, wholesale tiers, delivery, inventory locations, commission rules and settings kept. Order numbers restart at AGY-100001.

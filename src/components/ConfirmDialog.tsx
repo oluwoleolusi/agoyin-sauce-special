@@ -99,7 +99,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={`${id}-t`}
         aria-describedby={`${id}-d`}
-        className="relative w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl"
+        className="relative max-h-full w-full max-w-md overflow-y-auto rounded-2xl bg-surface p-6 shadow-xl"
       >
         <h2 id={`${id}-t`} className="text-lg font-bold text-ink">
           {title}

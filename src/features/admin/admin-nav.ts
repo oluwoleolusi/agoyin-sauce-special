@@ -1,12 +1,14 @@
-import type { StaffRole } from '../auth/auth-context'
+import type { AuthContextValue, Permission, StaffRole } from '../auth/auth-context'
 
-export interface AdminNavItem {
-  to: string
-  label: string
-  /** Role needed ('staff' = any staff role; a list = any of them); super_admin implies every role. */
-  role: StaffRole | StaffRole[] | 'staff'
-  end?: boolean
-}
+/**
+ * What a section needs: a permission, or a role ('staff' = any staff role; a
+ * list = any of them). super_admin implies every role and permission.
+ */
+export type Needs =
+  | { permission: Permission; role?: undefined }
+  | { role: StaffRole | StaffRole[] | 'staff'; permission?: undefined }
+
+export type AdminNavItem = { to: string; label: string; end?: boolean } & Needs
 
 /**
  * Admin sections, grouped. The roles mirror what the database allows for
@@ -56,13 +58,15 @@ export const ADMIN_NAV: { label: string; items: AdminNavItem[] }[] = [
   },
   {
     label: 'Finance',
-    items: [{ to: '/admin/finance', label: 'Financial reports', role: 'super_admin' }],
+    items: [
+      { to: '/admin/finance', label: 'Financial reports', permission: 'finance_reports.view' },
+    ],
   },
   {
     label: 'Administration',
     items: [
       { to: '/admin/settings', label: 'Settings', role: 'super_admin', end: true },
-      { to: '/admin/settings/team', label: 'Team & Permissions', role: 'super_admin' },
+      { to: '/admin/settings/team', label: 'Team & Permissions', permission: 'team.view' },
       { to: '/admin/audit', label: 'Audit log', role: 'finance_operator' },
     ],
   },
@@ -91,12 +95,12 @@ export function sectionFor(pathname: string): { group?: string; item?: AdminNavI
   return best
 }
 
-/** Whether someone with these roles may open a section. */
+/** Whether someone with this access may open a section. */
 export function canOpen(
-  item: Pick<AdminNavItem, 'role'>,
-  roles: readonly StaffRole[],
-  hasRole: (r: StaffRole) => boolean,
+  needs: Needs,
+  auth: Pick<AuthContextValue, 'roles' | 'hasRole' | 'hasPermission'>,
 ): boolean {
-  if (item.role === 'staff') return roles.length > 0
-  return Array.isArray(item.role) ? item.role.some(hasRole) : hasRole(item.role)
+  if (needs.permission) return auth.hasPermission(needs.permission)
+  if (needs.role === 'staff') return auth.roles.length > 0
+  return Array.isArray(needs.role) ? needs.role.some(auth.hasRole) : auth.hasRole(needs.role)
 }

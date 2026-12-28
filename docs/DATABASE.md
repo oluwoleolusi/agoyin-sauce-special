@@ -270,6 +270,14 @@ The checkout's random UUID idempotency key doubles as the guest access token, an
 - `record_unfulfilled_attempt` (called by `quote_order` and the `create_order` wrapper; never raises), `create_order_core` (the previous `create_order`, internal), `track_cart` and `link_cart_order` (anon + authenticated), `classify_abandoned_carts` (service role, cron), staff RPCs `admin_abandoned_carts`, `admin_abandoned_cart`, `admin_unfulfilled_attempts`, `admin_review_unfulfilled_attempts`, `admin_lost_demand_summary`.
 - Settings `abandoned_cart_minutes` (60) and `email_delivery` (`{"paused": …}`); `pause_email_delivery`, `resume_email_delivery`, `email_delivery_status`; `claim_events` claims nothing while paused.
 
+### Role permissions and product cost editing (`20261228120000`)
+
+- `role_permissions (role, permission)` lists the actions each role allows; `has_permission(text)` is the check used by finance policies, receipt storage policies, and finance and team functions. Super admins hold every permission implicitly; anything unlisted is refused; suspended accounts have none. `my_permissions()` feeds the screens only.
+- **Adding a permission:** check it with `has_permission('area.action')` in the policy or function, add it to `Permission` in `auth-context.ts`, and insert a `role_permissions` row (in a migration) for each role other than super admin that should have it. No row means super admins only.
+- `team.*` cannot be given to another role (table constraint): whoever changes roles could make themselves super admin.
+- Other modules still use `has_role()`. `has_finance_access()` is gone and the `finance_reports_for_finance_operators` setting is no longer read.
+- `admin_save_product_cost(…, p_id, p_reason)` records a cost, or edits the one given by `p_id`. It never touches `sale_line_costs`, and refuses a second record for the same product, variant and date.
+
 ## Planned (not yet in the schema)
 
 | Area        | Planned tables / changes                                                                                                                                                                                        | Phase |

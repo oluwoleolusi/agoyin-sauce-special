@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { Logo } from '../../components/Logo'
 import { Notice } from '../../components/Notice'
@@ -31,7 +31,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <nav aria-label="Admin sections" className="space-y-6">
       {ADMIN_NAV.map((group) => {
-        const items = group.items.filter((i) => canOpen(i, auth.roles, auth.hasRole))
+        const items = group.items.filter((i) => canOpen(i, auth))
         if (items.length === 0) return null
         return (
           <div key={group.label}>
@@ -130,6 +130,14 @@ export function AdminLayout() {
   useEffect(() => {
     document.title = `${current.item?.label ?? 'Admin'} · Agoyin Sauce Special admin`
   }, [current.item?.label])
+
+  // Role changes reach the screens on the next section opened, without signing out.
+  const refreshAccess = useEffectEvent(() => {
+    if (auth.session) void auth.refreshAccess()
+  })
+  useEffect(() => {
+    refreshAccess()
+  }, [location.pathname])
 
   useLayoutEffect(() => {
     if (!drawerOpen) return

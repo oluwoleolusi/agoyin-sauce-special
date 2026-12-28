@@ -6,6 +6,7 @@ import { Spinner } from '../../components/Spinner'
 import { useAsync } from '../../hooks/useAsync'
 import { formatNaira, parseNairaToKobo } from '../../lib/money'
 import { callRpc, requireSupabase, rowsOf } from '../../lib/supabase'
+import { useAuth, type Permission } from '../auth/auth-context'
 import { lagosToday, periodLabel, periodRange, toCsv, type PeriodKind } from '../finance/periods'
 import {
   AdminField,
@@ -85,22 +86,31 @@ function download(name: string, csv: string) {
   URL.revokeObjectURL(url)
 }
 
-/** Financial reports, product costs and expenses (super admins; the database checks). */
+const TABS: { id: 'overview' | 'costs' | 'expenses'; label: string; permission: Permission }[] = [
+  { id: 'overview', label: 'Overview', permission: 'finance_reports.view' },
+  { id: 'costs', label: 'Product costs', permission: 'product_costs.view' },
+  { id: 'expenses', label: 'Expenses', permission: 'expenses.view' },
+]
+
+/**
+ * Financial reports, product costs and expenses. Forms and actions appear only
+ * for people allowed to use them; the database checks every one again.
+ */
 export function AdminFinance() {
-  const [tab, setTab] = useState<'overview' | 'costs' | 'expenses'>('overview')
+  const auth = useAuth()
+  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('overview')
+  const viewOnly = !(
+    ['product_costs.create', 'product_costs.edit', 'expenses.create', 'expenses.edit'] as const
+  ).some(auth.hasPermission)
   return (
     <div className="space-y-5">
-      <AdminTitle description="Sales, costs, expenses and profit, in Lagos time. Visible to super admins only.">
+      <AdminTitle
+        description={`Sales, costs, expenses and profit, in Lagos time.${viewOnly ? ' You have view-only access.' : ''}`}
+      >
         Finance
       </AdminTitle>
       <div role="tablist" className="flex flex-wrap gap-2">
-        {(
-          [
-            ['overview', 'Overview'],
-            ['costs', 'Product costs'],
-            ['expenses', 'Expenses'],
-          ] as const
-        ).map(([id, label]) => (
+        {TABS.filter((t) => auth.hasPermission(t.permission)).map(({ id, label }) => (
           <Button
             key={id}
             role="tab"
@@ -123,6 +133,7 @@ export function AdminFinance() {
 }
 
 function Overview() {
+  const { hasPermission } = useAuth()
   const [period, setPeriod] = useState<PeriodKind>('month')
   const [custom, setCustom] = useState(() => ({ from: lagosToday(), to: lagosToday() }))
   const [kind, setKind] = useState('')
@@ -228,7 +239,8 @@ function Overview() {
           {r.cost_coverage_percent !== null && r.cost_coverage_percent < 100 && (
             <Notice tone="warning" title="Cost of goods is incomplete">
               Only {r.cost_coverage_percent}% of product sales have a known cost, so cost of goods
-              and profit are understated by the rest. Add costs under Product costs.
+              and profit are understated by the rest.
+              {hasPermission('product_costs.create') && ' Add costs under Product costs.'}
             </Notice>
           )}
           {(r.estimated_cost_percent ?? 0) > 0 && (
@@ -337,11 +349,124 @@ interface CostRow {
   note: string | null
 }
 
+interface CostForm {
+  product: string
+  option: string
+  amount: string
+  from: string
+  estimate: boolean
+  note: string
+}
+interface CostProduct {
+  id: string
+  name: string
+  unit_label: string
+  kind: string
+}
+
+const emptyCost = (): CostForm => ({
+  product: '',
+  option: '',
+  amount: '',
+  from: lagosToday(),
+  estimate: false,
+  note: '',
+})
+
+/** The fields of one cost record, for recording and for editing. */
+function CostFields({
+  form,
+  onChange,
+  products,
+  values,
+}: {
+  form: CostForm
+  onChange: (change: Partial<CostForm>) => void
+  products: CostProduct[]
+  values: [string, string][]
+}) {
+  return (
+    <>
+      <AdminField label="Product">
+        <Select
+          value={form.product}
+          onChange={(e) => {
+            onChange({ product: e.target.value })
+          }}
+        >
+          <option value="">Choose…</option>
+          {products
+            .filter((p) => p.kind !== 'bundle' || p.id === form.product)
+            .map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+        </Select>
+      </AdminField>
+      <AdminField label="Variant">
+        <Select
+          value={form.option}
+          onChange={(e) => {
+            onChange({ option: e.target.value })
+          }}
+        >
+          <option value="">All variants</option>
+          {values.map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
+        </Select>
+      </AdminField>
+      <AdminField label="Cost (₦)">
+        <TextInput
+          inputMode="decimal"
+          value={form.amount}
+          onChange={(e) => {
+            onChange({ amount: e.target.value })
+          }}
+          className="sm:w-32"
+        />
+      </AdminField>
+      <AdminField label="From">
+        <TextInput
+          type="date"
+          value={form.from}
+          onChange={(e) => {
+            onChange({ from: e.target.value })
+          }}
+        />
+      </AdminField>
+      <label className="flex items-center gap-2 text-sm sm:pb-2">
+        <input
+          type="checkbox"
+          className="accent-brand"
+          checked={form.estimate}
+          onChange={(e) => {
+            onChange({ estimate: e.target.checked })
+          }}
+        />
+        Estimate
+      </label>
+      <AdminField label="Note (optional)">
+        <TextInput
+          value={form.note}
+          onChange={(e) => {
+            onChange({ note: e.target.value })
+          }}
+        />
+      </AdminField>
+    </>
+  )
+}
+
 function Costs() {
+  const { hasPermission } = useAuth()
   const data = useAsync(async () => {
     const client = requireSupabase()
     const [products, options, costs] = await Promise.all([
-      rowsOf<{ id: string; name: string; unit_label: string; kind: string }>(
+      rowsOf<CostProduct>(
         client.from('products').select('id, name, unit_label, kind').order('sort_order'),
       ),
       rowsOf<{ code: string; label: string }>(
@@ -354,31 +479,45 @@ function Costs() {
     const values = [...new Map(options.map((o) => [o.code, o.label])).entries()]
     return { products, values, costs }
   }, [])
-  const [form, setForm] = useState({
-    product: '',
-    option: '',
-    amount: '',
-    from: lagosToday(),
-    estimate: false,
-    note: '',
-  })
+  const [form, setForm] = useState(emptyCost)
+  const [editing, setEditing] = useState<{ row: CostRow; form: CostForm; reason: string } | null>(
+    null,
+  )
+  const [editError, setEditError] = useState<string | null>(null)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
-  async function save() {
-    const kobo = parseNairaToKobo(form.amount)
-    if (!form.product || kobo === null) {
-      setMessage({ ok: false, text: 'Choose a product and enter the cost in naira.' })
-      return
+  /** Checks the fields, then records a new cost or, given an id, edits that record. */
+  async function send(f: CostForm, edit?: { p_id: string; p_reason: string | null }) {
+    const kobo = parseNairaToKobo(f.amount)
+    if (!f.product || kobo === null || !f.from) {
+      throw new Error('Choose a product, enter the cost in naira and choose the date.')
     }
+    await callRpc('admin_save_product_cost', {
+      p_product_id: f.product,
+      p_option_value: f.option,
+      p_unit_cost_kobo: kobo,
+      p_effective_from: f.from,
+      p_is_estimate: f.estimate,
+      p_note: f.note || null,
+      ...edit,
+    })
+  }
+
+  async function saveEdit() {
+    if (!editing) return
     try {
-      await callRpc('admin_save_product_cost', {
-        p_product_id: form.product,
-        p_option_value: form.option,
-        p_unit_cost_kobo: kobo,
-        p_effective_from: form.from,
-        p_is_estimate: form.estimate,
-        p_note: form.note || null,
-      })
+      await send(editing.form, { p_id: editing.row.id, p_reason: editing.reason || null })
+      setEditing(null)
+      setMessage({ ok: true, text: 'Cost updated. Sales already recorded keep their cost.' })
+      data.reload()
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : 'Could not save')
+    }
+  }
+
+  async function save() {
+    try {
+      await send(form)
       setMessage({ ok: true, text: 'Cost saved. New sales use it from that date.' })
       setForm((f) => ({ ...f, amount: '', note: '' }))
       data.reload()
@@ -405,6 +544,8 @@ function Costs() {
   const name = (id: string) => products.find((p) => p.id === id)?.name ?? id
   const unit = (id: string) =>
     products.find((p) => p.id === id)?.unit_label === 'litre' ? 'per litre' : 'per unit'
+  const label = (c: CostRow) =>
+    `${name(c.product_id)}${c.option_value ? ` · ${values.find(([v]) => v === c.option_value)?.[1] ?? c.option_value}` : ''}`
   return (
     <>
       {message && (
@@ -412,100 +553,42 @@ function Costs() {
           <Notice tone={message.ok ? 'success' : 'error'}>{message.text}</Notice>
         </div>
       )}
-      <AdminSection
-        title="Record a cost"
-        description="What one unit costs you (Kitchen Power per litre). Bundles are costed from their components, so cost the components. A bean type can have its own cost."
-      >
-        <form
-          className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
+      {hasPermission('product_costs.create') && (
+        <AdminSection
+          title="Record a cost"
+          description="What one unit costs you (Kitchen Power per litre). Bundles are costed from their components, so cost the components. A bean type can have its own cost."
         >
-          <AdminField label="Product">
-            <Select
-              value={form.product}
-              onChange={(e) => {
-                setForm((f) => ({ ...f, product: e.target.value }))
+          <form
+            className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void save()
+            }}
+          >
+            <CostFields
+              form={form}
+              onChange={(change) => {
+                setForm((f) => ({ ...f, ...change }))
               }}
-            >
-              <option value="">Choose…</option>
-              {products
-                .filter((p) => p.kind !== 'bundle')
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-            </Select>
-          </AdminField>
-          <AdminField label="Variant">
-            <Select
-              value={form.option}
-              onChange={(e) => {
-                setForm((f) => ({ ...f, option: e.target.value }))
-              }}
-            >
-              <option value="">All variants</option>
-              {values.map(([code, label]) => (
-                <option key={code} value={code}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </AdminField>
-          <AdminField label="Cost (₦)">
-            <TextInput
-              inputMode="decimal"
-              value={form.amount}
-              onChange={(e) => {
-                setForm((f) => ({ ...f, amount: e.target.value }))
-              }}
-              className="sm:w-32"
+              products={products}
+              values={values}
             />
-          </AdminField>
-          <AdminField label="From">
-            <TextInput
-              type="date"
-              value={form.from}
-              onChange={(e) => {
-                setForm((f) => ({ ...f, from: e.target.value }))
-              }}
-            />
-          </AdminField>
-          <label className="flex items-center gap-2 text-sm sm:pb-2">
-            <input
-              type="checkbox"
-              className="accent-brand"
-              checked={form.estimate}
-              onChange={(e) => {
-                setForm((f) => ({ ...f, estimate: e.target.checked }))
-              }}
-            />
-            Estimate
-          </label>
-          <AdminField label="Note (optional)">
-            <TextInput
-              value={form.note}
-              onChange={(e) => {
-                setForm((f) => ({ ...f, note: e.target.value }))
-              }}
-            />
-          </AdminField>
-          <Button type="submit" size="sm" className="self-start sm:self-auto">
-            Save cost
-          </Button>
-        </form>
-      </AdminSection>
+            <Button type="submit" size="sm" className="self-start sm:self-auto">
+              Save cost
+            </Button>
+          </form>
+        </AdminSection>
+      )}
       <AdminSection
         title="Costs on record"
         action={
-          <Button size="sm" variant="secondary" onClick={() => void backfill()}>
-            Fill older sales with estimates
-          </Button>
+          hasPermission('product_costs.backfill') && (
+            <Button size="sm" variant="secondary" onClick={() => void backfill()}>
+              Fill older sales with estimates
+            </Button>
+          )
         }
-        description="Each sale keeps the cost in force when it was made. Filling older sales uses the costs on their sale date and marks them as estimates; sales with no cost stay uncosted."
+        description={`Each sale keeps the cost in force when it was made.${hasPermission('product_costs.backfill') ? ' Filling older sales uses the costs on their sale date and marks them as estimates; sales with no cost stay uncosted.' : ''}`}
       >
         <DataTable
           label="Product costs"
@@ -516,8 +599,7 @@ function Costs() {
             {
               header: 'Product',
               primary: true,
-              cell: (c) =>
-                `${name(c.product_id)}${c.option_value ? ` · ${values.find(([v]) => v === c.option_value)?.[1] ?? c.option_value}` : ''}`,
+              cell: label,
             },
             {
               header: 'Cost',
@@ -527,9 +609,87 @@ function Costs() {
             { header: 'From', cell: (c) => c.effective_from },
             { header: 'Type', cell: (c) => (c.is_estimate ? 'Estimate' : 'Actual') },
             { header: 'Note', cell: (c) => c.note ?? '' },
+            ...(hasPermission('product_costs.edit')
+              ? [
+                  {
+                    header: '',
+                    cell: (c: CostRow) => (
+                      <button
+                        type="button"
+                        className="text-sm font-semibold underline"
+                        onClick={() => {
+                          setEditError(null)
+                          setMessage(null)
+                          setEditing({
+                            row: c,
+                            reason: '',
+                            form: {
+                              product: c.product_id,
+                              option: c.option_value,
+                              amount: String(c.unit_cost_kobo / 100),
+                              from: c.effective_from,
+                              estimate: c.is_estimate,
+                              note: c.note ?? '',
+                            },
+                          })
+                        }}
+                      >
+                        Edit
+                        <span className="sr-only">
+                          {' '}
+                          {label(c)} from {c.effective_from}
+                        </span>
+                      </button>
+                    ),
+                  },
+                ]
+              : []),
           ]}
         />
       </AdminSection>
+      <ConfirmDialog
+        open={editing !== null}
+        title={
+          editing ? `Edit cost: ${label(editing.row)}, from ${editing.row.effective_from}` : ''
+        }
+        confirmLabel="Save changes"
+        onCancel={() => {
+          setEditing(null)
+        }}
+        onConfirm={saveEdit}
+      >
+        {editing && (
+          <>
+            <p>
+              Sales already recorded keep the cost they were saved with. New sales use this cost
+              from its date until a later cost takes over.
+            </p>
+            <CostFields
+              form={editing.form}
+              onChange={(change) => {
+                setEditError(null)
+                setEditing((e) => e && { ...e, form: { ...e.form, ...change } })
+              }}
+              products={products}
+              values={values}
+            />
+            <AdminField label="Reason for the change (optional)">
+              <TextInput
+                value={editing.reason}
+                onChange={(e) => {
+                  const reason = e.target.value
+                  setEditing((x) => x && { ...x, reason })
+                }}
+              />
+            </AdminField>
+          </>
+        )}
+        {editError && (
+          <p role="alert" className="font-semibold text-brand-deep">
+            {editError}
+          </p>
+        )}
+      </ConfirmDialog>
     </>
   )
 }
@@ -561,6 +721,10 @@ const emptyExpense = () => ({
 })
 
 function Expenses() {
+  const { hasPermission } = useAuth()
+  const canEdit = hasPermission('expenses.edit')
+  const canArchive = hasPermission('expenses.archive')
+  const canOpenReceipts = hasPermission('expenses.view_receipts')
   const [range, setRange] = useState(() => periodRange('month'))
   const [showArchived, setShowArchived] = useState(false)
   const data = useAsync(async () => {
@@ -666,118 +830,120 @@ function Expenses() {
           <Notice tone={message.ok ? 'success' : 'error'}>{message.text}</Notice>
         </div>
       )}
-      <AdminSection
-        title={form.id ? 'Edit expense' : 'Record an expense'}
-        description="Packaging is an expense. Record delivery subsidies under Logistics and delivery. Paystack fees are added automatically: do not record them here."
-      >
-        <form
-          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
+      {(hasPermission('expenses.create') || form.id) && (
+        <AdminSection
+          title={form.id ? 'Edit expense' : 'Record an expense'}
+          description="Packaging is an expense. Record delivery subsidies under Logistics and delivery. Paystack fees are added automatically: do not record them here."
         >
-          <AdminField label="Category">
-            <Select
-              value={form.category_code}
-              onChange={(e) => {
-                set('category_code', e.target.value)
-              }}
-            >
-              <option value="">Choose…</option>
-              {categories.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </AdminField>
-          <AdminField label="Description">
-            <TextInput
-              value={form.description}
-              onChange={(e) => {
-                set('description', e.target.value)
-              }}
-            />
-          </AdminField>
-          <AdminField label="Amount (₦)">
-            <TextInput
-              inputMode="decimal"
-              value={form.amount}
-              onChange={(e) => {
-                set('amount', e.target.value)
-              }}
-            />
-          </AdminField>
-          <AdminField label="Date">
-            <TextInput
-              type="date"
-              value={form.spent_on}
-              onChange={(e) => {
-                set('spent_on', e.target.value)
-              }}
-            />
-          </AdminField>
-          <AdminField label="Paid by">
-            <Select
-              value={form.payment_method}
-              onChange={(e) => {
-                set('payment_method', e.target.value)
-              }}
-            >
-              {Object.entries(PAYMENT_METHODS).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </AdminField>
-          <AdminField
-            label={
-              form.receipt_path
-                ? 'Replace receipt (optional)'
-                : 'Receipt (optional, PDF or image, up to 5 MB)'
-            }
+          <form
+            className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void save()
+            }}
           >
-            <input
-              type="file"
-              className="block w-full min-w-0 text-sm"
-              accept={RECEIPT_TYPES.join(',')}
-              onChange={(e) => {
-                setFile(e.target.files?.[0] ?? null)
-              }}
-            />
-          </AdminField>
-          <div className="sm:col-span-2 lg:col-span-3">
-            <AdminField label="Notes (optional)">
-              <TextArea
-                rows={2}
-                value={form.notes}
+            <AdminField label="Category">
+              <Select
+                value={form.category_code}
                 onChange={(e) => {
-                  set('notes', e.target.value)
+                  set('category_code', e.target.value)
+                }}
+              >
+                <option value="">Choose…</option>
+                {categories.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+            </AdminField>
+            <AdminField label="Description">
+              <TextInput
+                value={form.description}
+                onChange={(e) => {
+                  set('description', e.target.value)
                 }}
               />
             </AdminField>
-          </div>
-          <div className="flex gap-2">
-            <Button type="submit" size="sm">
-              {form.id ? 'Save changes' : 'Record expense'}
-            </Button>
-            {form.id && (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  setForm(emptyExpense())
+            <AdminField label="Amount (₦)">
+              <TextInput
+                inputMode="decimal"
+                value={form.amount}
+                onChange={(e) => {
+                  set('amount', e.target.value)
+                }}
+              />
+            </AdminField>
+            <AdminField label="Date">
+              <TextInput
+                type="date"
+                value={form.spent_on}
+                onChange={(e) => {
+                  set('spent_on', e.target.value)
+                }}
+              />
+            </AdminField>
+            <AdminField label="Paid by">
+              <Select
+                value={form.payment_method}
+                onChange={(e) => {
+                  set('payment_method', e.target.value)
                 }}
               >
-                Cancel
+                {Object.entries(PAYMENT_METHODS).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </AdminField>
+            <AdminField
+              label={
+                form.receipt_path
+                  ? 'Replace receipt (optional)'
+                  : 'Receipt (optional, PDF or image, up to 5 MB)'
+              }
+            >
+              <input
+                type="file"
+                className="block w-full min-w-0 text-sm"
+                accept={RECEIPT_TYPES.join(',')}
+                onChange={(e) => {
+                  setFile(e.target.files?.[0] ?? null)
+                }}
+              />
+            </AdminField>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <AdminField label="Notes (optional)">
+                <TextArea
+                  rows={2}
+                  value={form.notes}
+                  onChange={(e) => {
+                    set('notes', e.target.value)
+                  }}
+                />
+              </AdminField>
+            </div>
+            <div className="flex gap-2">
+              <Button type="submit" size="sm">
+                {form.id ? 'Save changes' : 'Record expense'}
               </Button>
-            )}
-          </div>
-        </form>
-      </AdminSection>
+              {form.id && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setForm(emptyExpense())
+                  }}
+                >
+                  Cancel
+                </Button>
+              )}
+            </div>
+          </form>
+        </AdminSection>
+      )}
       <AdminSection
         title="Expenses"
         action={
@@ -872,7 +1038,7 @@ function Expenses() {
               header: '',
               cell: (x) => (
                 <span className="flex flex-wrap gap-3 text-sm font-semibold">
-                  {x.receipt_path && (
+                  {canOpenReceipts && x.receipt_path && (
                     <button
                       type="button"
                       className="underline"
@@ -881,38 +1047,38 @@ function Expenses() {
                       Receipt
                     </button>
                   )}
-                  {!x.archived_at && (
-                    <>
-                      <button
-                        type="button"
-                        className="underline"
-                        onClick={() => {
-                          setForm({
-                            id: x.id,
-                            category_code: x.category_code,
-                            description: x.description,
-                            amount: String(x.amount_kobo / 100),
-                            spent_on: x.spent_on,
-                            payment_method: x.payment_method,
-                            notes: x.notes ?? '',
-                            receipt_path: x.receipt_path ?? '',
-                          })
-                          window.scrollTo({ top: 0 })
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="text-brand-deep underline"
-                        onClick={() => {
-                          setArchiving(x)
-                          setArchiveReason('')
-                        }}
-                      >
-                        Archive
-                      </button>
-                    </>
+                  {!x.archived_at && canEdit && (
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => {
+                        setForm({
+                          id: x.id,
+                          category_code: x.category_code,
+                          description: x.description,
+                          amount: String(x.amount_kobo / 100),
+                          spent_on: x.spent_on,
+                          payment_method: x.payment_method,
+                          notes: x.notes ?? '',
+                          receipt_path: x.receipt_path ?? '',
+                        })
+                        window.scrollTo({ top: 0 })
+                      }}
+                    >
+                      Edit
+                    </button>
+                  )}
+                  {!x.archived_at && canArchive && (
+                    <button
+                      type="button"
+                      className="text-brand-deep underline"
+                      onClick={() => {
+                        setArchiving(x)
+                        setArchiveReason('')
+                      }}
+                    >
+                      Archive
+                    </button>
                   )}
                 </span>
               ),

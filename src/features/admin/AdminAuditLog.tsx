@@ -45,7 +45,8 @@ function Detail({ event }: { event: AuditEvent }) {
             <div key={c.field} className="contents">
               <dt className="font-semibold text-ink capitalize">{humanise(c.field)}</dt>
               <dd className="min-w-0 break-words text-ink-soft">
-                {event.action === 'update' ? (
+                {(event.action === 'update' || event.action.endsWith('_updated')) &&
+                event.before ? (
                   <>
                     <span className="line-through decoration-ink/40">
                       {formatAuditValue(c.field, c.before, formatNaira)}

@@ -2,6 +2,19 @@ import type { Session } from '@supabase/supabase-js'
 import { createContext, use } from 'react'
 
 export type StaffRole = 'super_admin' | 'catalogue_manager' | 'order_operator' | 'finance_operator'
+/** Actions checked by has_permission() in the database (role_permissions table). */
+export type Permission =
+  | 'finance_reports.view'
+  | 'product_costs.view'
+  | 'product_costs.create'
+  | 'product_costs.edit'
+  | 'product_costs.backfill'
+  | 'expenses.view'
+  | 'expenses.view_receipts'
+  | 'expenses.create'
+  | 'expenses.edit'
+  | 'expenses.archive'
+  | 'team.view'
 export type OAuthProvider = 'google'
 
 /**
@@ -16,6 +29,9 @@ export interface AuthContextValue {
   /** Staff roles for UI decisions only; the database re-checks every action. */
   roles: StaffRole[]
   hasRole: (role: StaffRole) => boolean
+  hasPermission: (permission: Permission) => boolean
+  /** Picks up role changes made while signed in; keeps the current access if the check fails. */
+  refreshAccess: () => Promise<void>
   /** `signUpData` is stored as user metadata only when this creates a new account. */
   sendMagicLink: (
     email: string,

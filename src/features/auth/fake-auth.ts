@@ -9,6 +9,8 @@ export function fakeAuth(overrides: Partial<AuthContextValue> = {}): AuthContext
     session: null,
     roles: [],
     hasRole: () => false,
+    hasPermission: () => false,
+    refreshAccess: ok,
     sendMagicLink: ok,
     signInWithPassword: ok,
     signUpWithPassword: ok,

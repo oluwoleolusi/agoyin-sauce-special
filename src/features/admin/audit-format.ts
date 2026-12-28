@@ -47,6 +47,10 @@ const ENTITY_LABELS: Record<string, string> = {
   user_roles: 'Staff role',
   staff: 'Team member',
   staff_suspensions: 'Staff suspension',
+  role_permissions: 'Role permission',
+  product_costs: 'Product cost',
+  sale_line_costs: 'Sale costs',
+  expenses: 'Expense',
 }
 
 /** Filter categories → the entity types they cover. */
@@ -103,7 +107,12 @@ export const AUDIT_CATEGORIES: { value: string; label: string; types: string[] }
   {
     value: 'access',
     label: 'Settings and staff access',
-    types: ['app_settings', 'user_roles', 'staff', 'staff_suspensions'],
+    types: ['app_settings', 'user_roles', 'staff', 'staff_suspensions', 'role_permissions'],
+  },
+  {
+    value: 'finance',
+    label: 'Costs and expenses',
+    types: ['product_costs', 'sale_line_costs', 'expenses'],
   },
 ]
 
@@ -131,6 +140,13 @@ const ACTION_TEXT: Record<string, string> = {
   staff_suspended: 'Team member suspended',
   staff_reinstated: 'Team member reinstated',
   order_status_change: 'Order status changed',
+  product_cost_saved: 'Product cost recorded',
+  product_cost_created: 'Product cost recorded',
+  product_cost_updated: 'Product cost edited',
+  sale_costs_backfilled: 'Older sales filled with estimated costs',
+  expense_created: 'Expense recorded',
+  expense_updated: 'Expense edited',
+  expense_archived: 'Expense archived',
   pod_collection: 'Pay on Delivery collection recorded',
   stock_adjustment: 'Stock adjusted',
   stock_threshold_set: 'Stock threshold changed',

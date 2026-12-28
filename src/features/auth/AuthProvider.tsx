@@ -1,7 +1,7 @@
 import type { Session } from '@supabase/supabase-js'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { callRpc, supabase } from '../../lib/supabase'
-import { AuthContext, type AuthContextValue, type StaffRole } from './auth-context'
+import { AuthContext, type AuthContextValue, type Permission, type StaffRole } from './auth-context'
 import { AuthMessage, friendlyAuthError } from './auth-errors'
 
 function client() {
@@ -12,9 +12,26 @@ function client() {
 /** An absolute URL on this site, for Supabase redirects. */
 const here = (path: string) => `${window.location.origin}${path}`
 
+interface Access {
+  roles: StaffRole[]
+  permissions: Permission[]
+}
+const NO_ACCESS: Access = { roles: [], permissions: [] }
+
+async function fetchAccess(): Promise<Access> {
+  const [roles, permissions] = await Promise.all([
+    callRpc<unknown[] | null>('my_roles'),
+    callRpc<unknown[] | null>('my_permissions'),
+  ])
+  // PostgREST returns setof-scalar results as plain values; accept row objects too.
+  const values = <T,>(rows: unknown[] | null) =>
+    (rows ?? []).map((r) => (typeof r === 'object' && r !== null ? Object.values(r)[0] : r) as T)
+  return { roles: values<StaffRole>(roles), permissions: values<Permission>(permissions) }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
-  const [roles, setRoles] = useState<StaffRole[]>([])
+  const [access, setAccess] = useState(NO_ACCESS)
   const [loading, setLoading] = useState(Boolean(supabase))
 
   useEffect(() => {
@@ -25,17 +42,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const loadRoles = async (next: Session | null) => {
       if (!next) {
-        setRoles([])
+        setAccess(NO_ACCESS)
         return
       }
       // A staff invitation for this (confirmed) email becomes roles on sign-in. Harmless otherwise.
       await callRpc('accept_staff_invitations').catch(() => null)
-      const data = await callRpc<unknown[] | null>('my_roles').catch(() => null)
-      // PostgREST returns setof-scalar results as plain values; accept row objects too.
-      const roles = (data ?? []).map((r) =>
-        typeof r === 'object' && r !== null ? (Object.values(r)[0] as StaffRole) : (r as StaffRole),
-      )
-      if (isActive()) setRoles(roles)
+      const access = await fetchAccess().catch(() => NO_ACCESS)
+      if (isActive()) setAccess(access)
     }
 
     void client.auth.getSession().then(async ({ data }) => {
@@ -55,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const { roles, permissions } = access
   const value = useMemo<AuthContextValue>(
     () => ({
       available: Boolean(supabase),
@@ -62,6 +76,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       roles,
       hasRole: (role) => roles.includes('super_admin') || roles.includes(role),
+      hasPermission: (permission) =>
+        roles.includes('super_admin') || permissions.includes(permission),
+      async refreshAccess() {
+        const next = await fetchAccess().catch(() => null)
+        if (next) setAccess(next)
+      },
       async sendMagicLink(email, redirectPath = '/account', signUpData) {
         const { error } = await client().auth.signInWithOtp({
           email,
@@ -135,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         await supabase?.auth.signOut()
       },
     }),
-    [loading, session, roles],
+    [loading, session, roles, permissions],
   )
 
   return <AuthContext value={value}>{children}</AuthContext>
